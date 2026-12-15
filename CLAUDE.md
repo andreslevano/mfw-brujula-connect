@@ -1,5 +1,5 @@
 # Brújula Connect — Referencia para Claude Code
-**Actualizado:** 14 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.1)
+**Actualizado:** 15 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.2)
 
 ---
 
@@ -137,7 +137,11 @@ Las 12 reglas de la sección 11 no se negocian. En la práctica:
 
 ## VARIABLES DE ENTORNO (solo nombres)
 
-`BRUJULA_ENV`, `GOOGLE_CLOUD_PROJECT`, `PORT`, `LOG_LEVEL`, `SERVICE_AUDIENCE`, `ALLOWED_CALLERS`, `ORCHESTRATOR_URL`, `PIPELINE_URL`, `ERP_CONNECTOR_URL`, `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL`, `WORKFLOWS_LOCATION`, `VERTEX_LOCATION`, `VERTEX_MODEL`, `HOOKS_PUBLIC_URL`, `FIREBASE_WEB_API_KEY`, `FIREBASE_AUTH_DOMAIN`.
+`BRUJULA_ENV`, `GOOGLE_CLOUD_PROJECT`, `PORT`, `LOG_LEVEL`, `SERVICE_AUDIENCE`, `ALLOWED_CALLERS`, `ORCHESTRATOR_URL`, `PIPELINE_URL`, `ERP_CONNECTOR_URL`, `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL`, `WORKFLOWS_LOCATION`, `VERTEX_LOCATION`, `VERTEX_MODEL`, `HOOKS_PUBLIC_URL`.
+
+Al construir la consola (públicas, se incrustan en el navegador): `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`.
+
+`ODOO_MFW_URL`, `AVOCAT_URL` y `NORTE_URL` pueden ir vacías: la conexión queda desactivada.
 
 Solo en local: `BRUJULA_DEMO`, `BRUJULA_LOCAL_DIR`, `BRUJULA_LOG_FILE`, `INGRESS_URL`, `PARK_RETRY_MS` y las de los emuladores. Las pone `dev/config.ts`; no hace falta ningún `.env`.
 

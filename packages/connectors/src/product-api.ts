@@ -4,7 +4,8 @@ import { UpstreamError, type Product, type Scope, type TokenProvider } from '@br
 export class ProductApi {
   constructor(
     readonly product: Product,
-    private readonly baseUrl: string,
+    /** Sin URL, el producto no está configurado: cada llamada falla como producto caído y se reintenta. */
+    private readonly baseUrl: string | undefined,
     private readonly tokens: TokenProvider,
     private readonly fetchFn: typeof fetch = fetch,
   ) {}
@@ -15,6 +16,7 @@ export class ProductApi {
     scope: Scope,
     opts: { body?: unknown; headers?: Record<string, string>; accept?: number[] } = {},
   ): Promise<{ status: number; body: unknown }> {
+    if (!this.baseUrl) throw new UpstreamError(this.product, null, 'sin URL configurada');
     for (let attempt = 0; ; attempt++) {
       const token = await this.tokens.token(this.product, scope);
       let res: Response;

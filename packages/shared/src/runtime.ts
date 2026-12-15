@@ -40,3 +40,9 @@ export function loadRuntime(env: NodeJS.ProcessEnv = process.env): Runtime {
     localDir: c.BRUJULA_LOCAL_DIR,
   };
 }
+
+/**
+ * URL de un sistema externo que puede no estar configurado todavía. Vacía o ausente: `undefined`,
+ * y la conexión queda desactivada en lugar de impedir el arranque del servicio.
+ */
+export const optionalUrl = z.preprocess((v) => (v === '' ? undefined : v), z.url().optional());

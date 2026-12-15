@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isBlockedAddress, OdooClient, parseOdooUrl, type HttpResult } from '../src/index.js';
 
 describe('URL del Odoo del cliente (SSRF)', () => {
@@ -39,5 +39,17 @@ describe('cliente JSON-2', () => {
     await expect(client({ status: 200, text: '[{"nombre":"sin id"}]' }).read('a.b', [1], [])).rejects.toThrow();
     await expect(client({ status: 503, text: 'x' }).read('a.b', [1], [])).rejects.toMatchObject({ retryable: true });
     await expect(client({ status: 401, text: 'x' }).read('a.b', [1], [])).rejects.toMatchObject({ retryable: false, httpStatus: 401 });
+  });
+});
+
+describe('producto sin URL configurada', () => {
+  it('falla como producto caído sin pedir token ni llamar a nada', async () => {
+    const { ProductApi } = await import('../src/product-api.js');
+    const tokens = { token: vi.fn(), invalidate: vi.fn() };
+    const fetchFn = vi.fn();
+    const api = new ProductApi('avocat', undefined, tokens, fetchFn as unknown as typeof fetch);
+    await expect(api.request('POST', '/brujula/v1/tenants', 'provision:write')).rejects.toMatchObject({ name: 'UpstreamError' });
+    expect(tokens.token).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 });

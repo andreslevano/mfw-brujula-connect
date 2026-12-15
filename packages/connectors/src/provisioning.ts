@@ -55,7 +55,7 @@ export class ContractProvisioningAdapter implements ProvisioningAdapter {
 }
 
 export function createProvisioningAdapters(
-  baseUrls: Record<ApiProduct, string>,
+  baseUrls: Record<ApiProduct, string | undefined>,
   tokens: TokenProvider,
 ): Record<ApiProduct, ProvisioningAdapter> {
   return Object.fromEntries(

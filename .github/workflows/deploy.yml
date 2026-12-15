@@ -1,6 +1,6 @@
 # Despliegue a prd: manual, solo desde main y con aprobación.
 # El entorno `prd` de GitHub debe tener revisores obligatorios; `prd-plan`, la rama limitada a main.
-# Variables del repositorio: ver docs/REPORT.md. No hay claves JSON: GitHub entra con Workload Identity Federation.
+# Variables del repositorio: ver docs/REPORT.md (todas públicas; aquí no hay secretos). No hay claves JSON: GitHub entra con Workload Identity Federation.
 name: deploy
 on:
   workflow_dispatch:
@@ -23,7 +23,6 @@ env:
   TF_VAR_odoo_mfw_url: ${{ vars.ODOO_MFW_URL }}
   TF_VAR_avocat_url: ${{ vars.AVOCAT_URL }}
   TF_VAR_norte_url: ${{ vars.NORTE_URL }}
-  TF_VAR_firebase_web_api_key: ${{ vars.FIREBASE_WEB_API_KEY }}
   TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
 
 jobs:
@@ -52,11 +51,18 @@ jobs:
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
           # Las etiquetas son inmutables: si se repite el despliegue del mismo commit, la imagen ya está.
           if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then exit 0; fi
-          if [ "$SERVICE" = console ]; then docker build -t "$IMAGE" -f apps/console/Dockerfile .
+          if [ "$SERVICE" = console ]; then
+            # Configuración web de Firebase: pública, no es un secreto. Se incrusta en el navegador al construir.
+            docker build -t "$IMAGE" -f apps/console/Dockerfile \
+              --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$FIREBASE_WEB_API_KEY" \
+              --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="$PROJECT.firebaseapp.com" \
+              --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="$PROJECT" .
+            # Etiqueta inmutable por commit: si se cambia la clave, hay que desplegar otro commit.
           else docker build -t "$IMAGE" -f services/Dockerfile --build-arg SERVICE="$SERVICE" .; fi
           docker push "$IMAGE"
         env:
           SERVICE: ${{ matrix.service }}
+          FIREBASE_WEB_API_KEY: ${{ vars.FIREBASE_WEB_API_KEY }}
 
   plan:
     needs: images

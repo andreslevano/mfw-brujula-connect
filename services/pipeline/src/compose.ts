@@ -1,7 +1,7 @@
 import { ContractDeliveryAdapter } from '@brujula/connectors';
 import {
   createCallerVerifier, createDb, createLineageStore, createLogger, createPayloadStore, createSecretStore, loadRuntime,
-  OAuthTokenProvider, ProcessedEvents, PubSubBus,
+  OAuthTokenProvider, optionalUrl, ProcessedEvents, PubSubBus,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -11,8 +11,8 @@ import { MappingService } from './mappings.js';
 import { Pipeline } from './pipeline.js';
 
 const config = z.object({
-  AVOCAT_URL: z.url(),
-  NORTE_URL: z.url(),
+  AVOCAT_URL: optionalUrl,
+  NORTE_URL: optionalUrl,
   VERTEX_LOCATION: z.string().default('europe-west1'),
   VERTEX_MODEL: z.string().default('gemini-2.5-flash'),
   PARK_RETRY_MS: z.coerce.number().int().positive().optional(),

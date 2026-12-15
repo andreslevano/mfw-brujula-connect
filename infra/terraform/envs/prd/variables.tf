@@ -17,11 +17,13 @@ variable "image_tag" {
 }
 variable "hooks_domain" {
   type        = string
-  description = "TODO(brujula): dominio real, hooks.<dominio-mfw>."
+  default     = "hooks-brujula.madcloudconsulting.com"
+  description = "Dominio de los webhooks, detrás del balanceador con Cloud Armor."
 }
 variable "console_domain" {
   type        = string
-  description = "TODO(brujula): dominio real, connect.<dominio-mfw>."
+  default     = "connect-brujula.madcloudconsulting.com"
+  description = "Dominio de la consola y el portal."
 }
 variable "console_entry" {
   type        = string
@@ -32,21 +34,21 @@ variable "console_entry" {
     error_message = "Solo `hosting` o `load_balancer`."
   }
 }
+# Vacía: la conexión queda desactivada y el servicio arranca igual (ver `optionalUrl`).
 variable "odoo_mfw_url" {
   type        = string
-  description = "TODO(brujula): URL del Odoo de MFW."
+  default     = ""
+  description = "TODO(brujula): URL del Odoo de MFW. Pendiente: sin ella no llegan altas ni bajas de clientes."
 }
 variable "avocat_url" {
   type        = string
-  description = "TODO(brujula): URL de la API de provisión de Avocat."
+  default     = ""
+  description = "TODO(brujula): URL de la API de provisión de Avocat. Vacía: la provisión de Avocat se reintenta como producto caído."
 }
 variable "norte_url" {
   type        = string
-  description = "TODO(brujula): URL de la API de provisión de Norte."
-}
-variable "firebase_web_api_key" {
-  type        = string
-  description = "Clave web de Firebase. Identifica el proyecto ante el navegador; no es un secreto."
+  default     = ""
+  description = "TODO(brujula): URL de la API de provisión de Norte. Vacía: igual que Avocat."
 }
 variable "vertex_location" {
   type        = string
@@ -60,5 +62,5 @@ variable "vertex_model" {
 }
 variable "alert_email" {
   type        = string
-  description = "TODO(brujula): email del equipo que recibe las alertas."
+  description = "Email que recibe las alertas. TODO(brujula): cambiar por un buzón del equipo cuando exista."
 }

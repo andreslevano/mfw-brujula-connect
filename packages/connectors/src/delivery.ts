@@ -38,7 +38,7 @@ const CONTENT_ERRORS = [400, 413, 422];
 
 export class ContractDeliveryAdapter implements DeliveryAdapter {
   private readonly apis: Record<ApiProduct, ProductApi>;
-  constructor(baseUrls: Record<ApiProduct, string>, tokens: TokenProvider) {
+  constructor(baseUrls: Record<ApiProduct, string | undefined>, tokens: TokenProvider) {
     this.apis = Object.fromEntries(API_PRODUCTS.map((p) => [p, new ProductApi(p, baseUrls[p], tokens)])) as Record<
       ApiProduct,
       ProductApi

@@ -13,4 +13,4 @@ El repositorio local no tiene remoto. CI y despliegue están escritos para GitHu
 
 ## Consecuencias
 
-TODO(brujula): nombre del repositorio y acceso para MFW.
+Repositorio: `github.com/andreslevano/mfw-brujula-connect`. TODO(brujula): acceso para MFW y plan de traspaso.

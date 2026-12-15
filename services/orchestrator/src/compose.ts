@@ -10,6 +10,7 @@ import {
   InternalClient,
   loadRuntime,
   OAuthTokenProvider,
+  optionalUrl,
   ProcessedEvents,
   secretNames,
 } from '@brujula/shared';
@@ -21,9 +22,10 @@ import { Orchestrator } from './service.js';
 import { CloudWorkflowLauncher, LocalWorkflowLauncher } from './workflows.js';
 
 const config = z.object({
-  ODOO_MFW_URL: z.url(),
-  AVOCAT_URL: z.url(),
-  NORTE_URL: z.url(),
+  // Vacía: la conexión con el Odoo de MFW queda desactivada hasta que se configure.
+  ODOO_MFW_URL: optionalUrl,
+  AVOCAT_URL: optionalUrl,
+  NORTE_URL: optionalUrl,
   ERP_CONNECTOR_URL: z.url(),
   WORKFLOWS_LOCATION: z.string().default('europe-southwest1'),
 });
@@ -45,6 +47,9 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
     lineage: createLineageStore(rt),
     logger,
     odooMfw: async () => {
+      if (!c.ODOO_MFW_URL) {
+        throw new BrujulaError('odoo_mfw_disabled', 'La conexión con el Odoo de MFW está desactivada: falta ODOO_MFW_URL', { status: 503 });
+      }
       const apiKey = await secrets.get(secretNames.odooMfwApiKey);
       if (!apiKey) throw new BrujulaError('missing_secret', `Falta el secreto ${secretNames.odooMfwApiKey}`);
       return new OdooClient({ url: c.ODOO_MFW_URL, apiKey, allowLocal: rt.isLocal });

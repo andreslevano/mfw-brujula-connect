@@ -171,12 +171,10 @@ module "console" {
   memory      = "1Gi"
   health_path = "/api/healthz"
   env = merge(local.common, {
-    ORCHESTRATOR_URL     = local.urls["orchestrator"]
-    PIPELINE_URL         = local.urls["pipeline"]
-    ERP_CONNECTOR_URL    = local.urls["erp-connector"]
-    HOOKS_PUBLIC_URL     = "https://${var.hooks_domain}"
-    FIREBASE_WEB_API_KEY = var.firebase_web_api_key
-    FIREBASE_AUTH_DOMAIN = "${var.project}.firebaseapp.com"
+    ORCHESTRATOR_URL  = local.urls["orchestrator"]
+    PIPELINE_URL      = local.urls["pipeline"]
+    ERP_CONNECTOR_URL = local.urls["erp-connector"]
+    HOOKS_PUBLIC_URL  = "https://${var.hooks_domain}"
   })
 }
 

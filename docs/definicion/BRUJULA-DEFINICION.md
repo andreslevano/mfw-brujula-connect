@@ -1,8 +1,8 @@
 # Brújula Connect — Documento de definición v1.1
 
-Versión 1.1 · 13 dic 2026 · Sustituye a la v1.0 del 3 dic 2026.
+Versión 1.2 · 15 dic 2026 · Sustituye a la v1.1 del 13 dic 2026 (añade los datos reales del despliegue: proyecto, dominios e identidad).
 Dueño del producto: MobilityForWork (MFW). Alcance: solo MFW y sus clientes.
-Alojamiento: proyecto `brujula-prd` en la cuenta de Firebase/GCP de MAD Cloud, que opera la plataforma por encargo de MFW.
+Alojamiento: proyecto `brujula-mfw` (número 487039406581) en la cuenta de Firebase/GCP de MAD Cloud, que opera la plataforma por encargo de MFW.
 
 Este documento es la fuente de verdad para construir la v1. Si el código y este documento discrepan, manda este documento; si este documento no cubre algo, se aplica el supuesto de la sección 17 y se deja `TODO(brujula)`.
 
@@ -185,7 +185,7 @@ manual (Manglai): pendiente_manual → activo (cuando el operador cierra la tare
   "occurred_at": "2026-12-13T10:24:08Z",
   "received_at": "2026-12-13T10:24:09Z",
   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
-  "payload_ref": "gs://brujula-payloads-prd/tn_agricola-los-andes/evt_01JF3Z8Q9K2M4N6P8R0S.json",
+  "payload_ref": "gs://brujula-mfw-payloads/tn_agricola-los-andes/evt_01JF3Z8Q9K2M4N6P8R0S.json",
   "payload": { }
 }
 ```
@@ -444,10 +444,13 @@ Transaccional completo (pedidos, entregas, stock), WM Suite y Sur como destinos 
 | Manglai | Modo asistido (tareas) | ¿Tiene API? |
 | Fallo parcial | Alta parcial + reintentos 24 h + alerta | — |
 | Disponibilidad | 99,5 % | Validar con negocio |
-| Dominios | `connect.<dominio-mfw>` y `hooks.<dominio-mfw>` | Dominio real |
-| Proyecto GCP | Uno solo, `brujula-prd`, en la cuenta de Firebase/GCP de MAD Cloud | ID real; acuerdo escrito MAD Cloud–MFW: encargo del tratamiento de datos de clientes de MFW y plan de traspaso del proyecto a MFW |
+| Dominios | `connect-brujula.madcloudconsulting.com` (consola y portal, por Firebase Hosting) y `hooks-brujula.madcloudconsulting.com` (webhooks, por el balanceador con Cloud Armor) | Decidido el 15 dic 2026 |
+| Proyecto GCP | Uno solo, `brujula-mfw`, en la organización y la facturación de MAD Cloud | Acuerdo escrito MAD Cloud–MFW: encargo del tratamiento de datos de clientes de MFW y plan de traspaso del proyecto a MFW |
 | Entornos | Solo `prd` + local con emuladores; tenant de pruebas `tn_mfw-demo` | Añadir `dev` en la nube antes de conectar el primer cliente real (recomendado) |
-| Repositorio | En GitHub junto a los demás proyectos de MAD Cloud, con acceso para MFW | Nombre; mismo plan de traspaso que el proyecto |
+| Repositorio | `github.com/andreslevano/mfw-brujula-connect`, con acceso para MFW | Mismo plan de traspaso que el proyecto |
+| Identidad | Identity Platform con multi-tenancy: la consola de MFW usa el nivel de proyecto y cada cliente tiene su propio tenant, que crea la provisión (flujo A). En todos, solo enlace de email, sin contraseñas, y sin registro ni borrado desde el navegador: las cuentas las crea la provisión | — |
+| Clave web de Firebase | Identificador público, no secreto. Variable de GitHub `FIREBASE_WEB_API_KEY`, incrustada al construir la consola como `NEXT_PUBLIC_FIREBASE_*`; nunca en el código. Restringida a los dominios de la consola y a Identity Toolkit y Token Service | — |
+| URL del Odoo de MFW | Vacía en el primer despliegue: la conexión queda desactivada y no hay altas ni bajas automáticas | URL real |
 | Design system | Export de Claude Design en `design-system/v1/` | Export final con el logo |
 
 ---

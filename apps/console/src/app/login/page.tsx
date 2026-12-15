@@ -58,7 +58,7 @@ export default async function Login({ searchParams }: { searchParams: { cliente?
           </ul>
         </>
       ) : (
-        <EmailLinkForm idpTenantId={idp} config={{ apiKey: process.env.FIREBASE_WEB_API_KEY ?? '', authDomain: process.env.FIREBASE_AUTH_DOMAIN ?? '', projectId: process.env.GOOGLE_CLOUD_PROJECT ?? '' }} />
+        <EmailLinkForm idpTenantId={idp} />
       )}
     </main>
   );

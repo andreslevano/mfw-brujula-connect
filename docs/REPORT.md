@@ -84,35 +84,109 @@ Agrícola Los Andes pasa a baja en curso. Se completa al cerrar la tarea manual 
 
 El corte y la reanudación con 5.000 materiales se comprueban en `flow-e.test.ts`.
 
-## Pasos manuales antes del primer despliegue
+## Primer despliegue en `brujula-mfw`
 
-Salvo que se indique, son de `GCP-SETUP.md`.
+### Ya hecho (15 dic 2026)
+
+| Qué | Estado |
+| --- | --- |
+| Proyecto | `brujula-mfw` (487039406581), plan Blaze con la cuenta de facturación de Avocat y Publika (EUR) |
+| Firestore | Nativo, `europe-southwest1` |
+| Identity Platform | Activado; email con enlace, sin registro desde el navegador, multi-tenancy permitida; dominios autorizados: `localhost`, `brujula-mfw.firebaseapp.com`, `brujula-mfw.web.app` y `connect-brujula.madcloudconsulting.com` |
+| Arranque de GCP | `scripts/bootstrap-gcp.sh`: bucket `brujula-mfw-tfstate`, cuenta `brujula-deploy` y federación limitada a `andreslevano/mfw-brujula-connect` |
+| Terraform | Aplicado solo `module.apis` y el registro de imágenes `brujula` |
+| GitHub | Ramas `dev` y `main`; entornos `prd-plan` y `prd` (con aprobación) limitados a `main`; variables abajo |
+
+Variables del repositorio (todas públicas; ningún secreto):
+
+| Variable | Valor |
+| --- | --- |
+| `GCP_PROJECT` | `brujula-mfw` |
+| `WIF_PROVIDER` | `projects/487039406581/locations/global/workloadIdentityPools/github/providers/github` |
+| `DEPLOY_SERVICE_ACCOUNT` | `brujula-deploy@brujula-mfw.iam.gserviceaccount.com` |
+| `HOOKS_DOMAIN` | `hooks-brujula.madcloudconsulting.com` |
+| `CONSOLE_DOMAIN` | `connect-brujula.madcloudconsulting.com` |
+| `FIREBASE_WEB_API_KEY` | Clave web de la app "brujula console" (`firebase apps:sdkconfig WEB --project brujula-mfw`) |
+| `ALERT_EMAIL` | Email que recibe las alertas |
+| `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL` | Sin definir: GitHub no admite variables vacías y Terraform las toma como vacías. La conexión queda desactivada |
+
+### Antes de lanzar `deploy`
+
+1. Recomendado: hacer privado el repositorio. En un repositorio público, los registros de Actions y el resumen con el plan de Terraform los puede leer cualquiera.
+2. Lanzar el workflow `deploy` desde `main`. Construye las imágenes y hace el plan sin pedir nada; el job `apply` (entorno `prd`) se detiene hasta que lo apruebas. Leer el plan en el resumen del job `plan` antes de aprobar.
+
+### DNS en `madcloudconsulting.com`
+
+Los dos registros van **después** del despliegue: la IP del balanceador no existe hasta el `apply`, y el dominio de Hosting se añade cuando el sitio ya está desplegado.
+
+| Tipo | Nombre | Valor | Cuándo |
+| --- | --- | --- | --- |
+| A | `hooks-brujula` | IP del balanceador: `gcloud compute addresses describe brujula-entrada --global --project brujula-mfw --format='value(address)'` | Tras el `apply` |
+| TXT y A (los que indique Firebase) | `connect-brujula` | Firebase Hosting > Añadir dominio personalizado > `connect-brujula.madcloudconsulting.com`. Suele pedir un TXT `hosting-site=brujula-mfw` y un A hacia `199.36.158.100`; usar los valores exactos que muestre | Tras el `apply` (que despliega Hosting) |
+
+- Si el dominio tiene registros CAA, deben permitir `pki.goog` (balanceador) y `letsencrypt.org` (Hosting).
+- Para `connect-brujula`, borrar antes cualquier otro A, AAAA o CNAME con ese nombre.
+- **Certificado del balanceador (`hooks-brujula`).** Empieza cuando el A resuelve a la IP. Suele tardar de 15 a 60 minutos, y hasta 24 h. Estado:
+  `gcloud compute ssl-certificates list --global --project brujula-mfw --format="table(name,managed.status,managed.domainStatus)"`.
+  `PROVISIONING` es normal; `ACTIVE`, listo; `FAILED_NOT_VISIBLE`, el DNS aún no apunta a la IP.
+- **Certificado de Hosting (`connect-brujula`).** Lo muestra el propio panel de Hosting ("Necesita configuración", "Pendiente", "Conectado"). Suele tardar menos de una hora, y hasta 24 h.
+
+### Después del despliegue
+
+```bash
+TOKEN=$(gcloud auth print-access-token)
+H=(-H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: brujula-mfw")
+IDP=https://identitytoolkit.googleapis.com
+```
+
+1. **Dominio autorizado.** `connect-brujula.madcloudconsulting.com` ya está autorizado. Comprobarlo:
+   `curl -s "${H[@]}" $IDP/admin/v2/projects/brujula-mfw/config | jq .authorizedDomains`.
+   Si faltara, en la consola: Firebase > Authentication > Configuración > Dominios autorizados > Añadir dominio. Por API, el `PATCH` sustituye la lista entera, así que hay que mandarla completa:
+   `curl -s -X PATCH "${H[@]}" -H "content-type: application/json" "$IDP/admin/v2/projects/brujula-mfw/config?updateMask=authorizedDomains" -d '{"authorizedDomains":["localhost","brujula-mfw.firebaseapp.com","brujula-mfw.web.app","connect-brujula.madcloudconsulting.com"]}'`
+2. **Restringir la clave del navegador** ("Browser key (auto created by Firebase)", uid `dae1590b-ace7-4735-8422-a333ed47ae40`). Hoy no tiene restricción de origen y vale para la lista larga de APIs que pone Firebase.
+   ```bash
+   gcloud services api-keys update dae1590b-ace7-4735-8422-a333ed47ae40 --project brujula-mfw \
+     --allowed-referrers="https://connect-brujula.madcloudconsulting.com/*,https://brujula-mfw.web.app/*,https://brujula-mfw.firebaseapp.com/*,http://localhost:3000/*" \
+     --api-target=service=identitytoolkit.googleapis.com \
+     --api-target=service=securetoken.googleapis.com
+   gcloud services api-keys describe dae1590b-ace7-4735-8422-a333ed47ae40 --project brujula-mfw --format="yaml(restrictions)"
+   ```
+   En la consola: Google Cloud > APIs y servicios > Credenciales > esa clave. Restricción de aplicación: sitios web, con los cuatro orígenes. Restricción de API: Identity Toolkit API y Token Service API.
+   Se añade `brujula-mfw.firebaseapp.com` a los tres orígenes pedidos porque el enlace del email pasa por ese dominio antes de volver a la consola. Los cambios tardan unos minutos en aplicarse. Después, pedir un enlace en `https://connect-brujula.madcloudconsulting.com/login` y entrar con él.
+   La alternativa en Terraform está en `infra/terraform/propuestas/browser-key.tf`, sin aplicar: importa la clave y le pone esas restricciones. Puede que la cuenta de despliegue necesite además `roles/serviceusage.apiKeysAdmin`; el plan lo dirá.
+3. **Presupuesto de 50 EUR al mes** (la cuenta de facturación está en EUR). Avisa a los administradores de la cuenta de facturación:
+   ```bash
+   gcloud services enable billingbudgets.googleapis.com --project brujula-mfw
+   gcloud billing budgets create --billing-account=011A54-FD1992-859DD9 --billing-project=brujula-mfw \
+     --display-name="brujula-mfw mensual" --budget-amount=50EUR --filter-projects=projects/brujula-mfw \
+     --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0
+   ```
+4. **Equipo MFW.** Crear sus cuentas a nivel de proyecto (fuera de cualquier tenant) y asignarles el claim `role` (`mfw_admin`, `mfw_operator` o `mfw_viewer`). La consola no tiene pantalla para esto.
+5. **Tenants de cliente.** Tras el primer alta (empezar por `tn_mfw-demo`), comprobar que el tenant tiene el registro desactivado. El emulador no guarda ese campo, así que solo se puede ver en prd:
+   `curl -s "${H[@]}" $IDP/v2/projects/brujula-mfw/tenants | jq '.tenants[] | {displayName, enableEmailLinkSignin, client}'`.
+   Debe mostrar `"disabledUserSignup": true`.
+6. **Secretos.** Con el Odoo de MFW y los productos aún sin URL, no hace falta ninguno. Cuando lleguen, dar valor a cada secreto con `gcloud secrets versions add` y definir la variable de GitHub correspondiente:
+   - `odoo-mfw-webhook-hmac` y `odoo-mfw-api-key`, con `ODOO_MFW_URL`;
+   - `oauth-client-avocat`, con `AVOCAT_URL`;
+   - `oauth-client-norte` y `product-norte-webhook-hmac`, con `NORTE_URL`.
+
+   Los dos `oauth-client-*` son un JSON con `client_id` y `client_secret`. Después, volver a lanzar `deploy`.
+
+### Pendiente fuera de GCP
 
 1. Firmar el encargo del tratamiento y el plan de traspaso entre MAD Cloud y MFW.
-2. Proyecto `brujula-mfw` (creado). Falta pasarlo al plan Blaze y crear un presupuesto que avise al 50 %, 90 % y 100 %.
-3. Ejecutar `scripts/bootstrap-gcp.sh brujula-mfw <propietario/repositorio>`: crea el bucket `brujula-mfw-tfstate`, la cuenta de despliegue y la federación con GitHub (pasos 3 y 5).
-4. Crear el repositorio de GitHub y subir `dev` y `main`. En los ajustes: entorno `prd` con revisores obligatorios y entorno `prd-plan` limitado a `main`.
-5. Crear la federación de identidades para GitHub y una cuenta de despliegue, limitadas a ese repositorio. Sin claves JSON.
-6. Definir en GitHub las variables `GCP_PROJECT`, `WIF_PROVIDER`, `DEPLOY_SERVICE_ACCOUNT`, `HOOKS_DOMAIN`, `CONSOLE_DOMAIN`, `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL`, `FIREBASE_WEB_API_KEY` y `ALERT_EMAIL`.
-7. En la consola de Firebase: añadir Firebase al proyecto, crear Firestore en `europe-southwest1`, y activar Identity Platform con varios tenants y acceso por enlace de email. Autorizar el dominio de la consola. Si se quiere cifrar Firestore con clave propia, hay que elegirlo al crear la base de datos y con la clave KMS ya creada.
-8. Primera vez: desde `infra/terraform/envs/prd`, aplicar solo las API y el registro de imágenes, porque el despliegue necesita publicarlas antes: `terraform apply -target=module.apis -target=google_artifact_registry_repository.brujula`.
-9. Lanzar el workflow `deploy` desde `main`, revisar el plan y aprobar.
-10. Poner el valor de los cinco secretos fijos con `gcloud secrets versions add`: `odoo-mfw-webhook-hmac`, `odoo-mfw-api-key`, `oauth-client-avocat`, `oauth-client-norte` (JSON con `client_id` y `client_secret`) y `product-norte-webhook-hmac`. Su rotación es manual; la de las claves de ERP, automática.
-11. DNS: `hooks.<dominio>` hacia la IP del balanceador y `connect.<dominio>` según la decisión 2.
-12. Crear las cuentas del equipo MFW en Identity Platform y asignarles su rol (`role`: `mfw_admin`, `mfw_operator` o `mfw_viewer`). La consola no tiene pantalla para esto.
-13. Si hay organización en GCP: prohibir las claves de cuentas de servicio y restringir el uso compartido por dominio.
-14. Fuera de GCP: instalar `brujula_connector` en el Odoo de MFW y crear su clave API; acordar con Avocat y Norte el contrato 7.2 y sus clientes OAuth; preparar el Odoo del cliente piloto.
-15. Probar primero con el tenant interno `tn_mfw-demo`, nunca con un cliente real.
+2. URL del Odoo de MFW; instalar `brujula_connector` en él y crear su clave API.
+3. Contrato 7.2 y clientes OAuth de Avocat y Norte.
+4. Odoo del cliente piloto. Probar primero con el tenant interno `tn_mfw-demo`, nunca con un cliente real.
 
 ## TODO(brujula)
 
 | Pendiente | Dónde |
 | --- | --- |
 | Encargo del tratamiento y plan de traspaso | ADR 0008 |
-| Dominios reales de consola y webhooks | `envs/prd/variables.tf`, `apps/console/src/lib/actions.ts`, ADR 0007 |
-| URL del Odoo de MFW y versión | `envs/prd/variables.tf`, ADR 0001 |
+| URL del Odoo de MFW (vacía: conexión desactivada) y versión | Variable `ODOO_MFW_URL` de GitHub, ADR 0001 |
 | ¿Dispara el alta `res.partner` o `sale.subscription`? | `services/orchestrator/src/partner.ts`, ADR 0002 |
-| Contratos y URL reales de Avocat y Norte | `packages/connectors/src/provisioning.ts`, `envs/prd/variables.tf`, ADR 0003 |
+| Contratos y URL reales de Avocat y Norte (vacías: provisión en reintento) | `packages/connectors/src/provisioning.ts`, `envs/prd/variables.tf`, ADR 0003 |
 | Respuesta de un lote de entrega | `packages/connectors/src/delivery.ts` |
 | Cuerpo del resultado que envía Norte | `services/ingress/src/notices.ts` |
 | Qué hacer cuando se borra un registro en el ERP | `services/erp-connector/src/service.ts` |
@@ -120,10 +194,11 @@ Salvo que se indique, son de `GCP-SETUP.md`.
 | Rotación de claves por API en el Odoo del piloto | `packages/connectors/src/odoo-client.ts` |
 | Países admitidos y formato de su identificador fiscal | `packages/canonical-model/src/tax-id.ts` |
 | Región y modelo de Gemini | `services/pipeline/src/mapper.ts`, `envs/prd/variables.tf`, ADR 0012 |
+| Buzón del equipo para las alertas (hoy, un email personal) | Variable `ALERT_EMAIL` de GitHub |
 | ¿Entra el equipo MFW con Google Workspace? | `apps/console/src/app/login/email-link-form.tsx` |
 | Email que recibe las alertas | `envs/prd/variables.tf` |
 | Objetivo de disponibilidad del 99,5 % | ADR 0006 |
-| Nombre del repositorio y acceso de MFW | ADR 0010 |
+| Acceso de MFW al repositorio | ADR 0010 |
 
 ## TODO(ds-v1)
 

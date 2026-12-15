@@ -177,7 +177,7 @@ export async function portalRegisterErp(_: unknown, form: FormData): Promise<Act
     const r = await services().connector.call(z.object({ webhook_secret: z.string(), key_expires_at: z.string() }), {
       path: `/internal/tenants/${tenant}/erp-connection`, body: { ...body, actor: s.email }, timeoutMs: 60_000,
     });
-    // TODO(brujula): dominio real de los webhooks (`hooks.<dominio-mfw>`).
+    // En prd, `https://hooks-brujula.madcloudconsulting.com` (Terraform); en local, el ingress.
     const hooks = process.env.HOOKS_PUBLIC_URL ?? process.env.INGRESS_URL ?? '';
     return {
       message: 'Conexión verificada y clave guardada. La carga inicial está en marcha.',

@@ -139,10 +139,10 @@ describe('arranque seguro', () => {
   const emu = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080', PUBSUB_EMULATOR_HOST: '127.0.0.1:8085' };
   it('local exige proyecto demo- y emuladores; prd los prohíbe', () => {
     expect(loadRuntime({ ...emu, GOOGLE_CLOUD_PROJECT: 'demo-brujula' }).isLocal).toBe(true);
-    expect(() => loadRuntime({ ...emu, GOOGLE_CLOUD_PROJECT: 'brujula-prd' })).toThrow();
+    expect(() => loadRuntime({ ...emu, GOOGLE_CLOUD_PROJECT: 'brujula-mfw' })).toThrow();
     expect(() => loadRuntime({ GOOGLE_CLOUD_PROJECT: 'demo-brujula' })).toThrow();
-    expect(() => loadRuntime({ ...emu, BRUJULA_ENV: 'prd', GOOGLE_CLOUD_PROJECT: 'brujula-prd' })).toThrow();
-    expect(loadRuntime({ BRUJULA_ENV: 'prd', GOOGLE_CLOUD_PROJECT: 'brujula-prd' }).isLocal).toBe(false);
+    expect(() => loadRuntime({ ...emu, BRUJULA_ENV: 'prd', GOOGLE_CLOUD_PROJECT: 'brujula-mfw' })).toThrow();
+    expect(loadRuntime({ BRUJULA_ENV: 'prd', GOOGLE_CLOUD_PROJECT: 'brujula-mfw' }).isLocal).toBe(false);
   });
 });
 
@@ -180,4 +180,14 @@ describe('slug del tenant', () => {
     ['Café Altura S.A.C.', 'cafe-altura'],
     ['***', 'cliente'],
   ])('%s → %s', (name, slug) => expect(slugify(name)).toBe(slug));
+});
+
+describe('optionalUrl', () => {
+  it('vacía o ausente desactiva la conexión; una URL mal formada sigue siendo un error', async () => {
+    const { optionalUrl } = await import('../src/runtime.js');
+    expect(optionalUrl.parse('')).toBeUndefined();
+    expect(optionalUrl.parse(undefined)).toBeUndefined();
+    expect(optionalUrl.parse('https://odoo.test-only.example')).toBe('https://odoo.test-only.example');
+    expect(() => optionalUrl.parse('no-es-una-url')).toThrow();
+  });
 });

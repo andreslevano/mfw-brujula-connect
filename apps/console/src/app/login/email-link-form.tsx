@@ -8,10 +8,21 @@ import { buttonClass, Field, inputClass } from '@/components/ui';
 const EMAIL_KEY = 'brujula-login-email';
 
 /**
+ * Configuración web de Firebase. Identifica el proyecto ante el navegador: no es un secreto.
+ * Next la incrusta al construir la imagen (variables de GitHub, ver deploy.yml); por eso se lee
+ * con el nombre literal de cada variable.
+ */
+const config = {
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? '',
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? '',
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? '',
+};
+
+/**
  * Acceso con enlace de un solo uso por email: sin contraseñas.
  * TODO(brujula): confirmar si el equipo MFW debe entrar con su cuenta de Google Workspace en lugar del enlace.
  */
-export function EmailLinkForm({ config, idpTenantId }: { config: { apiKey: string; authDomain: string; projectId: string }; idpTenantId: string | null }) {
+export function EmailLinkForm({ idpTenantId }: { idpTenantId: string | null }) {
   const auth = useRef<Auth | null>(null);
   const [stage, setStage] = useState<'form' | 'sent' | 'confirm' | 'busy'>('form');
   const [error, setError] = useState('');
@@ -36,6 +47,7 @@ export function EmailLinkForm({ config, idpTenantId }: { config: { apiKey: strin
   }, [idpTenantId]);
 
   useEffect(() => {
+    if (!config.apiKey) return;
     const a = getAuth(initializeApp(config, 'login'));
     a.languageCode = 'es';
     a.tenantId = idpTenantId;
@@ -47,7 +59,7 @@ export function EmailLinkForm({ config, idpTenantId }: { config: { apiKey: strin
       if (saved) void finish(saved);
       else setStage('confirm');
     });
-  }, [config, idpTenantId, finish]);
+  }, [idpTenantId, finish]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
@@ -67,6 +79,10 @@ export function EmailLinkForm({ config, idpTenantId }: { config: { apiKey: strin
   }
 
   if (stage === 'sent') return <p role="status">Si tu email tiene acceso, recibirás un enlace de un solo uso para entrar. Ábrelo en este navegador.</p>;
+  if (!config.apiKey) {
+    return <p className="text-text-muted">El acceso por email no está configurado en esta instalación.</p>;
+  }
+
   return (
     <form onSubmit={(e) => void onSubmit(e)} className="grid gap-4">
       <Field id="email" label={stage === 'confirm' ? 'Confirma tu email para terminar' : 'Email'}>
