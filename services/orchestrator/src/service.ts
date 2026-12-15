@@ -465,7 +465,8 @@ export class Orchestrator implements WorkflowSteps {
         if (!tenant.erp_disabled_at) await this.attempt(t.id, () => this.disableErp(t.id, trace));
         touched = true;
       }
-      if (touched) {
+      // Si `erp-connector` se cortó entre cerrar la carga y recalcular el estado, aquí se recalcula.
+      if (touched || tenant.status === 'carga_inicial') {
         const status = await this.refreshStatus(t.id);
         if (leaving && status !== 'baja_completada' && Date.now() - Date.parse(tenant.baja_started_at as string) > REVOKE_TARGET_MS) {
           this.d.logger.error({ alert: 'revoke_overdue', tenant_id: t.id }, 'la baja supera los 15 minutos');

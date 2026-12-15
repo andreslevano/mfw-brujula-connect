@@ -69,6 +69,13 @@ describe('Flujo E: conexión del ERP y carga inicial', () => {
     expect(p.avocat.count(id, 'proveedor')).toBe(2);
     // Lotes de 50, sin repetir ninguno tras el corte.
     expect(p.norte.batches.filter((b) => b.object === 'material')).toHaveLength(TOTAL / 50);
+    // El estado del cliente se recalcula justo después de cerrar la carga.
+    await waitFor('cliente activo', async () => (await statusOf(p, id)) === 'activo');
+  });
+
+  it('si el estado del cliente no se llegó a recalcular, lo hace el job periódico', async () => {
+    await p.db.tenant(id).update({ status: 'carga_inicial' });
+    await p.call('orchestrator', '/jobs/retry-provisioning');
     expect(await statusOf(p, id)).toBe('activo');
   });
 
