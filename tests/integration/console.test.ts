@@ -233,6 +233,8 @@ describe('activación de cuentas pendientes', () => {
     await openSession(await idToken(uid, null), null);
     const old = jar.get('__session')?.value;
     jar.clear();
+    // La revocación de Firebase va por segundos: una sesión abierta en el mismo segundo seguiría valiendo.
+    await new Promise((r) => setTimeout(r, 1100));
     await loginStaff('mfw_admin');
     expect(await actions.activateAccount(null, form({ uid, role: 'mfw_viewer' }))).toMatchObject({ ok: true });
     expect((await auth().getUser(uid)).customClaims?.role).toBe('mfw_viewer');
