@@ -34,7 +34,7 @@ export function SitePage({ lang }: { lang: Lang }) {
             <h1 className="max-w-3xl font-display text-display text-nav-active">{t.hero.title}</h1>
             <p className="max-w-2xl text-body">{t.hero.lead}</p>
             <div className="flex flex-wrap gap-3">
-              <Link href={paths.signup} className={buttonClass.primary}>{t.hero.primary}</Link>
+              <Link href={paths.signup} className={`${buttonClass.primary} !border-nav-active !bg-nav-active !text-on-nav-active hover:opacity-90`}>{t.hero.primary}</Link>
               <Link href={paths.login} className={buttonClass.secondary}>{t.hero.secondary}</Link>
             </div>
             <p className="text-body-sm text-nav-muted">{t.hero.note}</p>
@@ -48,7 +48,7 @@ export function SitePage({ lang }: { lang: Lang }) {
               return (
                 <li key={f.title} className="rounded-lg border border-border bg-surface p-5">
                   <p className="flex items-center gap-2 font-display text-h3">
-                    <Icon aria-hidden size={20} className="text-accent" />
+                    <Icon aria-hidden size={20} className="shrink-0 text-text-muted" />
                     <span className="text-caption font-semibold text-text-muted">{String.fromCharCode(65 + i)}</span> {f.title}
                   </p>
                   <p className="mt-2 text-text-muted">{f.body}</p>
@@ -64,7 +64,7 @@ export function SitePage({ lang }: { lang: Lang }) {
               const Icon = OFFER_ICONS[i] ?? Workflow;
               return (
                 <li key={o.title} className="rounded-lg border border-border bg-surface p-5">
-                  <p className="flex items-center gap-2 font-display text-h3"><Icon aria-hidden size={20} className="text-accent" /> {o.title}</p>
+                  <p className="flex items-center gap-2 font-display text-h3"><Icon aria-hidden size={20} className="shrink-0 text-text-muted" /> {o.title}</p>
                   <p className="mt-2 text-text-muted">{o.body}</p>
                 </li>
               );
@@ -93,7 +93,7 @@ export function SitePage({ lang }: { lang: Lang }) {
           <ul className="grid gap-3 lg:grid-cols-2">
             {t.security.items.map((x) => (
               <li key={x} className="flex gap-3 rounded-lg border border-border bg-surface p-4">
-                <ShieldCheck aria-hidden size={20} className="mt-0.5 shrink-0 text-accent" /> <span>{x}</span>
+                <ShieldCheck aria-hidden size={20} className="mt-0.5 shrink-0 text-text-muted" /> <span>{x}</span>
               </li>
             ))}
           </ul>
