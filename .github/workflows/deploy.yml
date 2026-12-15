@@ -1,9 +1,16 @@
 # Despliegue a prd: manual, solo desde main y con aprobación.
 # El entorno `prd` de GitHub debe tener revisores obligatorios; `prd-plan`, la rama limitada a main.
 # Variables del repositorio: ver docs/REPORT.md (todas públicas; aquí no hay secretos). No hay claves JSON: GitHub entra con Workload Identity Federation.
+# El repositorio es público: los registros solo enseñan recuentos. Ni el plan, ni emails, ni URLs, ni hostnames
+# internos, y el fichero del plan no se sube como artefacto (scripts/plan-summary.mjs).
 name: deploy
 on:
   workflow_dispatch:
+    inputs:
+      permitir_destruir:
+        description: El plan puede destruir o reemplazar recursos (revísalo antes en local)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -78,14 +85,19 @@ jobs:
           service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_wrapper: false }
-      - run: terraform init -input=false
-      - run: terraform plan -input=false -out=prd.tfplan
-      - run: terraform show -no-color prd.tfplan >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: plan
-          path: infra/terraform/envs/prd/prd.tfplan
-          retention-days: 1
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: terraform init -input=false > /dev/null
+      # Salida a fichero: en el registro solo los títulos de error, si los hay, y los recuentos.
+      - name: Plan (solo recuentos)
+        id: plan
+        run: |
+          terraform plan -input=false -no-color -out=prd.tfplan > plan.log 2>&1 || { grep -E '^(│ )?Error:' plan.log | head -20; exit 1; }
+          terraform show -json prd.tfplan | node "$GITHUB_WORKSPACE/scripts/plan-summary.mjs" $ALLOW
+        env:
+          ALLOW: ${{ inputs.permitir_destruir && '--allow-destroy' || '' }}
+    outputs:
+      fingerprint: ${{ steps.plan.outputs.fingerprint }}
 
   apply:
     needs: plan
@@ -103,11 +115,19 @@ jobs:
           service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_wrapper: false }
-      - uses: actions/download-artifact@v4
-        with:
-          name: plan
-          path: infra/terraform/envs/prd
-      - run: terraform init -input=false && terraform apply -input=false prd.tfplan
+      # Se vuelve a planificar y solo se aplica si los cambios son exactamente los aprobados (misma huella).
+      - name: Aplicar lo aprobado (solo recuentos)
         working-directory: infra/terraform/envs/prd
+        run: |
+          terraform init -input=false > /dev/null
+          terraform plan -input=false -no-color -out=prd.tfplan > plan.log 2>&1 || { grep -E '^(│ )?Error:' plan.log | head -20; exit 1; }
+          terraform show -json prd.tfplan | node "$GITHUB_WORKSPACE/scripts/plan-summary.mjs" --expect "$EXPECTED" $ALLOW
+          terraform apply -input=false -no-color prd.tfplan > apply.log 2>&1 || { grep -E '^(│ )?Error:' apply.log | head -20; exit 1; }
+          grep -E '^Apply complete!' apply.log
+        env:
+          EXPECTED: ${{ needs.plan.outputs.fingerprint }}
+          ALLOW: ${{ inputs.permitir_destruir && '--allow-destroy' || '' }}
       - name: Reglas, índices y Hosting
-        run: npx firebase deploy --only firestore,hosting --project "$PROJECT" --non-interactive
+        run: |
+          npx firebase deploy --only firestore,hosting --project "$PROJECT" --non-interactive > firebase.log 2>&1 || { grep -iE 'error' firebase.log | head -20; exit 1; }
+          echo 'Firestore (reglas e índices) y Hosting desplegados.'

@@ -113,8 +113,12 @@ Variables del repositorio (todas públicas; ningún secreto):
 
 ### Antes de lanzar `deploy`
 
-1. Recomendado: hacer privado el repositorio. En un repositorio público, los registros de Actions y el resumen con el plan de Terraform los puede leer cualquiera.
-2. Lanzar el workflow `deploy` desde `main`. Construye las imágenes y hace el plan sin pedir nada; el job `apply` (entorno `prd`) se detiene hasta que lo apruebas. Leer el plan en el resumen del job `plan` antes de aprobar.
+1. El repositorio es público, así que los registros de Actions solo enseñan recuentos: ni el plan, ni emails, ni URLs, ni hostnames internos. El fichero del plan no se sube como artefacto.
+2. Lanzar el workflow `deploy` desde `main`. Construye las imágenes y hace el plan sin pedir nada; el job `apply` (entorno `prd`) se detiene hasta que lo apruebas.
+   - El resumen del job `plan` da solo los recuentos (añadir, cambiar, destruir, reemplazar) y una huella.
+   - Para ver el detalle, planifica en local, en solo lectura: `terraform -chdir=infra/terraform/envs/prd plan` con tus credenciales.
+   - Al aprobar, `apply` vuelve a planificar y solo aplica si la huella es la misma.
+   - Si el plan destruye o reemplaza algo, se detiene, salvo que lances el workflow con `permitir_destruir`.
 
 ### DNS en `madcloudconsulting.com`
 
