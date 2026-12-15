@@ -6,6 +6,11 @@ variable "region" {
   type    = string
   default = "europe-southwest1"
 }
+variable "scheduler_region" {
+  type        = string
+  default     = "europe-west1"
+  description = "Cloud Scheduler no existe en europe-southwest1. Solo dispara los jobs: no guarda ni procesa datos (ADR 0012)."
+}
 variable "workflows_region" {
   type        = string
   default     = "europe-southwest1"

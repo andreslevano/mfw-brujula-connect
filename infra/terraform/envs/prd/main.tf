@@ -189,7 +189,7 @@ module "workflows" {
 module "scheduler" {
   source          = "../../modules/scheduler"
   project         = var.project
-  region          = var.region
+  region          = var.scheduler_region
   service_urls    = local.urls
   service_account = local.sa["invoker"]
   depends_on      = [module.apis]

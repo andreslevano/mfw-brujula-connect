@@ -95,6 +95,7 @@ El corte y la reanudación con 5.000 materiales se comprueban en `flow-e.test.ts
 | Identity Platform | Activado; email con enlace, sin registro desde el navegador, multi-tenancy permitida; dominios autorizados: `localhost`, `brujula-mfw.firebaseapp.com`, `brujula-mfw.web.app` y `connect-brujula.madcloudconsulting.com` |
 | Arranque de GCP | `scripts/bootstrap-gcp.sh`: bucket `brujula-mfw-tfstate`, cuenta `brujula-deploy` y federación limitada a `andreslevano/mfw-brujula-connect` |
 | Terraform | Aplicado solo `module.apis` y el registro de imágenes `brujula` |
+| Primer `deploy` (15 dic 2026) | Parcial: 134 de 165 recursos. Faltaban `roles/pubsub.admin` y `roles/bigquery.admin` en la cuenta de despliegue y los agentes de servicio de Pub/Sub y Workflows (ya en `scripts/bootstrap-gcp.sh`), y Cloud Scheduler no existe en `europe-southwest1` (pasa a `europe-west1`). Se completa relanzando `deploy` |
 | GitHub | Ramas `dev` y `main`; entornos `prd-plan` y `prd` (con aprobación) limitados a `main`; variables abajo |
 
 Variables del repositorio (todas públicas; ningún secreto):

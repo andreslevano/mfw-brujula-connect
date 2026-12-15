@@ -42,10 +42,18 @@ if ! gcloud iam service-accounts describe "$SA" --project "$PROJECT" >/dev/null 
   gcloud iam service-accounts create brujula-deploy --project "$PROJECT" --display-name "Brújula: despliegue desde GitHub"
 fi
 # Lo que necesita Terraform para crear todo lo de infra/terraform y Firebase para reglas, índices y Hosting.
+# `editor` no incluye leer ni cambiar la política IAM de topics, suscripciones y tablas: de ahí pubsub y bigquery.
 for role in editor resourcemanager.projectIamAdmin iam.roleAdmin iam.serviceAccountAdmin secretmanager.admin \
-  cloudkms.admin run.admin firebase.admin serviceusage.serviceUsageAdmin storage.admin; do
+  cloudkms.admin run.admin firebase.admin serviceusage.serviceUsageAdmin storage.admin pubsub.admin bigquery.admin; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$SA" --role "roles/$role" \
     --condition None --quiet >/dev/null
+done
+
+# Agentes de servicio que Terraform necesita y que un proyecto nuevo no tiene hasta que algo los crea:
+# Pub/Sub (firma los envíos push y reenvía a la DLQ) y Workflows.
+gcloud services enable pubsub.googleapis.com workflows.googleapis.com cloudscheduler.googleapis.com --project "$PROJECT"
+for svc in pubsub.googleapis.com workflows.googleapis.com cloudscheduler.googleapis.com; do
+  gcloud beta services identity create --service "$svc" --project "$PROJECT" >/dev/null
 done
 
 if ! gcloud iam workload-identity-pools describe "$POOL" --location global --project "$PROJECT" >/dev/null 2>&1; then
