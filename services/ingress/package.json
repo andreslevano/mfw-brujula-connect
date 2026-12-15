@@ -1,0 +1,17 @@
+{
+  "name": "@brujula/ingress",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import tsx src/main.ts"
+  },
+  "dependencies": {
+    "@brujula/canonical-model": "*",
+    "@brujula/connectors": "*",
+    "@brujula/shared": "*",
+    "@fastify/rate-limit": "^10.3.0",
+    "fastify": "^5.6.0",
+    "zod": "^4.6.7"
+  }
+}
