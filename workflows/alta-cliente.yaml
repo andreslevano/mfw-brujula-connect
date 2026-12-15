@@ -1,0 +1,82 @@
+# Alta o cambio de contrato de un cliente (flujo A). Lo lanza `orchestrator` con:
+#   { tenant_id, provision: [producto], revoke: [producto], trace_id }
+# Cada paso es idempotente y guarda su estado en Firestore. Un producto que falla no detiene a los demás: queda en
+# `error` y lo retoma el job /jobs/retry-provisioning.
+main:
+  params: [args]
+  steps:
+    - init:
+        assign:
+          - base: ${sys.get_env("ORCHESTRATOR_URL") + "/internal/tenants/" + args.tenant_id}
+          - audience: ${sys.get_env("ORCHESTRATOR_URL")}
+    - ensure_admin:
+        call: step
+        args:
+          url: ${base + "/ensure-admin"}
+          audience: ${audience}
+          trace_id: ${args.trace_id}
+    - provision_products:
+        parallel:
+          for:
+            value: product
+            in: ${args.provision}
+            steps:
+              - provision_one:
+                  call: step
+                  args:
+                    url: ${base + "/provision/" + product}
+                    audience: ${audience}
+                    trace_id: ${args.trace_id}
+    - revoke_products:
+        parallel:
+          for:
+            value: product
+            in: ${args.revoke}
+            steps:
+              - revoke_one:
+                  call: step
+                  args:
+                    url: ${base + "/revoke/" + product}
+                    audience: ${audience}
+                    trace_id: ${args.trace_id}
+    - refresh_status:
+        call: step
+        args:
+          url: ${base + "/refresh-status"}
+          audience: ${audience}
+          trace_id: ${args.trace_id}
+
+# Llama a un paso del orquestador con reintentos. Si aun así falla, lo registra y sigue.
+step:
+  params: [url, audience, trace_id]
+  steps:
+    - attempt:
+        try:
+          try:
+            call: http.post
+            args:
+              url: ${url}
+              auth:
+                type: OIDC
+                audience: ${audience}
+              body:
+                trace_id: ${trace_id}
+              timeout: 120
+            result: response
+          retry: ${http.default_retry}
+        except:
+          as: e
+          steps:
+            - log_failure:
+                call: sys.log
+                args:
+                  severity: ERROR
+                  json:
+                    message: paso de alta fallido
+                    url: ${url}
+                    trace_id: ${trace_id}
+                    code: ${default(map.get(e, "code"), 0)}
+            - keep_going:
+                return: null
+    - done:
+        return: ${response.body}

@@ -1,0 +1,15 @@
+{
+  "name": "@brujula/connectors",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@brujula/canonical-model": "*",
+    "@brujula/shared": "*",
+    "undici": "^6.21.0",
+    "zod": "^4.6.7"
+  }
+}

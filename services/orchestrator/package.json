@@ -1,0 +1,18 @@
+{
+  "name": "@brujula/orchestrator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import tsx src/main.ts"
+  },
+  "dependencies": {
+    "@brujula/canonical-model": "*",
+    "@brujula/connectors": "*",
+    "@brujula/shared": "*",
+    "firebase-admin": "^13.10.0",
+    "fastify": "^5.6.0",
+    "zod": "^4.6.7",
+    "google-auth-library": "^10.9.0"
+  }
+}

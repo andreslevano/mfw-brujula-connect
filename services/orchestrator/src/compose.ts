@@ -1,0 +1,73 @@
+import { createProvisioningAdapters, OdooClient } from '@brujula/connectors';
+import {
+  BrujulaError,
+  createCallerVerifier,
+  createDb,
+  createLineageStore,
+  createLogger,
+  createPayloadStore,
+  createSecretStore,
+  InternalClient,
+  loadRuntime,
+  OAuthTokenProvider,
+  ProcessedEvents,
+  secretNames,
+} from '@brujula/shared';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { buildOrchestrator } from './app.js';
+import { FirebaseIdentityService } from './identity.js';
+import { Orchestrator } from './service.js';
+import { CloudWorkflowLauncher, LocalWorkflowLauncher } from './workflows.js';
+
+const config = z.object({
+  ODOO_MFW_URL: z.url(),
+  AVOCAT_URL: z.url(),
+  NORTE_URL: z.url(),
+  ERP_CONNECTOR_URL: z.url(),
+  WORKFLOWS_LOCATION: z.string().default('europe-southwest1'),
+});
+
+export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<FastifyInstance> {
+  const rt = loadRuntime(env);
+  const c = config.parse(env);
+  const logger = createLogger('orchestrator');
+  const db = createDb(rt);
+  const payloads = createPayloadStore(rt);
+  const secrets = createSecretStore(rt);
+  const urls = { avocat: c.AVOCAT_URL, norte: c.NORTE_URL };
+  const erp = new InternalClient(rt, 'erp-connector', c.ERP_CONNECTOR_URL);
+  const anyObject = z.looseObject({});
+
+  const orchestrator = new Orchestrator({
+    db,
+    payloads,
+    lineage: createLineageStore(rt),
+    logger,
+    odooMfw: async () => {
+      const apiKey = await secrets.get(secretNames.odooMfwApiKey);
+      if (!apiKey) throw new BrujulaError('missing_secret', `Falta el secreto ${secretNames.odooMfwApiKey}`);
+      return new OdooClient({ url: c.ODOO_MFW_URL, apiKey, allowLocal: rt.isLocal });
+    },
+    adapters: createProvisioningAdapters(urls, new OAuthTokenProvider(secrets, urls)),
+    identity: new FirebaseIdentityService(rt.project),
+    erp: {
+      disable: async (tenantId, trace_id) => {
+        await erp.call(anyObject, { path: `/internal/tenants/${tenantId}/erp-connection/disable`, body: { actor: 'sistema', trace_id } });
+      },
+      startInitialLoad: async (tenantId) => {
+        await erp.call(anyObject, { path: `/internal/tenants/${tenantId}/initial-load`, body: { actor: 'sistema' } });
+      },
+    },
+  });
+  orchestrator.useLauncher(
+    rt.isLocal ? new LocalWorkflowLauncher(orchestrator) : new CloudWorkflowLauncher(rt.project, c.WORKFLOWS_LOCATION),
+  );
+  return buildOrchestrator({
+    logger,
+    verifier: createCallerVerifier(rt, env),
+    processed: new ProcessedEvents(db.fs, 'orchestrator'),
+    payloads,
+    orchestrator,
+  });
+}

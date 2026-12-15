@@ -1,0 +1,75 @@
+# Baja de un cliente (flujo D). Lo lanza `orchestrator` con:
+#   { tenant_id, revoke: [producto], trace_id }
+# Objetivo: acceso cortado en menos de 15 minutos. Lo que no se complete aquí lo retoma /jobs/retry-provisioning.
+main:
+  params: [args]
+  steps:
+    - init:
+        assign:
+          - base: ${sys.get_env("ORCHESTRATOR_URL") + "/internal/tenants/" + args.tenant_id}
+          - audience: ${sys.get_env("ORCHESTRATOR_URL")}
+    - revoke_products:
+        parallel:
+          for:
+            value: product
+            in: ${args.revoke}
+            steps:
+              - revoke_one:
+                  call: step
+                  args:
+                    url: ${base + "/revoke/" + product}
+                    audience: ${audience}
+                    trace_id: ${args.trace_id}
+    - revoke_sessions:
+        call: step
+        args:
+          url: ${base + "/revoke-sessions"}
+          audience: ${audience}
+          trace_id: ${args.trace_id}
+    - disable_erp:
+        call: step
+        args:
+          url: ${base + "/disable-erp"}
+          audience: ${audience}
+          trace_id: ${args.trace_id}
+    - refresh_status:
+        call: step
+        args:
+          url: ${base + "/refresh-status"}
+          audience: ${audience}
+          trace_id: ${args.trace_id}
+
+# Llama a un paso del orquestador con reintentos. Si aun así falla, lo registra y sigue.
+step:
+  params: [url, audience, trace_id]
+  steps:
+    - attempt:
+        try:
+          try:
+            call: http.post
+            args:
+              url: ${url}
+              auth:
+                type: OIDC
+                audience: ${audience}
+              body:
+                trace_id: ${trace_id}
+              timeout: 120
+            result: response
+          retry: ${http.default_retry}
+        except:
+          as: e
+          steps:
+            - log_failure:
+                call: sys.log
+                args:
+                  severity: ERROR
+                  json:
+                    message: paso de baja fallido
+                    url: ${url}
+                    trace_id: ${trace_id}
+                    code: ${default(map.get(e, "code"), 0)}
+            - keep_going:
+                return: null
+    - done:
+        return: ${response.body}
