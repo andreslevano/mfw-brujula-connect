@@ -1,0 +1,21 @@
+# Progreso de la v1
+
+Actualizado: 14 dic 2026.
+
+| Hito | Estado | Qué cumple | Qué falta |
+| --- | --- | --- | --- |
+| H0 Base | Parcial | `npm run dev` levanta todo, `lint:tokens` pasa, 20 ADR, CI escrita | La CI no se ha ejecutado en GitHub: no hay remoto. Sus pasos pasan en local, salvo la construcción de imágenes (Docker no estaba en marcha) |
+| H1 Entrada segura | Hecho | Los 4 casos de firma y la publicación en el topic correcto | — |
+| H2 Plano de control | Hecho | Flujos A y D; un producto caído deja `provision_parcial` y se recupera | Los YAML de Workflows no se han ejecutado en GCP; un test comprueba que llaman a los mismos pasos que la versión local |
+| H3 Conector ERP | Hecho | Flujo E con 5.000 materiales; se corta y retoma desde el cursor | Probado contra el Odoo falso, no contra uno real |
+| H4 Plano de datos | Hecho | Flujo B; cada regla Q01–Q09 tiene su caso | Gemini no se ha llamado nunca: en local hay un sustituto por reglas |
+| H5 Retorno | Hecho | Flujo C; el eco no genera un segundo envío | — |
+| H6 Consola y portal | Hecho | Todas las pantallas MVP con datos del seed; `mfw_viewer` no puede ejecutar ninguna acción | El acceso real por enlace de email no se puede probar con emuladores de punta a punta |
+| H7 Infraestructura | Hecho | `fmt` y `validate` pasan; el despliegue exige aprobación | Nunca se ha hecho `plan` ni `apply` |
+| H8 Módulo Odoo | **Parcial** | La firma del módulo pasa la verificación del `ingress` real; sintaxis y lógica anti-eco probadas sin Odoo | **No se ha instalado en un Odoo 19.** Docker no estaba en marcha y la instalación local de Odoo no se autorizó. El módulo lleva sus propios tests para ejecutarlos allí |
+
+## Notas
+
+- Los hitos se cerraron y se guardaron en git juntos, al final. Cada commit agrupa los ficheros de su hito, pero lint, tipos y tests se pasaron sobre el conjunto: los commits intermedios no son ejecutables por separado.
+- El lockfile se genera con npm 11 (`npm run deps:lock`): npm 10 falla al resolver vitest 4. `npm ci` funciona con los dos.
+- Los scripts ignoran `JAVA_HOME` si apunta a una carpeta que no existe, como pasa en el equipo donde se construyó.
