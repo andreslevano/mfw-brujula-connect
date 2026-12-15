@@ -50,4 +50,6 @@ export const FAKE = {
   avocat: { client_id: 'brujula-avocat', client_secret: 'test-only-avocat-secret' },
   norte: { client_id: 'brujula-norte', client_secret: 'test-only-norte-secret' },
   erpKey: (db: string): string => `test-only-erp-key-${db}`,
+  /** Código de invitación del registro web en local. En prd lo pone MFW en Secret Manager. */
+  signupCode: '0000',
 };

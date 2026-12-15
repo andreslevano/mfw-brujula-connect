@@ -13,6 +13,7 @@ export const PERMISSIONS = {
   'demo.alta': ['mfw_admin', 'mfw_operator'],
   'datos.sin_enmascarar': ['mfw_admin'],
   'portal.gestionar': ['client_admin'],
+  'cuentas.gestionar': ['mfw_admin'],
 } as const satisfies Record<string, readonly Role[]>;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -25,4 +26,5 @@ export const ROLE_LABEL: Record<Role, string> = {
   mfw_operator: 'Operador MFW',
   mfw_viewer: 'Auditor MFW',
   client_admin: 'Administrador del cliente',
+  pending: 'Pendiente de activación',
 };

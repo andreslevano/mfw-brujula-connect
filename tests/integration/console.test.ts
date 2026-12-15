@@ -153,3 +153,111 @@ describe('sesión', () => {
     expect(await verifySession(cookie)).toBeNull();
   });
 });
+
+describe('registro con código de invitación', () => {
+  let signup: typeof import('../../apps/console/src/app/api/signup/route.js')['POST'];
+  beforeAll(async () => {
+    ({ POST: signup } = await import('../../apps/console/src/app/api/signup/route.js'));
+  });
+  const request = (body: unknown, ip: string, origin = 'http://consola.test'): Request =>
+    new Request('http://consola.test/api/signup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin, host: 'consola.test', 'x-forwarded-for': `${ip}, 10.0.0.1` },
+      body: JSON.stringify(body),
+    });
+  const email = (): string => `persona-${Date.now()}-${Math.random()}@cliente.example`;
+  const roleOf = async (mail: string): Promise<unknown> => (await auth().getUserByEmail(mail)).customClaims?.role;
+
+  it('con el código correcto crea la cuenta como pendiente, sin acceso a nada', async () => {
+    const mail = email();
+    const res = await signup(request({ email: mail, code: '0000' }, '203.0.113.10'));
+    expect(res.status).toBe(200);
+    expect(await roleOf(mail)).toBe('pending');
+
+    const uid = (await auth().getUserByEmail(mail)).uid;
+    expect(await openSession(await idToken(uid, null), null)).toMatchObject({ role: 'pending', tenantId: null });
+    const f = form({ id: await taskId(), tenant: A, product: 'norte', uid, role: 'mfw_operator' });
+    for (const [name, action] of Object.entries(actions)) {
+      expect(await action(null, f), name).toEqual({ ok: false, message: 'No tienes permiso para hacer esto' });
+    }
+  });
+
+  it('con un código incorrecto no crea nada', async () => {
+    const mail = email();
+    const res = await signup(request({ email: mail, code: '1234' }, '203.0.113.11'));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_code' });
+    await expect(auth().getUserByEmail(mail)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+  });
+
+  it('no cambia el rol de una cuenta que ya existe', async () => {
+    const uid = await staff('mfw_admin');
+    const mail = (await auth().getUser(uid)).email as string;
+    expect((await signup(request({ email: mail, code: '0000' }, '203.0.113.12'))).status).toBe(200);
+    expect(await roleOf(mail)).toBe('mfw_admin');
+  });
+
+  it('tras 5 fallos desde la misma IP bloquea, aunque luego acierte', async () => {
+    const ip = '203.0.113.13';
+    for (let i = 0; i < 5; i++) expect((await signup(request({ email: email(), code: '9999' }, ip))).status).toBe(400);
+    const mail = email();
+    expect((await signup(request({ email: mail, code: '0000' }, ip))).status).toBe(429);
+    await expect(auth().getUserByEmail(mail)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    // Otra IP sigue pudiendo.
+    expect((await signup(request({ email: email(), code: '0000' }, '203.0.113.14'))).status).toBe(200);
+  });
+
+  it('rechaza otro origen, datos mal formados y un registro sin código configurado', async () => {
+    expect((await signup(request({ email: email(), code: '0000' }, '203.0.113.15', 'https://otro.example'))).status).toBe(403);
+    expect((await signup(request({ email: 'no-es-email', code: '0000' }, '203.0.113.15'))).status).toBe(400);
+    expect((await signup(request({ email: email(), code: '12345' }, '203.0.113.15'))).status).toBe(400);
+    await p.secrets.disable('signup-invite-code');
+    try {
+      expect((await signup(request({ email: email(), code: '0000' }, '203.0.113.15'))).status).toBe(503);
+    } finally {
+      await p.secrets.set('signup-invite-code', '0000');
+    }
+  });
+});
+
+describe('activación de cuentas pendientes', () => {
+  async function pending(): Promise<string> {
+    const a = auth();
+    const u = await a.createUser({ email: `pendiente-${Date.now()}-${Math.random()}@cliente.example` });
+    await a.setCustomUserClaims(u.uid, { role: 'pending' });
+    return u.uid;
+  }
+
+  it('un admin la activa como auditor y su sesión anterior deja de valer', async () => {
+    const uid = await pending();
+    await openSession(await idToken(uid, null), null);
+    const old = jar.get('__session')?.value;
+    jar.clear();
+    await loginStaff('mfw_admin');
+    expect(await actions.activateAccount(null, form({ uid, role: 'mfw_viewer' }))).toMatchObject({ ok: true });
+    expect((await auth().getUser(uid)).customClaims?.role).toBe('mfw_viewer');
+    expect(await verifySession(old)).toBeNull();
+  });
+
+  it('no se puede dar el rol de administrador ni tocar una cuenta que no está pendiente', async () => {
+    await loginStaff('mfw_admin');
+    const uid = await pending();
+    expect((await actions.activateAccount(null, form({ uid, role: 'mfw_admin' }))).ok).toBe(false);
+    expect((await auth().getUser(uid)).customClaims?.role).toBe('pending');
+    const operator = await staff('mfw_operator');
+    expect(await actions.activateAccount(null, form({ uid: operator, role: 'mfw_viewer' }))).toMatchObject({ ok: false, message: 'Esa cuenta no está pendiente de activación' });
+    expect(await actions.rejectAccount(null, form({ uid: operator }))).toMatchObject({ ok: false });
+    expect((await auth().getUser(operator)).customClaims?.role).toBe('mfw_operator');
+  });
+
+  it('un operador no puede activar ni rechazar; un admin rechaza y la cuenta desaparece', async () => {
+    const uid = await pending();
+    await loginStaff('mfw_operator');
+    expect((await actions.activateAccount(null, form({ uid, role: 'mfw_viewer' }))).ok).toBe(false);
+    expect((await actions.rejectAccount(null, form({ uid }))).ok).toBe(false);
+    jar.clear();
+    await loginStaff('mfw_admin');
+    expect((await actions.rejectAccount(null, form({ uid }))).ok).toBe(true);
+    await expect(auth().getUser(uid)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+  });
+});

@@ -1,10 +1,14 @@
-import { redirect } from 'next/navigation';
-import { can } from '@/lib/permissions';
-import { getSession } from '@/lib/session';
+import type { Metadata } from 'next';
+import { SitePage } from '@/components/site/site-page';
+import { COPY } from '@/lib/site-copy';
 
-export const dynamic = 'force-dynamic';
+export const metadata: Metadata = {
+  title: { absolute: COPY.es.meta.title },
+  description: COPY.es.meta.description,
+  robots: { index: true, follow: true },
+  alternates: { languages: { es: '/', en: '/en' } },
+};
 
-export default async function Home() {
-  const s = await getSession();
-  redirect(!s ? '/login' : can(s.role, 'consola.ver') ? '/resumen' : '/portal');
+export default function Home() {
+  return <SitePage lang="es" />;
 }

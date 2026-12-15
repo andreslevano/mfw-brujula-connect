@@ -22,6 +22,8 @@ function assertName(name: string): void {
 export const secretNames = {
   odooMfwWebhook: 'odoo-mfw-webhook-hmac',
   odooMfwApiKey: 'odoo-mfw-api-key',
+  /** Código de 4 cifras que da derecho a crear una cuenta desde la web. Lo pone MFW. */
+  signupInviteCode: 'signup-invite-code',
   oauthClient: (product: string) => `oauth-client-${product.replace('_', '-')}`,
   productWebhook: (product: string) => `product-${product.replace('_', '-')}-webhook-hmac`,
   erpApiKey: (tenantId: string) => `erp-${tenantId}-api-key`,

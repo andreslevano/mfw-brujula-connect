@@ -5,6 +5,7 @@ variable "region" { type = string }
 resource "google_secret_manager_secret" "fixed" {
   for_each = toset([
     "odoo-mfw-webhook-hmac", "odoo-mfw-api-key", "oauth-client-avocat", "oauth-client-norte", "product-norte-webhook-hmac",
+    "signup-invite-code",
   ])
   project   = var.project
   secret_id = each.key

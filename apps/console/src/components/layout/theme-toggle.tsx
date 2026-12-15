@@ -4,7 +4,7 @@ import { SunMoon } from 'lucide-react';
 import { buttonClass } from '../ui';
 
 /** Sin elección guardada manda el tema del sistema. Va en localStorage: Hosting elimina las demás cookies. */
-export function ThemeToggle() {
+export function ThemeToggle({ label = 'Cambiar tema' }: { label?: string }) {
   const toggle = (): void => {
     const root = document.documentElement;
     const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
@@ -17,7 +17,7 @@ export function ThemeToggle() {
   };
   return (
     <button type="button" onClick={toggle} className={buttonClass.secondary}>
-      <SunMoon aria-hidden size={16} /> <span className="max-sm:sr-only">Cambiar tema</span>
+      <SunMoon aria-hidden size={16} /> <span className="max-sm:sr-only">{label}</span>
     </button>
   );
 }

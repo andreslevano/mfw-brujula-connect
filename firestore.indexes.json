@@ -7,6 +7,7 @@
   ],
   "fieldOverrides": [
     { "collectionGroup": "processed_events", "fieldPath": "expires_at", "ttl": true, "indexes": [] },
-    { "collectionGroup": "nonces", "fieldPath": "expires_at", "ttl": true, "indexes": [] }
+    { "collectionGroup": "nonces", "fieldPath": "expires_at", "ttl": true, "indexes": [] },
+    { "collectionGroup": "signup_attempts", "fieldPath": "expires_at", "ttl": true, "indexes": [] }
   ]
 }

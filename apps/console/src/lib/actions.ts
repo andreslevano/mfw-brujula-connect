@@ -208,3 +208,36 @@ export async function simulateClient(_: unknown, form: FormData): Promise<Action
     return { message: 'Aviso firmado aceptado. El cliente aparecerá en Clientes en unos segundos.' };
   });
 }
+
+/** Solo cuentas `pending` y solo a nivel de proyecto: así esta acción no puede cambiar el rol de nadie más. */
+async function pendingUser(uid: unknown) {
+  const { auth } = services();
+  const user = await auth.getUser(z.string().min(1).max(128).parse(uid));
+  if (user.tenantId || user.customClaims?.role !== 'pending') {
+    throw new BrujulaError('not_pending', 'Esa cuenta no está pendiente de activación', { status: 409 });
+  }
+  return user;
+}
+
+export async function activateAccount(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuentas.gestionar', async (s) => {
+    const user = await pendingUser(form.get('uid'));
+    const role = z.enum(['mfw_viewer', 'mfw_operator']).parse(form.get('role'));
+    const { auth, logger } = services();
+    await auth.setCustomUserClaims(user.uid, { role });
+    // La sesión abierta lleva el rol viejo: al revocarla, entra de nuevo y ya con el nuevo.
+    await auth.revokeRefreshTokens(user.uid);
+    logger.info({ action: 'cuenta_activada', uid: user.uid, role, actor: s.uid }, 'cuenta activada');
+    return { message: 'Cuenta activada. La persona tendrá que entrar de nuevo.' };
+  });
+}
+
+export async function rejectAccount(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuentas.gestionar', async (s) => {
+    const user = await pendingUser(form.get('uid'));
+    const { auth, logger } = services();
+    await auth.deleteUser(user.uid);
+    logger.info({ action: 'cuenta_rechazada', uid: user.uid, actor: s.uid }, 'cuenta rechazada');
+    return { message: 'Cuenta rechazada y borrada.' };
+  });
+}

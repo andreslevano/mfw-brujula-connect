@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Logo } from '@/components/brand/Logo';
 import { buttonClass } from '@/components/ui';
 import { ROLE_LABEL } from '@/lib/permissions';
 import { isDemo, services } from '@/lib/server';
+import { COPY, langOf, SITE_PATH } from '@/lib/site-copy';
 import type { Role } from '@brujula/shared/domain';
 import { EmailLinkForm } from './email-link-form';
 
@@ -29,16 +31,18 @@ async function demoUsers(): Promise<DemoUser[]> {
 }
 
 /** `?cliente=<id de Identity Platform>` llega en el enlace de invitación del portal. */
-export default async function Login({ searchParams }: { searchParams: { cliente?: string; error?: string } }) {
+export default async function Login({ searchParams }: { searchParams: { cliente?: string; error?: string; lang?: string } }) {
+  const lang = langOf(searchParams.lang);
+  const t = COPY[lang].login;
   const users = isDemo() ? await demoUsers() : null;
   const idp = /^[\w-]{1,64}$/.test(searchParams.cliente ?? '') ? (searchParams.cliente as string) : null;
   return (
-    <main className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-4 py-10">
-      <div className="flex items-center gap-3 self-start rounded-lg bg-nav px-4 py-3 text-nav-active">
+    <main lang={lang} className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-4 py-10">
+      <Link href={SITE_PATH[lang].home} className="flex items-center gap-3 self-start rounded-lg bg-nav px-4 py-3 text-nav-active">
         <Logo /> <span className="font-display font-bold">Brújula Connect</span>
-      </div>
-      <h1 className="text-h1">{idp ? 'Entra en tu portal' : 'Entra en la consola'}</h1>
-      {searchParams.error && <p role="alert" className="text-danger-text">No se ha podido abrir la sesión. Pide un enlace nuevo.</p>}
+      </Link>
+      <h1 className="text-h1">{idp ? t.portal : t.console}</h1>
+      {searchParams.error && <p role="alert" className="text-danger-text">{t.error}</p>}
       {users ? (
         <>
           <p className="text-text-muted">Entorno local: elige con qué usuario de ejemplo quieres entrar.</p>
@@ -58,7 +62,12 @@ export default async function Login({ searchParams }: { searchParams: { cliente?
           </ul>
         </>
       ) : (
-        <EmailLinkForm idpTenantId={idp} />
+        <EmailLinkForm idpTenantId={idp} lang={lang} t={t.form} />
+      )}
+      {!idp && (
+        <p className="text-text-muted">
+          {t.noAccount} <Link href={SITE_PATH[lang].signup} className="font-semibold text-text underline">{t.signup}</Link>
+        </p>
       )}
     </main>
   );

@@ -19,5 +19,5 @@ export async function POST(req: Request): Promise<Response> {
   );
   const { idToken } = z.object({ idToken: z.string() }).parse(await res.json());
   const session = await openSession(idToken, idp);
-  return new Response(null, { status: 303, headers: { location: session ? '/' : '/login?error=1' } });
+  return new Response(null, { status: 303, headers: { location: session ? '/consola' : '/login?error=1' } });
 }

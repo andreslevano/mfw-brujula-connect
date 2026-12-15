@@ -10,6 +10,7 @@ locals {
     erp_key_expiring     = "Una clave de ERP caduca en menos de 10 días"
     erp_connection_error = "El ERP de un cliente no responde"
     security_event       = "Evento de seguridad"
+    signup_limited       = "Alguien prueba códigos de invitación"
   }
 }
 

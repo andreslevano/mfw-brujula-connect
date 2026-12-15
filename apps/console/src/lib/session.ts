@@ -55,6 +55,7 @@ export const getSession = cache((): Promise<Session | null> => verifySession(coo
 export async function requireStaff(): Promise<Session> {
   const s = await getSession();
   if (!s) redirect('/login');
+  if (s.role === 'pending') redirect('/pendiente');
   if (!can(s.role, 'consola.ver')) redirect('/portal');
   return s;
 }
@@ -62,6 +63,7 @@ export async function requireStaff(): Promise<Session> {
 export async function requireClient(): Promise<Session & { tenantId: string }> {
   const s = await getSession();
   if (!s) redirect('/login');
+  if (s.role === 'pending') redirect('/pendiente');
   if (s.role !== 'client_admin' || !s.tenantId) redirect('/resumen');
   return { ...s, tenantId: s.tenantId };
 }
