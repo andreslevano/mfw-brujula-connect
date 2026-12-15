@@ -8,7 +8,7 @@ terraform {
   }
   # Bucket creado a mano (GCP-SETUP.md, paso 4).
   backend "gcs" {
-    bucket = "brujula-tfstate-prd"
+    bucket = "brujula-mfw-tfstate"
     prefix = "brujula"
   }
 }

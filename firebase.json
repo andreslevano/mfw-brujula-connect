@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "brujula-prd",
+    "site": "brujula-mfw",
     "public": "apps/console/hosting",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [

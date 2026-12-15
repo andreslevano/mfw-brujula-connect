@@ -47,7 +47,6 @@ module "storage" {
   source     = "../../modules/storage"
   project    = var.project
   region     = var.region
-  env        = "prd"
   kms_key_id = module.kms.key_id
 }
 module "bigquery" {

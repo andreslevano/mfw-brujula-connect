@@ -1,7 +1,6 @@
 {
   "projects": {
     "default": "demo-brujula",
-    "prd": "brujula-prd"
-  },
-  "x-todo": "TODO(brujula): confirmar el ID real del proyecto de `prd` antes del primer despliegue."
+    "prd": "brujula-mfw"
+  }
 }

@@ -1,11 +1,10 @@
 variable "project" { type = string }
 variable "region" { type = string }
-variable "env" { type = string }
 variable "kms_key_id" { type = string }
 
 resource "google_storage_bucket" "payloads" {
   project                     = var.project
-  name                        = "brujula-payloads-${var.env}"
+  name                        = "${var.project}-payloads"
   location                    = var.region
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"

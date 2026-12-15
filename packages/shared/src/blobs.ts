@@ -4,7 +4,7 @@ import { Storage } from '@google-cloud/storage';
 import { BrujulaError } from './errors.js';
 import type { Runtime } from './runtime.js';
 
-/** Payloads temporales: `gs://brujula-payloads-{env}/{tenantId}/{eventId}.json` (30 días). */
+/** Payloads temporales: `gs://{proyecto}-payloads/{tenantId}/{eventId}.json` (30 días). */
 export interface PayloadStore {
   put(tenantId: string, name: string, payload: unknown): Promise<string>;
   get(ref: string): Promise<unknown>;
@@ -70,5 +70,5 @@ function keyOf(ref: string, bucket: string): string {
 export function createPayloadStore(rt: Runtime): PayloadStore {
   return rt.isLocal
     ? new FilePayloadStore(join(rt.localDir, 'payloads'))
-    : new GcsPayloadStore(`brujula-payloads-${rt.env}`);
+    : new GcsPayloadStore(`${rt.project}-payloads`);
 }

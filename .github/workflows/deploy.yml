@@ -14,7 +14,7 @@ concurrency:
 
 env:
   REGION: europe-southwest1
-  PROJECT: ${{ vars.GCP_PROJECT }} # TODO(brujula): confirmar el ID real
+  PROJECT: ${{ vars.GCP_PROJECT }}
   TF_IN_AUTOMATION: "true"
   TF_VAR_project: ${{ vars.GCP_PROJECT }}
   TF_VAR_image_tag: ${{ github.sha }}

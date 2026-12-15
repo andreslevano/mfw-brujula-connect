@@ -9,7 +9,7 @@ Los ADR 0001 a 0011 corresponden a las filas de la sección 17 de la definición
 - [0005: Un producto caído no bloquea el alta](0005-alta-parcial.md) — Aceptado
 - [0006: Objetivo de 99,5 % en ingress](0006-disponibilidad.md) — Supuesto: pendiente de confirmar
 - [0007: Dominios `connect.` y `hooks.`](0007-dominios.md) — Supuesto: pendiente de confirmar
-- [0008: Un solo proyecto, `brujula-prd`](0008-proyecto-unico.md) — Supuesto: pendiente de confirmar
+- [0008: Un solo proyecto, `brujula-mfw`](0008-proyecto-unico.md) — Supuesto: pendiente de confirmar
 - [0009: Solo local y prd](0009-entornos.md) — Supuesto: pendiente de confirmar
 - [0010: Repositorio junto a los demás de MAD Cloud](0010-repositorio.md) — Supuesto: pendiente de confirmar
 - [0011: Tokens provisionales](0011-design-system.md) — Supuesto: pendiente de confirmar

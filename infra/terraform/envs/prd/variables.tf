@@ -1,7 +1,6 @@
 variable "project" {
-  type        = string
-  default     = "brujula-prd"
-  description = "TODO(brujula): confirmar el ID real del proyecto."
+  type    = string
+  default = "brujula-mfw"
 }
 variable "region" {
   type    = string

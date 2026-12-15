@@ -89,8 +89,8 @@ El corte y la reanudación con 5.000 materiales se comprueban en `flow-e.test.ts
 Salvo que se indique, son de `GCP-SETUP.md`.
 
 1. Firmar el encargo del tratamiento y el plan de traspaso entre MAD Cloud y MFW.
-2. Crear el proyecto y la facturación, con un presupuesto que avise al 50 %, 90 % y 100 %. Si el ID no es `brujula-prd`, cambiarlo en `.firebaserc`, en `firebase.json` y en la variable `GCP_PROJECT`.
-3. Crear el bucket `brujula-tfstate-prd` con versionado.
+2. Proyecto `brujula-mfw` (creado). Falta pasarlo al plan Blaze y crear un presupuesto que avise al 50 %, 90 % y 100 %.
+3. Ejecutar `scripts/bootstrap-gcp.sh brujula-mfw <propietario/repositorio>`: crea el bucket `brujula-mfw-tfstate`, la cuenta de despliegue y la federación con GitHub (pasos 3 y 5).
 4. Crear el repositorio de GitHub y subir `dev` y `main`. En los ajustes: entorno `prd` con revisores obligatorios y entorno `prd-plan` limitado a `main`.
 5. Crear la federación de identidades para GitHub y una cuenta de despliegue, limitadas a ese repositorio. Sin claves JSON.
 6. Definir en GitHub las variables `GCP_PROJECT`, `WIF_PROVIDER`, `DEPLOY_SERVICE_ACCOUNT`, `HOOKS_DOMAIN`, `CONSOLE_DOMAIN`, `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL`, `FIREBASE_WEB_API_KEY` y `ALERT_EMAIL`.
@@ -108,7 +108,6 @@ Salvo que se indique, son de `GCP-SETUP.md`.
 
 | Pendiente | Dónde |
 | --- | --- |
-| ID real del proyecto | `.firebaserc`, `envs/prd/variables.tf`, `deploy.yml`, ADR 0008 |
 | Encargo del tratamiento y plan de traspaso | ADR 0008 |
 | Dominios reales de consola y webhooks | `envs/prd/variables.tf`, `apps/console/src/lib/actions.ts`, ADR 0007 |
 | URL del Odoo de MFW y versión | `envs/prd/variables.tf`, ADR 0001 |
