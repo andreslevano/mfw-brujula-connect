@@ -1,5 +1,5 @@
 # Brújula Connect — Referencia para Claude Code
-**Actualizado:** 15 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.2)
+**Actualizado:** 15 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.3)
 
 ---
 
@@ -40,6 +40,10 @@ Cada una tiene su ADR en `docs/adr/`.
 | Misma versión y contenido distinto: se procesa | 0015 |
 | La IA solo propone mappings, nunca correcciones de datos | 0016 |
 | La consola entra por Hosting; los webhooks, por el balanceador | 0018 |
+| Conexiones configurables (en construcción) | 0021 |
+| Design system desde el export de Claude Design (en construcción) | 0022 |
+| Una cola de entrega compartida por destino | 0023 |
+| Sur, WM Suite y Manglai: solo provisión | 0024 |
 
 ---
 

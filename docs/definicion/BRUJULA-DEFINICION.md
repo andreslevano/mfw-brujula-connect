@@ -1,6 +1,6 @@
-# Brújula Connect — Documento de definición v1.1
+# Brújula Connect — Documento de definición v1.3
 
-Versión 1.2 · 15 dic 2026 · Sustituye a la v1.1 del 13 dic 2026 (añade los datos reales del despliegue: proyecto, dominios e identidad).
+Versión 1.3 · 15 dic 2026 · Sustituye a la v1.2 del 15 dic 2026. Añade las conexiones configurables (4.F, ADR 0021, 0023 y 0024) y cambia la fuente del design system (13.2, ADR 0022). Detalle en `docs/diseno/DS-Y-CONEXIONES.md`.
 Dueño del producto: MobilityForWork (MFW). Alcance: solo MFW y sus clientes.
 Alojamiento: proyecto `brujula-mfw` (número 487039406581) en la cuenta de Firebase/GCP de MAD Cloud, que opera la plataforma por encargo de MFW.
 
@@ -144,6 +144,25 @@ dev/                          emuladores y servidores falsos (Odoo, Avocat, Nort
 4. Al terminar, genera un informe de calidad (válidos, en cuarentena, causas principales) visible en consola y portal.
 5. El tenant pasa a modo deltas.
 
+### F. Conexiones configurables (plano de datos)
+
+Las rutas de datos de B, C y E dejan de estar fijas en código: son **conexiones** que MFW gestiona en la consola, sin redesplegar. Diseño completo en `docs/diseno/DS-Y-CONEXIONES.md`.
+
+1. **Sistema:** un punto de conexión registrado: tipo, URL, método de autenticación y dueño (MFW o un cliente). Las credenciales van solo a Secret Manager (`sys-{systemId}-…`), se escriben y nunca se vuelven a mostrar, con la caducidad y rotación de la sección 11.
+2. **Catálogo de tipos (plugins):**
+   - `odoo19` como origen;
+   - `avocat` y `norte` como destinos de datos;
+   - `generic_webhook`, un destino firmado con HMAC;
+   - `sur`, `wm_suite` y `manglai`: **solo provisión** (ADR 0024).
+3. **Conexión:** un origen y N destinos por cliente. Define los objetos, el disparador (aviso o sondeo cada 5 minutos como mínimo) y, por destino: objetos, filtros, mapping, contrato y devoluciones a campos `x_brujula_*`.
+4. **Ciclo de vida:** borrador → validada → publicada, con versiones y rollback a la anterior. Solo corre lo publicado.
+5. **Ejecución:**
+   - `orchestrator`, `erp-connector` y `pipeline` leen la misma configuración publicada, con caché e invalidación al publicar.
+   - Cada evento fija la versión con la que entra.
+   - La entrega se reparte por destino en `data.delivery` (ADR 0023): un destino que falla no frena a los demás.
+6. **El plano de control (A y D) sigue fijo en código.**
+7. Los flujos actuales se migran a conexiones publicadas con el mismo comportamiento, comprobado con una prueba de regresión, y se activan cliente a cliente.
+
 ---
 
 ## 5. Acceso a soluciones y estados
@@ -204,6 +223,7 @@ manual (Manglai): pendiente_manual → activo (cuando el operador cierra la tare
 | `data.pedido` (fase 2) | erp-connector | pipeline | `tenant_id:object_key` |
 | `data.resultado` | ingress | pipeline | `tenant_id:object:object_key` |
 | `data.writeback` | pipeline | erp-connector | `tenant_id:object_key` |
+| `data.delivery` | pipeline | pipeline (entrega a un destino) | `target_id:object:object_key`; atributos `tenant_id`, `connection_id`, `target_id`, `config_version` |
 
 Suscripciones push autenticadas con OIDC hacia Cloud Run; `maxDeliveryAttempts` = 10 antes de la DLQ.
 
@@ -379,23 +399,29 @@ Cada fallo bloqueante va a cuarentena con su `rule_id`. La IA puede proponer una
 | Flujos de datos con drawer de trazabilidad | Sí | — |
 | Cuarentena y aparcados | Sí | Corrección en lote |
 | Modelo canónico y aprobación de mappings | Lectura + aprobar/rechazar | Editor |
-| Contratos de datos | Lectura | Editor |
+| Contratos de datos | Lectura (cada conexión define el suyo) | — |
+| Sistemas (alta, prueba de conexión, sustituir credencial) | Sí | — |
+| Conexiones (estado por destino, editor, validar, simular, publicar, rollback, historial) | Sí | — |
+| Cola de fallidos (reenvío filtrable por destino) | Sí | — |
 | Seguridad (OAuth, credenciales ERP, eventos) | Sí | — |
 | Tareas manuales (Manglai) | Sí | — |
 | Auditoría | Sí | Exportación |
 | Conciliación | — | Sí |
 | Uso y facturación | — | Sí |
-| Configuración | Lectura | Edición |
+| Configuración | Lectura + dominios permitidos del webhook genérico | Edición |
 | Portal del cliente (conexión ERP, calidad, qué comparte, revocar) | Sí | SSO |
 | Alta simulada | Solo en local (`BRUJULA_DEMO=1`) | — |
 
 ### 13.2 Design system
 
-- Fuente de verdad: `design-system/v1/` con el export de Claude Design (README, `tokens.json`, logo).
-- `tokens.json` genera `tailwind.config`, `globals.css` y `lib/tokens.ts`; ningún valor se define dos veces.
-- Prohibidos los colores en crudo y las paletas por defecto de Tailwind en componentes; `npm run lint:tokens` debe pasar.
-- Estados con texto además de color; foco visible; cifras tabulares en columnas numéricas; nada por debajo de 13 px; iconos lucide-react, nunca emojis; tema claro y oscuro.
-- Si el export aún no existe: tokens provisionales con la paleta de partida (#00463C primario, #E6F5C8 activo, #FF6F59 alerta; Inter Tight + Inter), marcados `TODO(ds-v1)`.
+- **Fuente de verdad:** el export de Claude Design en `design-system/v1/claude-design/` (ADR 0022). La paleta de partida provisional desaparece.
+- **Generación:** `tokens.json` se traduce a las clases de rol de los componentes y genera `tailwind.config`, `globals.css` y `lib/tokens.ts`. Ningún valor se define dos veces.
+- **Componentes:** se reescriben en React según `README.md` y `components/bundle.css`; el bundle no se distribuye.
+- **Tipografía:** fuentes servidas desde la app. Cinzel solo en el wordmark BRÚJULA; Inter Tight en títulos; Inter en texto; JetBrains Mono en ids y código.
+- **Logo:** los PNG de `logos/`, según `logo.md`, sin redibujar ni vectorizar, y nunca a más de la mitad de su tamaño en píxeles. `TODO(ds-v1)`: SVG maestro del logo.
+- **Iconos:** el set del export; nunca lucide-react ni emojis.
+- **Tema:** solo claro en la v1. Los tokens oscuros se generan para poder activarlo sin rehacer nada.
+- **Reglas:** prohibidos los colores en crudo y las paletas por defecto de Tailwind; `npm run lint:tokens` debe pasar. Estados con forma y palabra además de color; foco visible; cifras tabulares; nada por debajo de 13 px; WCAG 2.2 AA.
 
 ---
 
@@ -430,7 +456,7 @@ Cada fallo bloqueante va a cuarentena con su `rule_id`. La IA puede proponer una
 
 ## 16. Fuera de alcance en la v1
 
-Transaccional completo (pedidos, entregas, stock), WM Suite y Sur como destinos de datos, SSO de usuarios del cliente, conciliación automática, uso y facturación, editor de modelo y contratos, multi-operador, otros ERPs distintos de Odoo.
+Transaccional completo (pedidos, entregas, stock), Sur, WM Suite y Manglai como destinos de datos (solo provisión, ADR 0024), SSO de usuarios del cliente, conciliación automática, uso y facturación, editor del modelo canónico, multi-operador, tipos de origen distintos de Odoo 19 (el catálogo admite añadirlos como plugins).
 
 ---
 
@@ -451,7 +477,9 @@ Transaccional completo (pedidos, entregas, stock), WM Suite y Sur como destinos 
 | Identidad | Identity Platform con multi-tenancy: la consola de MFW usa el nivel de proyecto y cada cliente tiene su propio tenant, que crea la provisión (flujo A). En todos, solo enlace de email, sin contraseñas, y sin registro ni borrado desde el navegador: las cuentas las crea la provisión | — |
 | Clave web de Firebase | Identificador público, no secreto. Variable de GitHub `FIREBASE_WEB_API_KEY`, incrustada al construir la consola como `NEXT_PUBLIC_FIREBASE_*`; nunca en el código. Restringida a los dominios de la consola y a Identity Toolkit y Token Service | — |
 | URL del Odoo de MFW | Vacía en el primer despliegue: la conexión queda desactivada y no hay altas ni bajas automáticas | URL real |
-| Design system | Export de Claude Design en `design-system/v1/` | Export final con el logo |
+| Design system | Export de Claude Design en `design-system/v1/claude-design/` | SVG maestro del logo |
+| Sistemas de producto | Uno por producto de MFW, compartido por todos los clientes; el `tenant_id` del evento elige la cuenta | — |
+| Webhook genérico | Solo lo crea `mfw_admin` y solo hacia dominios de la lista permitida | Lista inicial de dominios |
 
 ---
 

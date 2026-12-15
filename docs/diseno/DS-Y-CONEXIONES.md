@@ -1,7 +1,8 @@
 # Diseño: design system en toda la consola y conexiones configurables
 
-**Estado:** propuesta, revisión 2, pendiente de aprobación. No hay código todavía.
+**Estado:** aprobado (revisión 3). Implementación en curso, en el orden de la Parte 3.
 **Revisión 2:** el design system pasa a salir del export de Claude Design (`design-system/v1/claude-design/`); se incorporan las respuestas 1 a 3.
+**Revisión 3:** respuestas 4 a 7, Cinzel confirmado y valores por defecto para el resto de preguntas.
 **Fecha:** 15 dic 2026 · **Rama:** `feature/diseno-ds-y-conexiones` → `dev`
 **Alcance:** dos requisitos nuevos sobre la v1 en producción. Brújula está en prd: todo va por ramas y PR a `dev`, nada se despliega desde una sesión de desarrollo.
 
@@ -85,12 +86,21 @@ Todo según `logo.md`. Los PNG se copian a `apps/console/public/brand/` sin modi
 | Cabecera del portal y de la web (fondo claro) | El mismo lockup con `brujula-escudo.png`; "CONNECT" en `azul` | Escudo de 40 px |
 | Barra superior móvil (390 px) | `brujula-escudo-simplificado.png`, solo símbolo | 24 a 39 px |
 | Login, registro, pendiente | `brujula-lockup-horizontal.png` | ≥ 240 px de ancho |
-| Favicon | `brujula-escudo-16.png` y `brujula-escudo-32.png` como `app/icon*.png`; se borra `icon.svg` | 16 y 32 px |
+| Favicon | `brujula-escudo-16.png` (35 × 42 px) y `brujula-escudo-32.png` (55 × 68 px). No son cuadrados: se sirven tal cual y la cabecera los declara con su tamaño real, sin recortar ni rellenar el PNG. Se borra `icon.svg` | 16 y 32 px |
 
 - El área de respeto (¼ de la altura del escudo) se deja con padding en el componente `Lockup`, y un test lo comprueba en el DOM.
 - `Logo.tsx` pasa a ser `Lockup` (`variant: 'claro' | 'negativo'`), con `next/image`, `alt="Brújula"` y el texto del wordmark marcado como decorativo para no leerlo dos veces.
 - Avocat, WM Suite y Manglai aparecen solo como texto (`bj-prod`), nunca junto al logo.
-- **Aviso:** los PNG tienen como mucho 300 px de alto y no hay maestro vectorial. En pantallas de alta densidad el lockup grande se verá algo blando. La guía pide el SVG original para tamaños grandes (pregunta 6).
+- **Sin SVG (decidido).** Se usan los PNG y **nunca se muestran a más de la mitad de su tamaño en píxeles**, para que se vean nítidos en pantallas 2x. El componente `Lockup` rechaza en desarrollo un tamaño mayor, y un test recorre todos los usos:
+
+  | Archivo | Píxeles | Máximo en pantalla | Uso previsto |
+  | --- | --- | --- | --- |
+  | `brujula-escudo-negativo.png` | 97 × 123 | 48 × 61 | 32 px de alto en la barra lateral |
+  | `brujula-escudo.png` | 249 × 313 | 124 × 156 | 40 px en cabeceras |
+  | `brujula-escudo-simplificado.png` | 97 × 121 | 48 × 60 | 28 px en la barra móvil |
+  | `brujula-lockup-horizontal.png` | 865 × 313 | 432 × 156 | 280 px de ancho en login |
+
+- El SVG maestro queda como `TODO` en la definición v1.3.
 
 ### 1.4 Tipografía
 
@@ -296,7 +306,16 @@ borrador ──validar──▶ validada ──publicar──▶ publicada ─�
    - clave de orden `{target_id}:{objeto}:{clave}`.
 3. La suscripción `data.delivery-pipeline` entrega a ese destino. Si falla, solo se repite ese mensaje, y su clave de orden solo bloquea ese destino y ese documento.
 4. **Disyuntor por destino.** Tras 5 fallos seguidos se abre durante 5 minutos. Mientras está abierto, los mensajes de ese destino van a **aparcados** (el mecanismo de 24 h de hoy) en lugar de reintentarse en bucle. El job de aparcados los recupera.
-5. Al décimo intento, `data.delivery-dlq`, con el `target_id` en los atributos. La consola filtra la cola de mensajes fallidos por destino.
+5. Al décimo intento, `data.delivery-dlq`, con el `target_id` en los atributos.
+
+**Condiciones del modelo de colas (decidido, ADR 0023):**
+
+| Condición | Cómo se cumple |
+| --- | --- |
+| Disyuntor por destino | Paso 4: estado en `connections/{c}/targets/{t}.breaker`, que comparten todas las instancias |
+| Orden por (destino, clave de objeto) | Clave de orden de Pub/Sub `{target_id}:{objeto}:{clave}` en `data.delivery`. Un fallo solo frena esa clave en ese destino |
+| Métricas y alertas por destino | Métricas de log con la etiqueta `target_id`: entregas correctas y fallidas, latencia, mensajes en la DLQ y aperturas del disyuntor. Una alerta cuando se abre el disyuntor y otra cuando la DLQ de un destino supera 0 durante 15 min |
+| Reenvío de la DLQ filtrable por destino | La DLQ no se reenvía en bloque. Una suscripción de extracción `data.delivery-dlq-replay` alimenta la pantalla "Cola de fallidos", donde se filtra por cliente, conexión y destino y se reenvía lo seleccionado a `data.delivery`. Lo hace `mfw_operator` o `mfw_admin`, y queda auditado |
 
 No se crean suscripciones por destino en ejecución: Terraform sería dueño a medias y los permisos IAM, dinámicos.
 
@@ -379,7 +398,7 @@ No se crean suscripciones por destino en ejecución: Terraform sería dueño a m
 | Fuga por el destino genérico (SSRF, exfiltración) | Solo HTTPS, lista de dominios permitidos, `safe-fetch` contra IPs privadas, salida por IP fija y firma HMAC |
 | Romper el comportamiento de hoy | Interruptor por cliente, prueba de paridad y `target_id` igual al producto para mantener las claves |
 | Versiones distintas a la vez en mensajes en vuelo | Versión fijada en el sobre |
-| Un destino caído satura reintentos | Disyuntor por destino y aparcado |
+| Un destino caído satura reintentos | Disyuntor por destino, aparcado y alerta por destino |
 | Coste y complejidad de los listeners | Un listener por instancia y cliente activo, con TTL de respaldo |
 | Alcance: varias semanas de trabajo y cambio de la definición | PRs pequeños; el design system va en paralelo; la definición pasa a v1.3 con ADRs |
 | Más pantallas de administración sobre Next 14, que tiene avisos sin parche (ADR 0020) | Recomendación: actualizar Next antes del PR 7 |
@@ -423,22 +442,30 @@ Cada PR sale de `dev`, pasa `npm run verify` y se revisa antes de fusionarse. No
 | D3 | Un único modelo de configuración, leído por `orchestrator`, `erp-connector` y `pipeline` con una librería compartida y con la versión fijada por evento |
 | D4 | Design system: el export de Claude Design es la fuente; logos PNG sin modificar; fuentes servidas desde la app; Cinzel solo en el wordmark; claro fijo con el oscuro ya generado |
 
-### Pendiente
+| D5 | Modelo de colas: una cola de entrega y una DLQ compartidas, etiquetadas por destino, con disyuntor, orden por (destino, clave), métricas y alertas por destino y reenvío filtrable (§2.5) |
+| D6 | El repositorio pasa a privado. El export de Claude Design no se sube hasta que lo confirmes. Las capturas, solo como artefacto de CI con retención de 7 días y datos falsos de la semilla |
+| D7 | Sin SVG del logo: PNG a la mitad de su tamaño como máximo; `TODO` del SVG maestro en la definición |
+| D8 | Los iconos del export sustituyen a `lucide-react`. Un icono que falte se lista en el PR; no se mezcla con lucide |
+| D9 | Cinzel solo en el wordmark, recogido en el ADR 0022 |
 
-Tu mensaje se cortó en la respuesta 3, así que estas siguen abiertas:
+### Valores por defecto aplicados
 
-1. **Plano de control.** Las altas, bajas y provisión desde Odoo MFW (flujos A y D), ¿se quedan fijas? Propongo que sí: el requisito habla de flujos de datos.
-2. **Modelo de colas.** Propongo un topic de entrega y una DLQ compartida, con `target_id` en cada mensaje y un disyuntor por destino, en lugar de crear suscripciones por destino en ejecución (§2.5). ¿Vale?
-3. **Sistemas de producto.** ¿Un único sistema "Avocat" de MFW para todos los clientes, con la cuenta de cada uno creada por la provisión? ¿O un sistema por cliente?
-4. **Destino genérico.** ¿Solo `mfw_admin` puede crearlo? ¿Y limito sus URL a una lista de dominios permitidos que gestiona MFW? Recomiendo las dos cosas.
-5. **Repositorio público.** El export de Claude Design (logos, hoja de concepto, fuentes) aún no está en git: lo subiría en el PR 1. Las capturas irían como artefacto de CI, solo con datos falsos de la semilla.
-   - Las fuentes tienen licencia OFL y se pueden redistribuir.
-   - El logo y la hoja de concepto quedarían visibles para cualquiera.
+Las marcas señalan lo que es difícil de deshacer (**irreversible**) o afecta a la seguridad (**seguridad**).
 
-   ¿Lo subo así, o haces el repositorio privado antes?
-6. **Logo vectorial.** Los PNG llegan a 300 px de alto como máximo. ¿Hay un SVG original previsto? Mientras no lo haya, el lockup grande se verá algo blando en pantallas de alta densidad.
-7. **Iconos.** ¿Sustituyo `lucide-react` por el set propio del export (27 iconos)? Si falta alguno, se pediría a diseño en lugar de mezclar estilos.
-8. **Pantallas de la maqueta fuera de alcance.** "Conciliación", "Uso y facturación" y el asistente "Alta de cliente": ¿las omito (recomendado), o las dejo visibles como "próximamente"?
-9. **Filtros y sondeo.** ¿Bastan filtros simples (campo, operador, valor, todos con Y)? ¿Y un sondeo mínimo cada 5 minutos?
-10. **Ida y vuelta del mapping.** "Desde el modelo canónico" lo entiendo como las devoluciones que se escriben en `x_brujula_*` del origen (como la huella de Norte). ¿Es eso, o esperas destinos que escriban otros campos del ERP?
-11. **Portal.** El cliente sigue registrando su Odoo desde el portal, lo que crea o actualiza su sistema de origen, pero no ve conexiones. ¿Correcto?
+| # | Pregunta | Valor por defecto | Marca |
+| --- | --- | --- | --- |
+| 1 | Plano de control | Las altas, bajas y provisión desde Odoo MFW (flujos A y D) quedan fijas en código. Solo el plano de datos es configurable | — |
+| 2 | Modelo de colas | Respondida (D5) | — |
+| 3 | Sistemas de producto | Un único sistema por producto de MFW, compartido por todos los clientes. La cuenta de cada cliente la crea la provisión, y el `tenant_id` del evento selecciona la cuenta al entregar | **Seguridad:** la separación entre clientes depende de que el adaptador use siempre el `tenant_id` del evento. Se prueba en el PR 5. **Irreversible a medias:** pasar después a un sistema por cliente exige migrar las conexiones |
+| 4 | Destino genérico | Solo `mfw_admin` lo crea, y su URL debe estar en una lista de dominios permitidos que gestiona `mfw_admin` desde Configuración, vacía por defecto | **Seguridad:** es la única vía por la que los datos pueden salir a un sistema que no es de MFW |
+| 8 | Pantallas fuera de alcance | Conciliación, Uso y facturación y el asistente de alta no aparecen | — |
+| 9 | Filtros y sondeo | Filtros de campo, operador y valor, todos con Y. Sondeo cada 5 minutos como mínimo | — |
+| 10 | Ida y vuelta del mapping | "Desde el canónico" = devoluciones escritas solo en campos `x_brujula_*` del origen | **Seguridad:** se mantiene la regla de no escribir en Odoo fuera de `x_brujula_*` |
+| 11 | Portal | El cliente registra su Odoo desde el portal (crea o actualiza su sistema de origen) y no ve conexiones | — |
+
+**Irreversibles en el despliegue, no en el diseño:**
+- el topic `data.delivery` y su DLQ;
+- la tabla de auditoría `config_changes`, de solo inserción;
+- las columnas nuevas del lineage: BigQuery no permite quitarlas.
+
+Los tres los aplica quien despliegue, con el plan revisado.

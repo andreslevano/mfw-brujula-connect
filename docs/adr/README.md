@@ -22,3 +22,7 @@ Los ADR 0001 a 0011 corresponden a las filas de la sección 17 de la definición
 - [0018: La consola entra por Firebase Hosting](0018-entrada-de-la-consola.md) — Aceptado, por revisar antes del primer despliegue
 - [0019: `ingress` hace algo más que publicar](0019-permisos-de-ingress.md) — Aceptado
 - [0020: Next.js 14](0020-next-14.md) — Aceptado, con riesgo
+- [0021: Conexiones configurables](0021-conexiones-configurables.md) — Aceptado
+- [0022: El design system sale del export de Claude Design](0022-design-system-claude-design.md) — Aceptado
+- [0023: Modelo de colas de entrega](0023-modelo-de-colas-de-entrega.md) — Aceptado
+- [0024: Alcance de los destinos de datos](0024-alcance-de-los-destinos.md) — Aceptado
