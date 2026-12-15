@@ -1,0 +1,12 @@
+{
+  "indexes": [
+    { "collectionGroup": "quarantine", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "updated_at", "order": "DESCENDING" }] },
+    { "collectionGroup": "quarantine", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "tenant_id", "order": "ASCENDING" }, { "fieldPath": "updated_at", "order": "DESCENDING" }] },
+    { "collectionGroup": "parked", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "next_retry_at", "order": "ASCENDING" }] },
+    { "collectionGroup": "parked", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "tenant_id", "order": "ASCENDING" }, { "fieldPath": "created_at", "order": "DESCENDING" }] }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "processed_events", "fieldPath": "expires_at", "ttl": true, "indexes": [] },
+    { "collectionGroup": "nonces", "fieldPath": "expires_at", "ttl": true, "indexes": [] }
+  ]
+}

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brújula Connect maqueta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: consola de operaciones que se enseña a stakeholders
+   IDEA la consola de un operador de red de transporte: rutas, estaciones, incidencias
+   PICTURE cada vista abre con su objeto de trabajo: mapa de rutas cliente→producto, tablas vivas, asistente de alta
+   COLOUR barra verde profundo #00463c, blanco, lima #e6f5c8 para lo activo, coral #ff6f59 para incidencias
+   TYPE Inter Tight 700 + Inter
+   LAYOUT laptop: barra lateral + contenido; 720px: barra superior desplazable; móvil: una columna */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1614);--ink:light-dark(#0f1f1b,#e6eeeb);--mute:light-dark(#53625d,#9db0a9);--line:light-dark(#dde4e1,#253430);--panel:light-dark(#f3f7f5,#14201d);--side:#00463c;--sideink:#e6f5c8;--lime:light-dark(#e6f5c8,#1f3a2c);--ok:light-dark(#17724f,#5fd39d);--warn:light-dark(#8a5300,#f0b45a);--err:light-dark(#b8361f,#ff8a75);--info:light-dark(#2355bd,#93b2ff);--coral:#ff6f59}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(26px,3vw,34px);text-wrap:balance}
+h2{font-size:19px}
+h3{font-size:16px}
+a{color:inherit}
+button,input,select{font:inherit}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100%}
+.side{background:var(--side);color:var(--sideink);padding:20px 12px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;font-family:"Inter Tight",Inter,sans-serif;font-weight:700;font-size:18px;color:#fff}
+.brand small{display:block;font:500 12px Inter;color:#b9d8c4}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:8px;text-decoration:none;color:#d7ecdc;font-weight:500;min-height:40px}
+.nav a:hover{background:#0b5a4d}
+.nav a.on{background:var(--sideink);color:#00463c}
+.nav .grp{font-size:12px;color:#9cc7b0;padding:14px 12px 4px}
+.cnt{font-size:12px;background:var(--coral);color:#2a0a04;border-radius:99px;padding:0 7px;font-weight:600}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px max(3vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.note{font-size:13px;color:var(--mute)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{border:0;background:none;padding:7px 12px;border-radius:7px;cursor:pointer;color:var(--ink);min-height:36px}
+.seg button.on{background:var(--side);color:#fff}
+main{padding:24px max(3vw,16px) 64px;max-width:1240px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.head p{margin:6px 0 0;color:var(--mute);max-width:70ch}
+.btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:9px;padding:8px 14px;cursor:pointer;min-height:40px;font-weight:500;text-decoration:none;display:inline-flex;align-items:center}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--side);border-color:var(--side);color:#fff}
+.btn.bad{color:var(--err);border-color:color-mix(in srgb,var(--err) 40%,transparent)}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--info);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));border-top:2px solid var(--ink);border-bottom:1px solid var(--line);margin-bottom:24px}
+.kpi{padding:14px 16px 14px 0}
+.kpi b{display:block;font:700 clamp(24px,2.6vw,32px)/1.1 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi em{font-style:normal;font-size:13px;font-weight:600}
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:start}
+.card{border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--bg)}
+.card.tint{background:var(--panel);border-color:transparent}
+.card h2{margin-bottom:12px}
+.fig{position:relative;min-height:230px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12px Inter;fill:var(--mute)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);padding:8px 10px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--panel)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap;background:color-mix(in srgb,currentColor 12%,transparent)}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.info{color:var(--info)}.mute{color:var(--mute)}
+.routes{display:grid;gap:10px}
+.route{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:12px;align-items:center}
+.stops{display:flex;flex-wrap:wrap;gap:6px;position:relative}
+.stop{font-size:12.5px;padding:3px 10px;border-radius:99px;border:1.5px solid currentColor;font-weight:600;white-space:nowrap}
+.stop.ok{background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.bar{height:8px;border-radius:99px;background:var(--panel);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--side)}
+:root[data-theme=dark] .bar i{background:#5fd39d}
+.rows{display:grid;gap:10px}
+.rowv{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) max-content;gap:12px;align-items:center;font-size:14px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:18px 0;overflow-x:auto}
+.tabs button{border:0;background:none;padding:10px 14px;cursor:pointer;color:var(--mute);font-weight:600;border-bottom:3px solid transparent;white-space:nowrap;min-height:44px}
+.tabs button.on{color:var(--ink);border-color:var(--side)}
+:root[data-theme=dark] .tabs button.on{border-color:#5fd39d}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.steps li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;padding-bottom:16px;position:relative}
+.steps li::after{content:"";position:absolute;left:15px;top:30px;bottom:0;width:2px;background:var(--line)}
+.steps li:last-child::after{display:none}
+.dot{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;border:2px solid var(--line);background:var(--bg);z-index:1}
+.dot.done{background:var(--side);border-color:var(--side);color:#fff}
+.dot.now{border-color:var(--coral);color:var(--coral)}
+.steps .t{font-weight:600;padding-top:5px}
+.steps .d{font-size:13.5px;color:var(--mute)}
+form.f{display:grid;gap:14px}
+.fld{display:grid;gap:5px}
+.fld label{font-size:13.5px;font-weight:600}
+.fld input,.fld select{font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+.checks{display:flex;flex-wrap:wrap;gap:8px}
+.checks label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:500;cursor:pointer;min-height:44px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:14px}
+.mx td,.mx th{text-align:center}
+.mx td:first-child,.mx th:first-child{text-align:left}
+.tag{font-size:12px;font-weight:600;padding:1px 7px;border-radius:5px;background:var(--lime);color:light-dark(#00463c,#cfe9d6)}
+.tag.s{background:color-mix(in srgb,var(--coral) 20%,transparent);color:var(--err)}
+.ai{border-left:0;background:var(--lime);border-radius:8px;padding:8px 10px;font-size:13.5px;margin-top:6px}
+.ov{position:fixed;inset:0;background:rgba(5,20,16,.45);z-index:20;display:flex;justify-content:flex-end}
+.drawer{background:var(--bg);width:min(560px,100%);height:100%;overflow-y:auto;padding:24px;box-shadow:-8px 0 24px rgba(0,0,0,.15)}
+.ov.mid{justify-content:center;align-items:center;padding:16px}
+.modal{background:var(--bg);width:min(560px,100%);max-height:90vh;overflow-y:auto;border-radius:14px;padding:24px}
+.lin{list-style:none;padding:0;margin:16px 0;display:grid;gap:0}
+.lin li{border-left:3px solid var(--side);padding:0 0 16px 16px;position:relative}
+.lin li::before{content:"";position:absolute;left:-8px;top:2px;width:13px;height:13px;border-radius:50%;background:var(--bg);border:3px solid var(--side)}
+:root[data-theme=dark] .lin li{border-color:#5fd39d}
+.lin b{display:block}
+.lin span{font-size:13.5px;color:var(--mute)}
+code{font-size:13px;overflow-wrap:anywhere;background:var(--panel);padding:1px 5px;border-radius:4px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--side);color:#fff;padding:10px 18px;border-radius:10px;z-index:30;font-weight:500;max-width:calc(100% - 32px)}
+.empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px}
+.sec{margin-top:28px}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.between{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+.big{font:700 40px/1 "Inter Tight",Inter,sans-serif}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.side{position:sticky;height:auto;padding:8px;z-index:10}.brand{padding:4px 8px 8px}.nav{flex-direction:row;overflow-x:auto}.nav .grp{display:none}.nav a{white-space:nowrap;flex:none}.top{position:static}.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.route,.rowv{grid-template-columns:minmax(0,1fr)}.rowv{gap:4px}main{padding-top:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+<div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#e6f5c8" stroke-width="2"/><path d="M15 5l4 10-4 10-4-10z" fill="#ff6f59"/><path d="M15 15l4 0-4 10z" fill="#e6f5c8"/></svg><div>Brújula Connect<small>MobilityForWork</small></div></div>
+<nav class="nav" id="nav"></nav>
+</aside>
+<div>
+<div class="top">
+<div class="seg" role="group" aria-label="Vista"><button data-act="role" data-arg="mfw" id="r-mfw">Operaciones MFW</button><button data-act="role" data-arg="cli" id="r-cli">Portal del cliente</button></div>
+<span class="note">Maqueta para validación · datos de ejemplo, ningún sistema conectado</span>
+</div>
+<main id="main"></main>
+</div>
+</div>
+<div id="layer"></div>
+<script>
+{
+const P=['Avocat','Norte','Sur','WM Suite','Manglai'];
+const S={role:'mfw',client:'c1',tab:'prov',fc:'',fs:'',wz:null,drawer:null,modal:null,recon:null,mapEnt:'Material',seq:90413};
+S.clients=[
+{id:'c1',name:'Agrícola Los Andes S.A.',country:'Chile',tax:'76.000.123-4',erp:'Odoo 19 · losandes.odoo.example',prods:['Norte','Sur','Avocat'],st:'Activo',users:18,mat:4812,since:'14 sep 2026',q:98,docs:3120,deliv:182400},
+{id:'c2',name:'Envases Ibéricos S.L.',country:'España',tax:'B-99000123',erp:'Odoo 19 · envasesib.odoo.example',prods:['Norte','WM Suite'],st:'Activo',users:25,mat:6240,since:'2 oct 2026',q:96,docs:8410,deliv:301200},
+{id:'c3',name:'Café Altura S.A.C.',country:'Perú',tax:'20600012345',erp:'Odoo 19 · cafealtura.odoo.example',prods:['Sur','Manglai'],st:'Carga inicial',users:6,mat:512,since:'28 nov 2026',q:91,docs:140,deliv:9800},
+{id:'c4',name:'Frutícola Valle Verde Ltda.',country:'Chile',tax:'77.000.456-1',erp:'Odoo 19 · valleverde.odoo.example',prods:['Norte','Sur','WM Suite','Avocat'],st:'Provisión parcial',users:31,mat:9870,since:'19 nov 2026',q:94,docs:11950,deliv:412700},
+{id:'c5',name:'Distribuciones Meseta S.L.',country:'España',tax:'B-99000456',erp:'Odoo 19 · meseta.odoo.example',prods:['WM Suite','Avocat'],st:'Activo',users:12,mat:2130,since:'5 oct 2026',q:99,docs:5230,deliv:154300},
+{id:'c6',name:'Lácteos del Sur S.A.S.',country:'Colombia',tax:'900.000.789-2',erp:'Odoo 19 · lacteosdelsur.odoo.example',prods:['Norte','Manglai'],st:'Activo',users:9,mat:1044,since:'21 oct 2026',q:97,docs:2210,deliv:61400}];
+S.prov={c1:{Norte:'ok',Sur:'ok',Avocat:'ok'},c2:{Norte:'ok','WM Suite':'ok'},c3:{Sur:'ok',Manglai:'manual'},c4:{Norte:'ok',Sur:'err','WM Suite':'ok',Avocat:'ok'},c5:{'WM Suite':'ok',Avocat:'ok'},c6:{Norte:'ok',Manglai:'manual'}};
+S.events=[
+['E-90412','11:24:08','c2','Material','MAT-ENV-0042','ERP → Norte','Entregado',840],
+['E-90411','11:23:51','c1','Pedido de compra','PO-2026-1187','ERP → Sur','Aparcado',0],
+['E-90410','11:23:30','c4','Entrega','WH/OUT/02231','WM Suite → ERP','Entregado',1210],
+['E-90409','11:22:57','c1','Huella de carbono','MAT-UVA-0007','Norte → ERP','Entregado',640],
+['E-90408','11:22:41','c3','Proveedor','PRV-0193','ERP → Sur','Cuarentena',0],
+['E-90407','11:22:10','c2','Movimiento de stock','WH/INT/77810','WM Suite → ERP','Entregado',930],
+['E-90406','11:21:44','c4','Alta de usuario','m.rojas@valleverde.example','Odoo MFW → Sur','Reintentando',0],
+['E-90405','11:21:02','c5','Pedido de venta','SO-2026-5521','ERP → WM Suite','Entregado',770],
+['E-90404','11:20:37','c6','Factura de compra','FAC-2026-0912','ERP → Manglai','Manual',0],
+['E-90403','11:19:55','c1','Estado EUDR','PO-2026-1150','Sur → ERP','Entregado',1530],
+['E-90402','11:19:20','c2','BOM','BOM-ENV-0042','ERP → Norte','Cuarentena',0],
+['E-90401','11:18:48','c4','Material','MAT-MZN-0310','ERP → WM Suite','Entregado',690],
+['E-90400','11:18:02','c3','Material','MAT-CAF-0021','ERP → Sur','Entregado',880]].map(a=>({id:a[0],t:a[1],c:a[2],obj:a[3],key:a[4],dir:a[5],st:a[6],ms:a[7]}));
+S.quar=[
+{id:'Q-311',c:'c3',obj:'Proveedor',key:'PRV-0193',rule:'País de origen obligatorio (EUDR)',msg:'country_id vacío en el ERP',ai:'Asignar Perú (PE): 14 de 15 compras de este proveedor tienen origen Junín.',conf:92,cause:'Campo obligatorio vacío',fix:true},
+{id:'Q-312',c:'c2',obj:'BOM',key:'BOM-ENV-0042',rule:'Unidad de medida válida',msg:'"Unidad(es)" no existe en el modelo canónico',ai:'Mapear "Unidad(es)" → UNIT para todo el cliente.',conf:96,cause:'Unidad de medida no mapeada',fix:true},
+{id:'Q-313',c:'c2',obj:'Material',key:'MAT-ENV-0051',rule:'Unidad de medida válida',msg:'"Unidad(es)" no existe en el modelo canónico',ai:'Mapear "Unidad(es)" → UNIT para todo el cliente.',conf:96,cause:'Unidad de medida no mapeada',fix:true},
+{id:'Q-314',c:'c2',obj:'Material',key:'MAT-ENV-0057',rule:'Unidad de medida válida',msg:'"Unidad(es)" no existe en el modelo canónico',ai:'Mapear "Unidad(es)" → UNIT para todo el cliente.',conf:96,cause:'Unidad de medida no mapeada',fix:true},
+{id:'Q-315',c:'c4',obj:'Material',key:'MAT-MZN-0399',rule:'Peso no negativo',msg:'weight = -2,5',ai:'Signo probablemente invertido: usar 2,5 kg.',conf:78,cause:'Valor fuera de rango',fix:true},
+{id:'Q-316',c:'c1',obj:'Proveedor',key:'PRV-0077',rule:'RUT/NIF con formato válido',msg:'Dígito verificador incorrecto',ai:'Sin corrección segura: hay que corregirlo en el ERP del cliente.',conf:0,cause:'Formato inválido',fix:false}];
+S.parked=[{doc:'PO-2026-1187',c:'c1',dest:'Sur',wait:'MAT-UVA-0112',since:'11:23',next:'4 min'},{doc:'SO-2026-5530',c:'c5',dest:'WM Suite',wait:'MAT-ACE-0009',since:'11:02',next:'2 min'}];
+S.maps={Material:[
+['product.product.default_code','Material.codigo','sku',100,'ok'],
+['product.product.name','Material.nombre','name',100,'ok'],
+['product.product.uom_id','Material.udm','unit',97,'ok'],
+['product.product.weight','Material.peso_kg','weight_kg',99,'ok'],
+['product.product.x_packaging_material','Material.envase.material','packaging.material',88,'prop'],
+['product.product.x_recycled_pct','Material.envase.pct_reciclado','packaging.recycled_share',81,'prop'],
+['product.product.categ_id','Material.categoria','category',64,'prop']],
+Proveedor:[
+['res.partner.name','Proveedor.razon_social','supplier_name',100,'ok'],
+['res.partner.vat','Proveedor.id_fiscal','tax_id',100,'ok'],
+['res.partner.country_id','Proveedor.pais_origen','origin_country',98,'ok'],
+['res.partner.x_geo_parcel','Proveedor.geolocalizacion','plots.geojson',83,'prop']],
+Pedido:[
+['purchase.order.name','Pedido.numero','order_ref',100,'ok'],
+['purchase.order.date_approve','Pedido.fecha','order_date',99,'ok'],
+['purchase.order.line.product_id','Pedido.linea.material','lines.sku',97,'ok'],
+['purchase.order.line.product_qty','Pedido.linea.cantidad','lines.qty',99,'ok']]};
+S.ents=[['Cliente','Odoo MFW',9,'v2',['PII']],['Usuario','IdP',6,'v1',['PII']],['Proveedor','ERP cliente',14,'v3',['Comercial']],['Material','ERP cliente',23,'v3',[]],['BOM y envases','ERP cliente',11,'v2',[]],['Almacén','ERP cliente',6,'v1',[]],['Pedido','ERP cliente',19,'v2',['Comercial']],['Entrega','WM Suite',12,'v1',[]],['Movimiento de stock','WM Suite',9,'v1',[]],['Factura de compra','ERP cliente',15,'v1',['Comercial']],['Huella','Norte',8,'v1',[]],['Estado EUDR','Sur',7,'v1',[]]];
+S.mx=[['Cliente','R','R','R','R','R'],['Proveedor','R','R','R','—','—'],['Material','—','R/D','R','R','—'],['BOM y envases','—','R','—','—','—'],['Pedido de compra','—','R','R','R','—'],['Pedido de venta','—','—','—','R/D','—'],['Entrega','—','—','—','D','—'],['Stock físico','—','—','—','D','—'],['Factura de compra','—','R','—','—','R'],['Huella','—','D','—','—','R'],['Estado EUDR','—','—','D','—','—']];
+S.oauth=[['brujula-avocat','provision:write users:write','10 min',1284,'11:24:02'],['brujula-norte','data:write data:read provision:write','10 min',9612,'11:24:08'],['brujula-sur','data:write data:read provision:write','10 min',4410,'11:23:51'],['brujula-wm','data:write data:read provision:write','10 min',12873,'11:23:30']];
+S.cred={c1:61,c2:12,c3:88,c4:33,c5:4,c6:45};
+S.sec=[['10:58','err','Replay rechazado','Evento de Odoo MFW con 7 min de desfase; descartado'],['09:12','err','Tenant no coincide','Evento con tenant de Envases Ibéricos y token de Valle Verde; a cuarentena'],['08:30','warn','Clave ERP por caducar','Distribuciones Meseta: caduca en 4 días; rotación automática programada hoy 22:00'],['ayer 23:10','ok','Secreto rotado','Client secret de brujula-norte rotado automáticamente']];
+S.tasks=[{t:'Crear organización en Manglai',c:'c3',d:'Alta asistida: Manglai no expone API de provisión',done:false},{t:'Importar CSV de facturas de consumo de noviembre',c:'c6',d:'Exportación preparada por Brújula: 212 facturas',done:false},{t:'Dar de alta 2 usuarios en Manglai',c:'c3',d:'Usuarios: admin y analista de sostenibilidad',done:true}];
+S.audit=[['11:24:08','sistema','Entrega a Norte','E-90412 · MAT-ENV-0042','9f2c…a71e'],['11:21:44','sistema','Reintento de alta','Sur · Frutícola Valle Verde','4b11…0c93'],['11:05:12','l.garcia@mfw.example','Aprobó mapping','Material.udm → unit (Norte)','e07a…5512'],['10:58:40','sistema','Evento rechazado','Replay desde Odoo MFW','a9d2…77f0'],['10:31:02','sistema','Carga inicial','Café Altura · 512 materiales','33be…19ad'],['09:12:18','sistema','Cuarentena','Tenant no coincide','c2f8…6e01']];
+S.hours=[220,140,90,60,50,70,180,640,1810,2950,3320,3480,2100,1650,2980,3150,3010,2690,1530,880,610,430,300,240].slice(0,12);
+const $=id=>document.getElementById(id);
+const C=id=>S.clients.find(c=>c.id===id)||{name:'—',prods:[]};
+const fmt=n=>n.toLocaleString('es-ES');
+const stCls={Activo:'ok','Carga inicial':'info','Provisión parcial':'warn','Baja en curso':'err','Baja completada':'mute'};
+const evCls={Entregado:'ok',Aparcado:'warn',Cuarentena:'err',Reintentando:'warn',Manual:'info'};
+const pvTxt={ok:['Activo','ok'],err:['Error','err'],manual:['Manual','info'],pend:['Pendiente','warn'],rev:['Revocado','mute'],run:['En curso','info']};
+const pill=(t,c)=>`<span class="pill ${c}">${t}</span>`;
+let toastT;
+function toast(m){clearTimeout(toastT);$('layer').dataset.t=m;drawLayer();toastT=setTimeout(()=>{delete $('layer').dataset.t;drawLayer()},2600)}
+function log(actor,act,obj){S.audit.unshift([new Date().toLocaleTimeString('es-ES'),actor,act,obj,Math.random().toString(16).slice(2,6)+'…'+Math.random().toString(16).slice(2,6)])}
+const NAV=[['g','Operación'],['resumen','Resumen'],['clientes','Clientes'],['alta','Alta de cliente'],['flujos','Flujos de datos'],['cuarentena','Cuarentena'],['g','Modelo de datos'],['modelo','Modelo canónico'],['contratos','Contratos de datos'],['g','Control'],['seguridad','Seguridad'],['conciliacion','Conciliación'],['tareas','Tareas manuales'],['auditoria','Auditoría'],['uso','Uso y facturación'],['ajustes','Configuración']];
+function nav(v){
+if(S.role==='cli'){$('nav').innerHTML=`<a href="#portal" class="on">Mi conexión</a>`;return}
+const badge={cuarentena:S.quar.length,tareas:S.tasks.filter(t=>!t.done).length,clientes:S.clients.filter(c=>c.st!=='Activo'&&c.st!=='Baja completada').length};
+$('nav').innerHTML=NAV.map(([k,l])=>k==='g'?`<div class="grp">${l}</div>`:`<a href="#${k}" class="${v===k||(v==='cliente'&&k==='clientes')?'on':''}">${l}${badge[k]?`<span class="cnt">${badge[k]}</span>`:''}</a>`).join('')}
+function head(t,p,a=''){return`<div class="head"><div><h1>${t}</h1>${p?`<p>${p}</p>`:''}</div><div class="flex">${a}</div></div>`}
+const V={};
+V.resumen=()=>{const live=S.clients.filter(c=>c.st!=='Baja completada');const att=live.filter(c=>c.st!=='Activo');const del=S.events.filter(e=>e.st==='Entregado').length;
+return head(`${live.length} clientes conectados, ${att.length} requieren atención`,'Estado de Brújula Connect hoy, 1 dic 2026, 11:24.',`<a class="btn pri" href="#alta">Simular alta desde Odoo MFW</a>`)+
+`<div class="kpis"><div class="kpi"><b>41.380</b><span>entregas a productos hoy</span> <em class="ok">+6 %</em></div><div class="kpi"><b>2,1 s</b><span>latencia p95 transaccional</span> <em class="ok">objetivo &lt; 60 s</em></div><div class="kpi"><b class="err">${S.quar.length}</b><span>registros en cuarentena</span></div><div class="kpi"><b class="warn">${S.parked.length}</b><span>documentos aparcados</span></div><div class="kpi"><b>${S.tasks.filter(t=>!t.done).length}</b><span>tareas manuales abiertas</span></div></div>
+<div class="grid2"><div class="card"><div class="between"><h2>Entregas por hora, hoy</h2><span class="note">pico 3.480 a las 11:00</span></div><div class="fig" id="hours"></div></div>
+<div class="card tint"><h2>Necesita atención</h2><div class="rows">${att.map(c=>`<div class="between"><a href="#cliente" data-act="client" data-arg="${c.id}"><b>${c.name}</b></a>${pill(c.st,stCls[c.st])}</div><div class="note" style="margin-top:-6px">${c.st==='Provisión parcial'?'Alta en Sur falló (409). Reintentando cada 30 min durante 24 h.':c.st==='Carga inicial'?'Carga inicial de maestros: 91 % de calidad, 1 registro en cuarentena.':'Revocación de accesos en curso.'}</div>`).join('')}
+<div class="between"><a href="#cuarentena"><b>${S.quar.length} registros en cuarentena</b></a>${pill('3 causas','err')}</div>
+<div class="between"><a href="#seguridad"><b>2 eventos de seguridad hoy</b></a>${pill('revisados','ok')}</div></div></div></div>
+<div class="sec card"><h2>Rutas activas: cliente → productos</h2><div class="routes">${S.clients.map(c=>`<div class="route"><a href="#cliente" data-act="client" data-arg="${c.id}">${c.name}</a><div class="stops">${c.prods.map(p=>{const s=S.prov[c.id]?.[p]||'pend';return`<span class="stop ${pvTxt[s][1]}">${p} · ${pvTxt[s][0]}</span>`}).join('')}</div></div>`).join('')}</div></div>`};
+V.clientes=()=>head('Clientes','Cada cliente nace en Odoo MFW. Aquí se ve su provisión por producto, su conexión al ERP y la calidad de sus datos.',`<a class="btn pri" href="#alta">Simular alta</a>`)+
+`<div class="scroll"><table><thead><tr><th>Cliente</th><th>País</th><th>Soluciones</th><th>Estado</th><th class="num">Usuarios</th><th class="num">Materiales</th><th class="num">Calidad</th><th>Alta</th></tr></thead><tbody>${S.clients.map(c=>`<tr class="click" data-act="client" data-arg="${c.id}"><td><b>${c.name}</b></td><td>${c.country}</td><td>${c.prods.join(', ')}</td><td>${pill(c.st,stCls[c.st])}</td><td class="num">${c.users}</td><td class="num">${fmt(c.mat)}</td><td class="num">${c.q} %</td><td>${c.since}</td></tr>`).join('')}</tbody></table></div>`;
+V.cliente=()=>{const c=C(S.client);const T=[['prov','Provisión'],['erp','Conexión ERP'],['datos','Datos y calidad'],['users','Usuarios'],['hist','Historial']];
+return`<p class="note"><a href="#clientes">Clientes</a> / ${c.name}</p>`+head(c.name,`${c.country} · ${c.tax} · cliente desde ${c.since} · ${c.erp}`,`${pill(c.st,stCls[c.st])}${c.st.startsWith('Baja')?'':`<button class="btn bad" data-act="baja" data-arg="${c.id}">Dar de baja</button>`}`)+
+`<div class="tabs" role="tablist">${T.map(([k,l])=>`<button role="tab" class="${S.tab===k?'on':''}" data-act="tab" data-arg="${k}">${l}</button>`).join('')}</div>`+TAB[S.tab](c)};
+const TAB={
+prov:c=>`<div class="scroll"><table><thead><tr><th>Producto</th><th>Estado</th><th>Tenant en producto</th><th>Detalle</th><th></th></tr></thead><tbody>${c.prods.map(p=>{const s=S.prov[c.id][p];return`<tr><td><b>${p}</b></td><td>${pill(pvTxt[s][0],pvTxt[s][1])}</td><td><code>${p==='Manglai'?'—':'tn_'+c.id+'_'+p.slice(0,3).toLowerCase()}</code></td><td class="note">${s==='err'?'409 Conflict: ya existe un tenant con otro NIF. Reintento 6 de 48.':s==='manual'?'Modo asistido: tarea abierta para el operador.':s==='rev'?'Accesos y tokens revocados.':'Alta vía SCIM 2.0 + /tenants. Administrador invitado.'}</td><td>${s==='err'?`<button class="btn sm" data-act="retry" data-arg="${c.id}|${p}">Reintentar ahora</button>`:s==='manual'?`<a class="btn sm" href="#tareas">Ver tarea</a>`:''}</td></tr>`}).join('')}</tbody></table></div><p class="note">Política: si un producto falla, los demás quedan activos; reintentos con backoff durante 24 h y alerta al equipo.</p>`,
+erp:c=>`<div class="two"><div class="card"><h2>Conexión al ERP del cliente</h2><div class="rows"><div class="between"><span>Sistema</span><b>${c.erp}</b></div><div class="between"><span>API</span><b>JSON-2 · usuario de servicio</b></div><div class="between"><span>Permisos</span><b>Lectura según contrato; escritura solo en x_brujula_*</b></div><div class="between"><span>Clave</span><b>••••••••${c.id}a7 · caduca en ${S.cred[c.id]} días</b></div><div class="between"><span>Último evento</span><b>hace 34 s</b></div></div><div class="flex sec"><button class="btn" data-act="rotate" data-arg="${c.id}">Rotar clave ahora</button><button class="btn" data-act="test" data-arg="${c.id}">Probar conexión</button></div></div>
+<div class="card tint"><h2>Qué recibe y devuelve</h2><div class="rows">${c.prods.map(p=>{const i=P.indexOf(p)+1;const r=S.mx.filter(m=>m[i].includes('R')).map(m=>m[0]);const d=S.mx.filter(m=>m[i].includes('D')).map(m=>m[0]);return`<div><b>${p}</b><div class="note">Recibe: ${r.join(', ')||'—'}<br>Devuelve: ${d.join(', ')||'—'}</div></div>`}).join('')}</div></div></div>`,
+datos:c=>{const q=S.quar.filter(x=>x.c===c.id);return`<div class="kpis"><div class="kpi"><b>${c.q} %</b><span>registros que pasan QAQC</span></div><div class="kpi"><b>${fmt(c.mat)}</b><span>materiales sincronizados</span></div><div class="kpi"><b>${fmt(c.deliv)}</b><span>entregas este mes</span></div><div class="kpi"><b class="${q.length?'err':''}">${q.length}</b><span>en cuarentena</span></div></div>`+(q.length?qTable(q):'<div class="empty">Sin registros en cuarentena para este cliente.</div>')},
+users:c=>`<div class="scroll"><table><thead><tr><th>Usuario</th><th>Rol</th><th>Productos</th><th>Último acceso</th></tr></thead><tbody>${[['admin','Administrador'],['sostenibilidad','Analista'],['compras','Lectura']].map(([u,r],i)=>`<tr><td>${u}@${c.name.split(' ')[0].toLowerCase().normalize('NFD').replace(/[^a-z]/g,'')}.example</td><td>${r}</td><td>${c.prods.slice(0,3-i).join(', ')}</td><td>${['hoy 10:41','ayer 17:02','hace 6 días'][i]}</td></tr>`).join('')}</tbody></table></div><p class="note">Identidad en el IdP central (SSO). Alta y baja disparadas desde Odoo MFW; ${c.users} usuarios en total.</p>`,
+hist:c=>`<ul class="lin"><li><b>Cliente creado en Odoo MFW</b><span>${c.since} · evento firmado verificado</span></li><li><b>Tenant y administrador creados</b><span>${c.since} · IdP central, invitación enviada</span></li><li><b>Alta en ${c.prods.join(', ')}</b><span>${c.since} · ${c.prods.length} productos</span></li><li><b>ERP conectado</b><span>usuario de servicio registrado por el cliente</span></li><li><b>Carga inicial completada</b><span>${fmt(c.mat)} materiales · ${c.q} % de calidad</span></li><li><b>Deltas por evento activos</b><span>desde entonces</span></li></ul>`};
+function qTable(q){return`<div class="scroll"><table><thead><tr><th>Registro</th><th>Cliente</th><th>Regla y error</th><th>Propuesta de corrección</th><th></th></tr></thead><tbody>${q.map(x=>`<tr><td><b>${x.obj}</b><br><code>${x.key}</code></td><td>${C(x.c).name}</td><td>${x.rule}<div class="note">${x.msg}</div></td><td><div class="ai">${x.ai}${x.conf?` <b>${x.conf} %</b>`:''}</div></td><td><div class="flex">${x.fix?`<button class="btn sm pri" data-act="fix" data-arg="${x.id}">Aplicar y reprocesar</button>`:''}<button class="btn sm" data-act="reproc" data-arg="${x.id}">Reprocesar</button><button class="btn sm bad" data-act="discard" data-arg="${x.id}">Descartar</button></div></td></tr>`).join('')}</tbody></table></div>`}
+V.cuarentena=()=>{const g={};S.quar.forEach(x=>(g[x.cause]=g[x.cause]||[]).push(x));
+return head('Cuarentena',`${S.quar.length} registros no superaron la validación y no llegaron a ningún producto. Agrupados por causa raíz; la IA propone la corrección y una persona la aprueba.`)+
+(S.quar.length?`<div class="rows" style="margin-bottom:24px">${Object.entries(g).map(([k,v])=>`<div class="rowv"><b>${k}</b><div class="bar"><i style="width:${v.length/S.quar.length*100}%"></i></div><div class="flex"><span class="num">${v.length}</span>${v.every(x=>x.fix)?`<button class="btn sm" data-act="bulk" data-arg="${k}">Aplicar a todos</button>`:''}</div></div>`).join('')}</div>`+qTable(S.quar):'<div class="empty">Cuarentena vacía. Todos los registros pasaron QAQC.</div>')+
+`<div class="sec"><h2>Aparcados por dependencia</h2><p class="note">Documentos que esperan a que su dato maestro exista en el producto destino. No fallan: se reintentan solos.</p><div class="scroll"><table><thead><tr><th>Documento</th><th>Cliente</th><th>Destino</th><th>Espera a</th><th>Desde</th><th>Próximo intento</th></tr></thead><tbody>${S.parked.map(p=>`<tr><td><code>${p.doc}</code></td><td>${C(p.c).name}</td><td>${p.dest}</td><td><code>${p.wait}</code></td><td>${p.since}</td><td>${p.next}</td></tr>`).join('')}</tbody></table></div></div>`};
+V.flujos=()=>{const ev=S.events.filter(e=>(!S.fc||e.c===S.fc)&&(!S.fs||e.st===S.fs));
+return head('Flujos de datos','Cada fila es un evento del bus: maestro, transaccional, resultados de producto y altas. Haz clic para ver su trazabilidad completa.')+
+`<div class="flex" style="margin-bottom:14px"><div class="fld"><label for="fc">Cliente</label><select id="fc"><option value="">Todos</option>${S.clients.map(c=>`<option value="${c.id}" ${S.fc===c.id?'selected':''}>${c.name}</option>`).join('')}</select></div><div class="fld"><label for="fs">Estado</label><select id="fs"><option value="">Todos</option>${Object.keys(evCls).map(s=>`<option ${S.fs===s?'selected':''}>${s}</option>`).join('')}</select></div></div>
+<div class="scroll"><table><thead><tr><th>Hora</th><th>Evento</th><th>Cliente</th><th>Objeto</th><th>Clave</th><th>Ruta</th><th>Estado</th><th class="num">Latencia</th></tr></thead><tbody>${ev.map(e=>`<tr class="click" data-act="ev" data-arg="${e.id}"><td>${e.t}</td><td><code>${e.id}</code></td><td>${C(e.c).name}</td><td>${e.obj}</td><td><code>${e.key}</code></td><td style="white-space:nowrap">${e.dir}</td><td>${pill(e.st,evCls[e.st])}</td><td class="num">${e.ms?e.ms+' ms':'—'}</td></tr>`).join('')||'<tr><td colspan="8"><div class="empty">Sin eventos con este filtro.</div></td></tr>'}</tbody></table></div>`};
+V.modelo=()=>{const m=S.maps[S.mapEnt];
+return head('Modelo canónico MFW','Un único significado para cada objeto en todo el portafolio. Las entidades viven en el Schema Registry, versionadas y con clasificación de campos.')+
+`<div class="scroll"><table><thead><tr><th>Entidad</th><th>Dueño</th><th class="num">Campos</th><th>Versión</th><th>Clasificación</th></tr></thead><tbody>${S.ents.map(e=>`<tr><td><b>${e[0]}</b></td><td>${e[1]}</td><td class="num">${e[2]}</td><td>${e[3]}</td><td>${e[4].map(t=>`<span class="tag s">${t}</span>`).join(' ')||'<span class="note">General</span>'}</td></tr>`).join('')}</tbody></table></div>
+<div class="sec"><div class="between"><h2>Mapping ERP → canónico → producto</h2><div class="seg" role="group" aria-label="Entidad">${Object.keys(S.maps).map(k=>`<button class="${S.mapEnt===k?'on':''}" data-act="ment" data-arg="${k}">${k}</button>`).join('')}</div></div>
+<p class="note">Propuesto por el AI Mapper. Por debajo de 90 % de confianza requiere aprobación humana.</p>
+<div class="scroll"><table><thead><tr><th>Campo en Odoo del cliente</th><th>Canónico</th><th>Campo en producto</th><th class="num">Confianza</th><th>Estado</th></tr></thead><tbody>${m.map((r,i)=>`<tr><td><code>${r[0]}</code></td><td><code>${r[1]}</code></td><td><code>${r[2]}</code></td><td class="num ${r[3]<70?'err':r[3]<90?'warn':''}">${r[3]} %</td><td>${r[4]==='ok'?pill('Aprobado','ok'):`<div class="flex"><button class="btn sm pri" data-act="mapok" data-arg="${i}">Aprobar</button><button class="btn sm" data-act="mapno" data-arg="${i}">Rechazar</button></div>`}</td></tr>`).join('')}</tbody></table></div></div>`};
+V.contratos=()=>head('Contratos de datos','Qué objeto recibe (R) o devuelve (D) cada producto. Brújula filtra todo lo demás antes de enviar: minimización por diseño.')+
+`<div class="scroll"><table class="mx"><thead><tr><th>Objeto</th>${P.map(p=>`<th>${p}</th>`).join('')}<th>Dueño</th></tr></thead><tbody>${S.mx.map(r=>`<tr><td><b>${r[0]}</b></td>${r.slice(1).map(v=>`<td>${v==='—'?'<span class="mute">—</span>':`<span class="tag">${v}</span>`}</td>`).join('')}<td class="note">${({Cliente:'Odoo MFW',Entrega:'WM Suite','Stock físico':'WM Suite',Huella:'Norte','Estado EUDR':'Sur'})[r[0]]||'ERP cliente'}</td></tr>`).join('')}</tbody></table></div>
+<div class="sec two"><div class="card tint"><h3>Reglas de propiedad</h3><p>Odoo MFW manda en la relación comercial. El ERP del cliente manda en sus datos de negocio. Cada producto manda solo en lo que calcula o ejecuta.</p></div><div class="card tint"><h3>Escritura de vuelta</h3><p>Lo que vuelve al ERP del cliente solo se escribe en campos <code>x_brujula_*</code>. Los ecos se descartan por origen y versión.</p></div></div>`;
+V.seguridad=()=>head('Seguridad','Tokens de vida corta en cada salto, credenciales por cliente y eventos de seguridad del día.')+
+`<h2>Clientes OAuth por producto</h2><div class="scroll"><table><thead><tr><th>Client ID</th><th>Scopes</th><th>Vida del token</th><th class="num">Tokens hoy</th><th>Último</th><th></th></tr></thead><tbody>${S.oauth.map(o=>`<tr><td><code>${o[0]}</code></td><td class="note">${o[1]}</td><td>${o[2]}</td><td class="num">${fmt(o[3])}</td><td>${o[4]}</td><td><button class="btn sm" data-act="rotsec" data-arg="${o[0]}">Rotar secreto</button></td></tr>`).join('')}</tbody></table></div>
+<div class="sec"><h2>Credenciales hacia el ERP de cada cliente</h2><div class="scroll"><table><thead><tr><th>Cliente</th><th>Clave</th><th>Caduca en</th><th>Rotación</th><th></th></tr></thead><tbody>${S.clients.map(c=>`<tr><td>${c.name}</td><td><code>••••••••${c.id}a7</code></td><td class="${S.cred[c.id]<15?'warn':''}">${S.cred[c.id]} días</td><td class="note">Automática a los 80 días</td><td><div class="flex"><button class="btn sm" data-act="rotate" data-arg="${c.id}">Rotar</button></div></td></tr>`).join('')}</tbody></table></div><p class="note">Nadie de MFW ve la clave en claro. El cliente puede revocarla desde su Odoo en cualquier momento.</p></div>
+<div class="sec"><h2>Eventos de seguridad</h2><div class="rows">${S.sec.map(s=>`<div class="rowv"><span class="note">${s[0]}</span><div><b>${s[2]}</b><div class="note">${s[3]}</div></div>${pill(s[1]==='err'?'Bloqueado':s[1]==='warn'?'Aviso':'Correcto',s[1])}</div>`).join('')}</div></div>`;
+V.conciliacion=()=>head('Conciliación','Compara a diario Odoo MFW y el ERP de cada cliente con lo que existe en cada producto. Es el control que detecta accesos huérfanos y altas manuales.',`<button class="btn pri" data-act="recon">${S.recon?'Volver a ejecutar':'Ejecutar ahora'}</button>`)+
+(S.recon===null?`<div class="empty">Última ejecución automática: hoy 03:00, sin diferencias. Ejecuta ahora para ver el estado actual.</div>`:S.recon==='run'?`<div class="card"><b>Comparando 6 clientes × 5 productos…</b><div class="bar" style="margin-top:10px"><i style="width:60%"></i></div></div>`:
+`<div class="scroll"><table><thead><tr><th>Diferencia</th><th>Cliente</th><th>Producto</th><th>Acción propuesta</th><th></th></tr></thead><tbody>${S.recon.map((r,i)=>`<tr><td>${r[0]}</td><td>${C(r[1]).name}</td><td>${r[2]}</td><td class="note">${r[3]}</td><td>${r[4]?pill('Resuelto','ok'):`<button class="btn sm pri" data-act="rfix" data-arg="${i}">${r[5]}</button>`}</td></tr>`).join('')}</tbody></table></div>`);
+V.tareas=()=>head('Tareas manuales','Pasos que un operador hace a mano porque el destino no tiene API (modo asistido de Manglai).')+
+`<div class="rows">${S.tasks.map((t,i)=>`<div class="card ${t.done?'':'tint'}"><div class="between"><div><b>${t.t}</b><div class="note">${C(t.c).name} · ${t.d}</div></div>${t.done?pill('Hecha','ok'):`<button class="btn sm pri" data-act="task" data-arg="${i}">Marcar como hecha</button>`}</div></div>`).join('')}</div>`;
+V.auditoria=()=>head('Auditoría','Registro inmutable de cada acción. El lineage guarda hashes y claves, no el dato (retención del payload: 30 días).')+
+`<div class="scroll"><table><thead><tr><th>Hora</th><th>Actor</th><th>Acción</th><th>Objeto</th><th>Hash</th></tr></thead><tbody>${S.audit.map(a=>`<tr><td>${a[0]}</td><td>${a[1]}</td><td>${a[2]}</td><td>${a[3]}</td><td><code>${a[4]}</code></td></tr>`).join('')}</tbody></table></div>`;
+V.uso=()=>{const mx=Math.max(...S.clients.map(c=>c.deliv));return head('Uso y facturación','Métricas agregadas por cliente que Brújula envía a Odoo MFW para facturar por uso. Nunca datos de negocio.')+
+`<div class="rows">${S.clients.map(c=>`<div class="rowv"><b>${c.name}</b><div class="bar"><i style="width:${c.deliv/mx*100}%"></i></div><span class="num">${fmt(c.deliv)} entregas</span></div>`).join('')}</div>
+<div class="sec scroll"><table><thead><tr><th>Cliente</th><th class="num">Materiales</th><th class="num">Documentos/mes</th><th class="num">Usuarios</th><th class="num">Productos</th></tr></thead><tbody>${S.clients.map(c=>`<tr><td>${c.name}</td><td class="num">${fmt(c.mat)}</td><td class="num">${fmt(c.docs)}</td><td class="num">${c.users}</td><td class="num">${c.prods.length}</td></tr>`).join('')}</tbody></table></div>`};
+V.ajustes=()=>head('Configuración','Parámetros por defecto del diseño. En la maqueta los cambios solo se guardan en esta sesión.')+
+`<form class="f card" id="cfg"><div class="two"><div class="fld"><label for="a1">Región de datos</label><select id="a1"><option>europe-southwest1 (Madrid)</option><option>southamerica-west1 (Santiago)</option></select></div><div class="fld"><label for="a2">Vida de tokens OAuth</label><select id="a2"><option>5 min</option><option selected>10 min</option><option>15 min</option></select></div><div class="fld"><label for="a3">Caducidad de claves ERP</label><select id="a3"><option selected>90 días</option><option>60 días</option></select></div><div class="fld"><label for="a4">Retención del payload</label><select id="a4"><option selected>30 días</option><option>90 días</option></select></div><div class="fld"><label for="a5">Reintentos ante fallo parcial</label><select id="a5"><option selected>24 h con backoff</option><option>72 h</option></select></div><div class="fld"><label for="a6">Umbral de aprobación humana del mapping</label><select id="a6"><option selected>90 %</option><option>80 %</option></select></div></div>
+<h3>Latencias objetivo (p95)</h3><div class="two"><div class="fld"><label for="l1">Accesos</label><input id="l1" value="5 min"></div><div class="fld"><label for="l2">Baja (corte de acceso)</label><input id="l2" value="15 min"></div><div class="fld"><label for="l3">Maestro</label><input id="l3" value="5 min"></div><div class="fld"><label for="l4">Transaccional</label><input id="l4" value="60 s"></div></div><div><button class="btn pri" type="submit">Guardar</button></div></form>`;
+V.alta=()=>{const w=S.wz;
+if(!w)return head('Alta de cliente','En producción esto lo dispara Odoo MFW al crear el cliente. Aquí se simula el evento para recorrer el flujo completo.')+
+`<form class="f card" id="wzf" style="max-width:720px"><div class="two"><div class="fld"><label for="w1">Razón social</label><input id="w1" required value="Olivares de Jaén S.L."></div><div class="fld"><label for="w2">NIF / RUT</label><input id="w2" required value="B-99000789"></div><div class="fld"><label for="w3">País</label><select id="w3"><option>España</option><option>Chile</option><option>Perú</option><option>Colombia</option><option>México</option></select></div><div class="fld"><label for="w4">Email del administrador</label><input id="w4" type="email" required value="admin@olivaresjaen.example"></div></div>
+<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:13.5px;margin-bottom:6px">Soluciones contratadas en Odoo MFW</legend><div class="checks">${P.map(p=>`<label><input type="checkbox" name="pr" value="${p}" ${['Norte','Sur','Manglai'].includes(p)?'checked':''}> ${p}</label>`).join('')}</div></fieldset>
+<div><button class="btn pri" type="submit">Enviar evento de Odoo MFW</button></div></form>`;
+const ST=['Evento recibido de Odoo MFW','Tenant creado','Administrador en el IdP','Alta en productos contratados','Conexión al ERP del cliente','Carga inicial de maestros','Deltas por evento activos'];
+const D=['Firma HMAC válida, sin replay. Payload mínimo: solo id y versión.',`tn_${w.id} en europe-southwest1.`,`Invitación de un solo uso enviada a ${w.mail}. Sin contraseñas.`,w.prods.map(p=>`${p}: ${p==='Manglai'?'tarea manual creada':w.step>3?'activo':'…'}`).join(' · '),'El cliente registra su Odoo y un usuario de servicio.','Snapshot de maestros, validado con QAQC.','Desde aquí, cada cambio en su ERP llega en minutos.'];
+return head(`Alta: ${w.name}`,'Simulación del flujo completo, paso a paso.')+`<div class="grid2"><ol class="steps">${ST.map((s,i)=>`<li><span class="dot ${i<w.step?'done':i===w.step?'now':''}">${i<w.step?'✓':i+1}</span><div><div class="t">${s}</div><div class="d">${i<=w.step?D[i]:''}</div></div></li>`).join('')}</ol><div>${wzPanel(w)}</div></div>`};
+function wzPanel(w){
+if(w.step<4)return`<div class="card tint"><b>Procesando…</b><p class="note">El orquestador guarda el estado de cada paso. Si un producto falla, los demás siguen.</p></div>`;
+if(w.step===4)return`<form class="f card" id="erpf"><h2>Conectar ERP del cliente</h2><p class="note">Esta pantalla la ve el cliente en su portal. La clave se guarda en Secret Manager bajo su tenant.</p><div class="fld"><label for="e1">URL de su Odoo</label><input id="e1" value="https://olivaresjaen.odoo.example"></div><div class="fld"><label for="e2">Usuario de servicio</label><input id="e2" value="brujula-service"></div><div class="fld"><label for="e3">API key (ejemplo)</label><input id="e3" type="password" value="ejemplo-no-real"></div><div class="flex"><button class="btn pri" type="submit">Probar y guardar</button></div></form>`;
+if(w.step===5)return`<div class="card"><h2>Carga inicial</h2><p class="note">Materiales, proveedores, BOM y almacenes. Lotes de 50 registros por llamada.</p><div class="between"><b>${fmt(Math.round(w.load*38.6))} de 3.860 registros</b><span>${w.load} %</span></div><div class="bar" style="height:12px;margin-top:8px"><i style="width:${w.load}%"></i></div></div>`;
+return`<div class="card"><h2>Informe de calidad</h2><div class="kpis" style="margin-bottom:12px"><div class="kpi"><b>3.823</b><span>válidos</span></div><div class="kpi"><b class="err">37</b><span>en cuarentena</span></div><div class="kpi"><b>99 %</b><span>calidad</span></div></div><p class="note">Causa principal: 31 proveedores sin país de origen (obligatorio para Sur, EUDR).</p><div class="flex"><button class="btn pri" data-act="client" data-arg="${w.id}">Ver ficha del cliente</button><button class="btn" data-act="wzreset">Simular otra alta</button></div></div>`}
+V.portal=()=>{const c=C('c1');return head(`Hola, ${c.name}`,'Tu conexión con las soluciones MFW. Tú controlas qué datos compartes y puedes revocar el acceso cuando quieras.')+
+`<div class="grid2"><div class="card"><h2>Tu ERP conectado</h2><div class="rows"><div class="between"><span>Sistema</span><b>${c.erp}</b></div><div class="between"><span>Usuario de servicio</span><b>brujula-service</b></div><div class="between"><span>Clave</span><b>caduca en ${S.cred.c1} días · rotación automática</b></div><div class="between"><span>Estado</span>${pill(S.cliRev?'Acceso revocado':'Conectado',S.cliRev?'err':'ok')}</div></div><div class="flex sec"><button class="btn" data-act="rotate" data-arg="c1">Rotar clave</button><button class="btn bad" data-act="clirev" ${S.cliRev?'disabled':''}>Revocar acceso de Brújula</button></div></div>
+<div class="card tint"><h2>Calidad de tus datos</h2><div class="big">${c.q} %</div><p class="note">de tus registros pasan la validación. ${S.quar.filter(q=>q.c==='c1').length} pendiente de corregir en tu ERP.</p>${S.quar.filter(q=>q.c==='c1').map(q=>`<div class="ai"><b>${q.obj} ${q.key}</b>: ${q.msg}. ${q.ai}</div>`).join('')}</div></div>
+<div class="sec"><h2>Qué compartes con cada solución</h2><div class="scroll"><table><thead><tr><th>Solución</th><th>Recibe de tu ERP</th><th>Te devuelve</th></tr></thead><tbody>${c.prods.map(p=>{const i=P.indexOf(p)+1;return`<tr><td><b>${p}</b></td><td>${S.mx.filter(m=>m[i].includes('R')).map(m=>m[0]).join(', ')}</td><td>${S.mx.filter(m=>m[i].includes('D')).map(m=>m[0]).join(', ')||'—'}</td></tr>`}).join('')}</tbody></table></div></div>
+<div class="sec kpis"><div class="kpi"><b>312</b><span>productos con huella calculada (Norte)</span></div><div class="kpi"><b>41</b><span>compras con diligencia EUDR (Sur)</span></div><div class="kpi"><b>${c.users}</b><span>usuarios con acceso</span></div></div>`};
+function drawLayer(){const L=$('layer');let h='';
+if(S.drawer){const e=S.events.find(x=>x.id===S.drawer);const c=C(e.c);const dest=e.dir.split('→')[1].trim();h+=`<div class="ov" data-act="close"><div class="drawer" role="dialog" aria-label="Detalle del evento" data-stop="1"><div class="between"><h2>${e.obj} ${e.key}</h2><button class="btn sm" data-act="close">Cerrar</button></div><p class="note">${e.id} · ${c.name} · ${e.t}</p>${pill(e.st,evCls[e.st])}
+<ul class="lin"><li><b>Origen</b><span>${e.dir.split('→')[0]} · registro id 4812 · write_date ${e.t} · evento firmado</span></li><li><b>Canonización</b><span>${e.obj} v3 · transformaciones: unidad "kg" → KG, código normalizado</span></li><li><b>QAQC</b><span>${e.st==='Cuarentena'?'1 regla fallida: ver Cuarentena':'6 reglas superadas'}</span></li><li><b>Enrutado</b><span>Contrato de ${dest}: 9 de 23 campos; 14 filtrados (minimización)</span></li><li><b>Entrega</b><span>${e.st==='Entregado'?(dest==='ERP'?`JSON-2 write en campos x_brujula_* · API key del usuario de servicio del cliente · 200 · ${e.ms} ms`:`POST /v1/batch · token brujula-${dest.toLowerCase().split(' ')[0]} (exp. +10 min) · 201 · ${e.ms} ms`):e.st==='Aparcado'?'Esperando material MAT-UVA-0112 en destino':e.st==='Manual'?'Modo asistido: exportación para el operador':'Pendiente'}</span></li></ul><p class="note">Hash SHA-256 del payload: <code>9f2c41d0…e83aa71e</code>. Payload visible 30 días; después solo lineage.</p>${e.st==='Cuarentena'?'<a class="btn pri" href="#cuarentena">Ir a cuarentena</a>':''}</div></div>`}
+if(S.modal){const m=S.modal;h+=`<div class="ov mid"><div class="modal" role="dialog" aria-label="${m.title}">${m.body()}</div></div>`}
+if(L.dataset.t)h+=`<div class="toast" role="status">${L.dataset.t}</div>`;
+L.innerHTML=h}
+function bajaModal(id){const c=C(id);S.modal={title:'Baja',id,phase:0,done:[],body(){const m=S.modal;
+if(m.phase===0)return`<h2>Dar de baja a ${c.name}</h2><p>En producción esto lo dispara Odoo MFW. Se revocan accesos, sesiones, tokens y la conexión a su ERP en todos los productos.</p><p class="note">Objetivo: acceso cortado en menos de 15 minutos. Los datos se conservan 30 días para auditoría.</p><div class="flex"><button class="btn bad" data-act="bajago">Confirmar baja</button><button class="btn" data-act="mclose">Cancelar</button></div>`;
+const items=[...c.prods.map(p=>'Revocar acceso en '+p),'Revocar sesiones y refresh tokens en el IdP','Desactivar credencial del ERP del cliente','Registrar en auditoría'];
+return`<h2>Baja en curso: ${c.name}</h2><ul class="lin">${items.map((t,i)=>`<li><b>${t}</b><span>${i<m.done.length?'Hecho · '+m.done[i]:'En cola'}</span></li>`).join('')}</ul>${m.done.length>=items.length?`<p><b class="ok">Acceso cortado en 6 min 12 s.</b></p><button class="btn pri" data-act="mclose">Cerrar</button>`:''}`}};drawLayer()}
+function runBaja(){const m=S.modal;const c=C(m.id);const n=c.prods.length+3;c.st='Baja en curso';render();let i=0;const tick=()=>{if(!S.modal)return;i++;m.done.push(`min ${Math.min(i*1.5,6.2).toFixed(1).replace('.',',')}`);c.prods.forEach((p,k)=>{if(k<i)S.prov[c.id][p]='rev'});drawLayer();if(i<n)setTimeout(tick,650);else{c.st='Baja completada';log('sistema','Baja completada',c.name);render()}};setTimeout(tick,500)}
+function wzRun(){const w=S.wz;const go=()=>{if(S.wz!==w)return;if(w.step<4){w.step++;if(location.hash==='#alta')render();setTimeout(go,900)}};setTimeout(go,700)}
+function wzLoad(){const w=S.wz;const f=()=>{if(S.wz!==w)return;w.load=Math.min(100,w.load+9);if(location.hash==='#alta')render();if(w.load<100)setTimeout(f,260);else{w.step=6;const id=w.id;S.clients.push({id,name:w.name,country:w.country,tax:w.tax,erp:'Odoo 19 · olivaresjaen.odoo.example',prods:w.prods,st:'Activo',users:1,mat:3823,since:'1 dic 2026',q:99,docs:0,deliv:3823});S.prov[id]={};w.prods.forEach(p=>S.prov[id][p]=p==='Manglai'?'manual':'ok');S.cred[id]=90;if(w.prods.includes('Manglai'))S.tasks.unshift({t:'Crear organización en Manglai',c:id,d:'Alta asistida creada por el flujo de alta',done:false});log('sistema','Alta completada',w.name);setTimeout(()=>{w.step=7;render()},700);render()}};f()}
+const A={
+role:a=>{S.role=a;location.hash=a==='cli'?'portal':'resumen'},
+client:a=>{S.client=a;S.tab='prov';S.drawer=null;if(location.hash==='#cliente')render();else location.hash='cliente'},
+tab:a=>{S.tab=a;render()},
+retry:a=>{const[c,p]=a.split('|');S.prov[c][p]='ok';const cl=C(c);if(Object.values(S.prov[c]).every(v=>v!=='err'))cl.st='Activo';log('l.garcia@mfw.example','Reintento manual de alta',p+' · '+cl.name);toast(`Alta en ${p} completada`);render()},
+rotate:a=>{S.cred[a]=90;log('l.garcia@mfw.example','Rotación de clave ERP',C(a).name);toast('Clave rotada. Nueva caducidad: 90 días');render()},
+test:()=>toast('Conexión correcta · 212 ms · permisos verificados'),
+rotsec:a=>{log('l.garcia@mfw.example','Rotación de secreto',a);toast(`Secreto de ${a} rotado. Tokens activos caducan en ≤ 10 min`)},
+fix:a=>{const q=S.quar.find(x=>x.id===a);S.quar=S.quar.filter(x=>x.id!==a);addEv(q);log('l.garcia@mfw.example','Corrección aplicada y reprocesada',q.key);toast(`${q.key} corregido y entregado`);render()},
+reproc:a=>{const q=S.quar.find(x=>x.id===a);if(!q.fix){toast('Sigue fallando: hay que corregirlo en el ERP del cliente');return}toast('Sigue fallando la misma regla. Aplica la corrección propuesta.')},
+discard:a=>{const q=S.quar.find(x=>x.id===a);S.quar=S.quar.filter(x=>x.id!==a);log('l.garcia@mfw.example','Registro descartado',q.key);toast(`${q.key} descartado`);render()},
+bulk:a=>{const g=S.quar.filter(x=>x.cause===a);S.quar=S.quar.filter(x=>x.cause!==a);g.forEach(addEv);log('l.garcia@mfw.example','Corrección en lote',a+' · '+g.length);toast(`${g.length} registros corregidos y entregados`);render()},
+ev:a=>{S.drawer=a;drawLayer()},
+close:(a,el,e)=>{if(e&&e.target.closest('[data-stop]')&&!e.target.closest('button'))return;S.drawer=null;drawLayer()},
+ment:a=>{S.mapEnt=a;render()},
+mapok:a=>{const r=S.maps[S.mapEnt][+a];r[4]='ok';log('l.garcia@mfw.example','Aprobó mapping',r[1]+' → '+r[2]);toast('Mapping aprobado. Nueva versión del contrato publicada');render()},
+mapno:a=>{const r=S.maps[S.mapEnt][+a];r[2]='(sin mapear)';r[3]=0;r[4]='ok';toast('Mapping rechazado. El campo no se enviará');render()},
+recon:()=>{S.recon='run';render();setTimeout(()=>{S.recon=[['Usuario activo en WM Suite sin alta en Odoo MFW','c5','WM Suite','Posible alta manual: revocar','',"Revocar"],['Solución contratada sin tenant en el producto','c4','Sur','Reintentar alta','','Reintentar'],['Material en Norte sin origen en el ERP','c2','Norte','Marcar para revisión del cliente','','Marcar']];render()},1400)},
+rfix:a=>{const r=S.recon[+a];r[4]=1;if(r[2]==='Sur'&&r[1]==='c4'){S.prov.c4.Sur='ok';C('c4').st='Activo'}log('l.garcia@mfw.example','Conciliación resuelta',r[0]);toast('Diferencia resuelta');render()},
+task:a=>{const t=S.tasks[+a];t.done=true;if(t.t.startsWith('Crear organización'))S.prov[t.c].Manglai='ok';log('operador@mfw.example','Tarea manual completada',t.t);toast('Tarea completada');render()},
+baja:a=>bajaModal(a),
+bajago:()=>{S.modal.phase=1;drawLayer();runBaja()},
+mclose:()=>{S.modal=null;drawLayer();render()},
+clirev:()=>{S.modal={title:'Revocar',body:()=>`<h2>Revocar el acceso de Brújula a tu ERP</h2><p>Las soluciones MFW dejarán de recibir datos nuevos de tu Odoo. Puedes volver a conectarlo con una clave nueva.</p><div class="flex"><button class="btn bad" data-act="clirevgo">Revocar</button><button class="btn" data-act="mclose">Cancelar</button></div>`};drawLayer()},
+clirevgo:()=>{S.cliRev=true;S.modal=null;log('admin@losandes.example','Cliente revocó acceso ERP','Agrícola Los Andes');toast('Acceso revocado. MFW ha sido notificado');drawLayer();render()},
+wzreset:()=>{S.wz=null;render()}};
+function addEv(q){S.events.unshift({id:'E-'+(S.seq++),t:new Date().toLocaleTimeString('es-ES'),c:q.c,obj:q.obj,key:q.key,dir:'ERP → '+(C(q.c).prods[0]),st:'Entregado',ms:700+Math.round(Math.random()*500)})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A'&&b.getAttribute('href')==='#cliente')e.preventDefault();const f=A[b.dataset.act];if(f)f(b.dataset.arg,b,e)});
+document.addEventListener('change',e=>{if(e.target.id==='fc'){S.fc=e.target.value;render()}if(e.target.id==='fs'){S.fs=e.target.value;render()}});
+document.addEventListener('submit',e=>{e.preventDefault();const id=e.target.id;
+if(id==='wzf'){const prods=[...e.target.querySelectorAll('input[name=pr]:checked')].map(i=>i.value);if(!prods.length){toast('Selecciona al menos una solución');return}S.wz={id:'c'+(S.clients.length+1),name:$('w1').value,tax:$('w2').value,country:$('w3').value,mail:$('w4').value,prods,step:0,load:0};render();wzRun()}
+if(id==='erpf'){toast('Conexión correcta. Clave guardada en Secret Manager');S.wz.step=5;render();wzLoad()}
+if(id==='cfg')toast('Configuración guardada en esta sesión')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(S.drawer||S.modal)){S.drawer=null;S.modal=null;drawLayer()}});
+const ro=new ResizeObserver(()=>drawHours());
+function drawHours(){const s=$('hours');if(!s)return;const W=s.clientWidth,H=s.clientHeight;const d=S.hours,mx=3600,l=40,b=24,t=10,bw=(W-l-8)/d.length;
+const y=v=>t+(H-t-b)*(1-v/mx);let g='';[0,1200,2400,3600].forEach(v=>{g+=`<line x1="${l}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v?fmt(v):'0'}</text>`});
+d.forEach((v,i)=>{g+=`<rect x="${l+i*bw+3}" y="${y(v)}" width="${Math.max(2,bw-6)}" height="${H-b-y(v)}" rx="3" fill="${i===11?'var(--coral)':'var(--ok)'}" opacity="${i===11?1:.75}"/>`;if(W>=520||i%3===0)g+=`<text x="${l+i*bw+bw/2}" y="${H-6}" text-anchor="middle">${String(i).padStart(2,'0')}h</text>`});
+s.innerHTML=`<svg role="img" aria-label="Entregas por hora hoy">${g}</svg>`}
+function render(){let v=location.hash.slice(1)||(S.role==='cli'?'portal':'resumen');if(!V[v])v='resumen';if(v==='portal')S.role='cli';else S.role='mfw';
+$('r-mfw').className=S.role==='mfw'?'on':'';$('r-cli').className=S.role==='cli'?'on':'';nav(v);$('main').innerHTML=V[v]();
+const h=$('hours');if(h){ro.disconnect();ro.observe(h)}}
+window.addEventListener('hashchange',()=>{S.drawer=null;render();drawLayer();window.scrollTo(0,0)});
+render();
+}
+</script>
+</body>
+</html>

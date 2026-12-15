@@ -1,0 +1,107 @@
+# Despliegue a prd: manual, solo desde main y con aprobación.
+# El entorno `prd` de GitHub debe tener revisores obligatorios; `prd-plan`, la rama limitada a main.
+# Variables del repositorio: ver docs/REPORT.md. No hay claves JSON: GitHub entra con Workload Identity Federation.
+name: deploy
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prd
+  cancel-in-progress: false
+
+env:
+  REGION: europe-southwest1
+  PROJECT: ${{ vars.GCP_PROJECT }} # TODO(brujula): confirmar el ID real
+  TF_IN_AUTOMATION: "true"
+  TF_VAR_project: ${{ vars.GCP_PROJECT }}
+  TF_VAR_image_tag: ${{ github.sha }}
+  TF_VAR_hooks_domain: ${{ vars.HOOKS_DOMAIN }}
+  TF_VAR_console_domain: ${{ vars.CONSOLE_DOMAIN }}
+  TF_VAR_odoo_mfw_url: ${{ vars.ODOO_MFW_URL }}
+  TF_VAR_avocat_url: ${{ vars.AVOCAT_URL }}
+  TF_VAR_norte_url: ${{ vars.NORTE_URL }}
+  TF_VAR_firebase_web_api_key: ${{ vars.FIREBASE_WEB_API_KEY }}
+  TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+
+jobs:
+  ci:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: prd-plan
+    permissions: { contents: read, id-token: write }
+    strategy:
+      matrix:
+        service: [ingress, orchestrator, pipeline, erp-connector, console]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Construir y publicar
+        run: |
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT/brujula/$SERVICE:$GITHUB_SHA"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          # Las etiquetas son inmutables: si se repite el despliegue del mismo commit, la imagen ya está.
+          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then exit 0; fi
+          if [ "$SERVICE" = console ]; then docker build -t "$IMAGE" -f apps/console/Dockerfile .
+          else docker build -t "$IMAGE" -f services/Dockerfile --build-arg SERVICE="$SERVICE" .; fi
+          docker push "$IMAGE"
+        env:
+          SERVICE: ${{ matrix.service }}
+
+  plan:
+    needs: images
+    runs-on: ubuntu-latest
+    environment: prd-plan
+    permissions: { contents: read, id-token: write }
+    defaults: { run: { working-directory: infra/terraform/envs/prd } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - run: terraform init -input=false
+      - run: terraform plan -input=false -out=prd.tfplan
+      - run: terraform show -no-color prd.tfplan >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: infra/terraform/envs/prd/prd.tfplan
+          retention-days: 1
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: prd # se detiene aquí hasta que alguien revisa el plan y aprueba
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: infra/terraform/envs/prd
+      - run: terraform init -input=false && terraform apply -input=false prd.tfplan
+        working-directory: infra/terraform/envs/prd
+      - name: Reglas, índices y Hosting
+        run: npx firebase deploy --only firestore,hosting --project "$PROJECT" --non-interactive

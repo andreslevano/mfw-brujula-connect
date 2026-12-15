@@ -1,0 +1,159 @@
+# Brújula Connect — Referencia para Claude Code
+**Actualizado:** 14 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.1)
+
+---
+
+## ESTADO ACTUAL
+
+- **Versión:** v1 construida en local, hitos H0 a H8. Detalle en `docs/PROGRESS.md` y `docs/REPORT.md`.
+- **Producción:** sin desplegar. No hay ningún recurso creado en la nube.
+- **Ramas:** se trabaja en `dev`; `main` solo recibe lo aprobado y es la única que despliega. El repositorio aún no tiene remoto.
+
+---
+
+## PROYECTO
+
+Hub de integración de MobilityForWork (MFW), operado por MAD Cloud. Conecta el Odoo de cada cliente con las soluciones que contrata (Avocat, Norte, Sur, WM Suite, Manglai). No es un data lake ni sustituye al ERP: transporta, valida y deja rastro.
+
+Cinco flujos: **A** alta de cliente, **B** dato maestro, **C** retorno de resultados, **D** baja, **E** carga inicial.
+
+### Stack
+- TypeScript estricto, Node 20, monorepo con npm workspaces. Los paquetes se consumen desde su código fuente (`exports: ./src/index.ts`).
+- Servicios: Fastify 5 en Cloud Run. Validación: zod 4 en todos los bordes.
+- Consola y portal: Next.js 14 App Router, React 18, Tailwind 3.
+- GCP: Pub/Sub, Workflows, Firestore, BigQuery, Cloud Storage, Secret Manager, KMS, Identity Platform, Vertex AI. Región `europe-southwest1`.
+- Módulo Odoo 19 en Python: lo único que no es TypeScript.
+
+---
+
+## DECISIONES CLAVE
+
+Cada una tiene su ADR en `docs/adr/`.
+
+| Decisión | ADR |
+|---|---|
+| Avocat y Norte por el contrato 7.2; en local, servidores falsos | 0003 |
+| Manglai, Sur y WM Suite con tareas manuales | 0004 |
+| Un producto caído no bloquea el alta; reintentos 24 h | 0005 |
+| Solo local y prd; `loadRuntime` impide mezclarlos | 0009 |
+| `control.cliente` viaja con un `tenant_id` provisional | 0013 |
+| Misma versión y contenido distinto: se procesa | 0015 |
+| La IA solo propone mappings, nunca correcciones de datos | 0016 |
+| La consola entra por Hosting; los webhooks, por el balanceador | 0018 |
+
+---
+
+## DESIGN SYSTEM v1
+
+Fuente de verdad: `design-system/v1/tokens.json` → `npm run tokens` genera `tailwind.config.ts`, `src/styles/globals.css` y `src/lib/tokens.ts`. No editar los generados. Los valores son **provisionales**: buscar `TODO(ds-v1)`.
+
+- Sin colores en crudo ni paletas de Tailwind (`red-500`). Solo clases de rol: `bg-surface`, `text-text-muted`, `bg-accent text-on-accent`, `bg-action-primary`, `text-danger-text bg-danger-subtle`.
+- Todo estado lleva texto además de color. Cifras con `tabular-nums`. Nada por debajo de 13 px. No quitar el foco visible.
+- Iconos `lucide-react`, nunca emojis. Tema claro y oscuro.
+- Componentes: `src/components/ui`. Antes de crear otro, mirar si ya existe.
+- Textos en español, de tú, en minúscula de frase. Números `1.234,5`, fechas `13 dic 2026`, 24 h: siempre con `src/lib/format.ts`.
+- Antes de cerrar un cambio de interfaz: `npm run lint:tokens`, los dos temas, teclado y 390 px.
+
+---
+
+## ARQUITECTURA DE ARCHIVOS
+
+```
+apps/console/src/
+  app/(mfw)/             consola de MFW (exige rol mfw_*)
+  app/portal/            portal del cliente (exige client_admin)
+  app/api/session/       canje del token por la cookie __session
+  lib/permissions.ts     quién puede hacer qué
+  lib/actions.ts         todas las acciones de servidor, siempre a través de run(permiso, …)
+services/
+  ingress/               webhooks firmados → Pub/Sub
+  orchestrator/          altas, bajas, tareas, usuarios
+  pipeline/              canonización, QAQC, cuarentena, aparcado, contratos, entrega
+  erp-connector/         Odoo JSON-2: lectura, carga inicial, escritura de resultados, claves
+packages/
+  shared/                sobre, HMAC, logger, OAuth, OIDC, Firestore, lineage, secretos
+  canonical-model/       entidades, reglas Q01–Q09, contratos de datos, lectura de Odoo
+  connectors/            OdooClient, adaptadores de provisión y de entrega
+integrations/odoo/       módulo brujula_connector
+workflows/               alta-cliente.yaml, baja-cliente.yaml
+infra/terraform/         envs/prd y modules/*
+dev/                     arranque local, seed y servidores falsos
+tests/integration/       flujos A a E, seguridad y consola contra emuladores
+```
+
+Cada servicio tiene `app.ts` (rutas), `compose.ts` (dependencias) y `main.ts` (arranque). Lo externo entra por interfaces, con versión local y versión GCP.
+
+---
+
+## MODELO DE EVENTOS
+
+Todo mensaje lleva el sobre de la sección 6.1 (`packages/shared/src/envelope.ts`).
+
+| Topic | De → a |
+|---|---|
+| `control.cliente` | ingress → orchestrator |
+| `data.erp.changed` | ingress → erp-connector |
+| `data.material`, `data.proveedor`, `data.bom`, `data.almacen` | erp-connector → pipeline |
+| `data.resultado` | ingress → pipeline |
+| `data.writeback` | pipeline → erp-connector |
+
+- Cada topic tiene su `-dlq`, tras 10 intentos. La tabla está en `packages/shared/src/topics.ts` y en `infra/terraform/modules/pubsub-topics/topics.json`; un test las compara.
+- Entrega al menos una vez: todo consumidor pasa por `ProcessedEvents`.
+- Anti-eco, tres barreras: `origin: "brujula"`, versión ya escrita (`writeback_state`) y contenido ya entregado (`record_state.delivered`).
+
+---
+
+## FIRESTORE SCHEMA
+
+Esquemas zod en `packages/shared/src/db.ts`; acceso siempre con `Db`. Ningún secreto ni dato del ERP: solo referencias, claves y hashes.
+
+```
+tenants/{tenantId}
+  provisioning/{product}        estado por producto
+  erp_connection/current        URL y referencias a secretos
+  initial_load/{runId}/batches  cursor, recuentos, informe
+quarantine/{id}  parked/{id}  mappings/{tenant}_{objeto}_{producto}  tasks/{id}
+record_state/{id}  writeback_state/{id}                  técnicas (ADR 0017)
+processed_events/{consumidor}__{evento}  nonces/{id}     con TTL
+```
+
+`firestore.rules` deniega todo acceso desde el navegador.
+
+---
+
+## SEGURIDAD
+
+Las 12 reglas de la sección 11 no se negocian. En la práctica:
+
+- Los secretos se leen con `SecretStore` y nunca se registran, se guardan en Firestore ni se devuelven, salvo el secreto del webhook, que se enseña una vez al registrar el ERP.
+- El tenant sale de la credencial o de la sesión, nunca de lo que diga el cuerpo o el formulario.
+- Nada sale hacia un producto sin pasar por `filterByContract`.
+- En Odoo solo se escriben campos `x_brujula_*`; `OdooClient.write` rechaza el resto.
+- A la IA solo van nombres de campo y ejemplos pasados por `maskSample`.
+- En los tests, valores evidentes: `test-only-…`.
+- Nunca `terraform apply`, `firebase deploy` ni `gcloud` contra proyectos reales desde una sesión de desarrollo.
+
+---
+
+## VARIABLES DE ENTORNO (solo nombres)
+
+`BRUJULA_ENV`, `GOOGLE_CLOUD_PROJECT`, `PORT`, `LOG_LEVEL`, `SERVICE_AUDIENCE`, `ALLOWED_CALLERS`, `ORCHESTRATOR_URL`, `PIPELINE_URL`, `ERP_CONNECTOR_URL`, `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL`, `WORKFLOWS_LOCATION`, `VERTEX_LOCATION`, `VERTEX_MODEL`, `HOOKS_PUBLIC_URL`, `FIREBASE_WEB_API_KEY`, `FIREBASE_AUTH_DOMAIN`.
+
+Solo en local: `BRUJULA_DEMO`, `BRUJULA_LOCAL_DIR`, `BRUJULA_LOG_FILE`, `INGRESS_URL`, `PARK_RETRY_MS` y las de los emuladores. Las pone `dev/config.ts`; no hace falta ningún `.env`.
+
+---
+
+## COMANDOS
+
+```bash
+npm run dev                # todo el entorno local en http://127.0.0.1:3000
+npm run dev:check          # lo levanta, comprueba y termina
+npm run lint && npm run lint:tokens && npm run type-check
+npm test                   # unitarios
+npm run test:integration   # flujos contra emuladores; con `npm run dev` cerrado
+npm run verify             # todo, como en CI
+npm run tokens             # regenera los ficheros del design system
+npm run deps:lock          # tras cambiar dependencias (npm 10 falla al resolver vitest 4)
+python3 -B -m unittest discover integrations/odoo/tests
+terraform -chdir=infra/terraform/envs/prd init -backend=false && terraform -chdir=infra/terraform/envs/prd validate
+```

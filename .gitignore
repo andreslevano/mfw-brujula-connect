@@ -1,0 +1,39 @@
+# Dependencias
+node_modules/
+
+# Compilados
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Entorno local (secretos falsos, payloads y lineage del emulador)
+.local/
+.env
+.env.*
+!.env.example
+
+# Claves: nunca en el repo
+*.pem
+*.key
+*service-account*.json
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.auto.tfvars
+
+# Python
+__pycache__/
+*.pyc
+
+# Logs y sistema
+*.log
+.firebase/
+.DS_Store
+.idea/
+.vscode/

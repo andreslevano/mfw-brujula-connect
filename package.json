@@ -1,0 +1,53 @@
+{
+  "name": "brujula",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Brújula Connect: hub de integración de MobilityForWork",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node --import tsx dev/up.ts",
+    "dev:check": "node --import tsx dev/up.ts --check",
+    "lint": "eslint .",
+    "lint:tokens": "node scripts/build-tokens.mjs --check && node scripts/check-design-tokens.mjs",
+    "tokens": "node scripts/build-tokens.mjs",
+    "type-check": "tsc --noEmit -p tsconfig.json && npm run type-check -w @brujula/console",
+    "test": "vitest run --project unit",
+    "test:integration": "node scripts/with-emulators.mjs \"vitest run --project integration\"",
+    "build": "node scripts/build-services.mjs && npm run build -w @brujula/console",
+    "build:services": "node scripts/build-services.mjs",
+    "verify": "npm run lint && npm run lint:tokens && npm run type-check && npm test && npm run test:integration && npm run build",
+    "deps:lock": "npx -y npm@11 install --package-lock-only"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^20.19.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "firebase-tools": "^14.27.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.0",
+    "yaml": "^2.8.0",
+    "vitest": "^4.1.11",
+    "fastify": "^5.6.0",
+    "@google-cloud/pubsub": "^5.3.1",
+    "@brujula/shared": "*",
+    "@brujula/canonical-model": "*",
+    "firebase-admin": "^13.10.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.13.6"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

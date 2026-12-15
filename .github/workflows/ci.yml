@@ -1,0 +1,62 @@
+# Corre en cada push y PR. No necesita secretos ni toca recursos reales: los emuladores usan demo-brujula.
+name: ci
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4 # emuladores de Firebase
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: emuladores-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run lint:tokens
+      - run: npm run type-check
+      - run: npm test
+      - run: npm run test:integration
+      - run: npm run dev:check
+      - run: python3 -B -m unittest discover integrations/odoo/tests
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive infra/terraform
+      - run: terraform init -backend=false -input=false
+        working-directory: infra/terraform/envs/prd
+      - run: terraform validate
+        working-directory: infra/terraform/envs/prd
+
+  images:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [ingress, orchestrator, pipeline, erp-connector, console]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir imagen (sin publicar)
+        run: |
+          if [ "$SERVICE" = console ]; then docker build -f apps/console/Dockerfile .
+          else docker build -f services/Dockerfile --build-arg SERVICE="$SERVICE" .; fi
+        env:
+          SERVICE: ${{ matrix.service }}
