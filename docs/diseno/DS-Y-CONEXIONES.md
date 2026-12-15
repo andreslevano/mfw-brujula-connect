@@ -30,7 +30,7 @@ El requisito 2 cambia la sección 16 de la definición, que dejaba fuera de la v
 | `README.md` | Principios, voz, color, tipografía, iconos, accesibilidad | Reglas de construcción; se resumen en `CLAUDE.md` |
 | `components/bundle.css` | Componentes `bj-*` | Referencia visual de cada componente. **No se distribuye**: se reescribe en React con clases de rol |
 | `components/bundle.js` | 27 iconos propios y utilidades de formato | Se portan los trazados de los iconos a un componente `Icon` |
-| `fonts/` | Cinzel, Inter Tight, Inter, JetBrains Mono (woff2, variables) | Servidas desde la propia app con `next/font/local` |
+| `fonts/` | Cinzel, Inter Tight, Inter, JetBrains Mono (woff2, variables) | Servidas desde la app: el generador las copia a `public/fonts` y declara su `@font-face` |
 | `logos/` + `logo.md` | 14 PNG y la guía | Se usan tal cual, sin redibujar ni vectorizar |
 | `design-system.json` | Índice del proyecto de Claude Design | No se usa en ejecución |
 
@@ -84,7 +84,7 @@ Todo según `logo.md`. Los PNG se copian a `apps/console/public/brand/` sin modi
 | --- | --- | --- |
 | Barra lateral de la consola (fondo `side`) | Lockup en la interfaz: `brujula-escudo-negativo.png` + filete `hielo` 1 px + BRÚJULA en Cinzel 700 + "CONNECT" en Inter 600, mayúsculas, tracking 0,3em | Escudo de 32 px, el mínimo |
 | Cabecera del portal y de la web (fondo claro) | El mismo lockup con `brujula-escudo.png`; "CONNECT" en `azul` | Escudo de 40 px |
-| Barra superior móvil (390 px) | `brujula-escudo-simplificado.png`, solo símbolo | 24 a 39 px |
+| Barra superior móvil (390 px) | El mismo lockup de la barra lateral | Escudo de 32 px |
 | Login, registro, pendiente | `brujula-lockup-horizontal.png` | ≥ 240 px de ancho |
 | Favicon | `brujula-escudo-16.png` (35 × 42 px) y `brujula-escudo-32.png` (55 × 68 px). No son cuadrados: se sirven tal cual y la cabecera los declara con su tamaño real, sin recortar ni rellenar el PNG. Se borra `icon.svg` | 16 y 32 px |
 
@@ -97,14 +97,13 @@ Todo según `logo.md`. Los PNG se copian a `apps/console/public/brand/` sin modi
   | --- | --- | --- | --- |
   | `brujula-escudo-negativo.png` | 97 × 123 | 48 × 61 | 32 px de alto en la barra lateral |
   | `brujula-escudo.png` | 249 × 313 | 124 × 156 | 40 px en cabeceras |
-  | `brujula-escudo-simplificado.png` | 97 × 121 | 48 × 60 | 28 px en la barra móvil |
   | `brujula-lockup-horizontal.png` | 865 × 313 | 432 × 156 | 280 px de ancho en login |
 
 - El SVG maestro queda como `TODO` en la definición v1.3.
 
 ### 1.4 Tipografía
 
-- Las cuatro familias se sirven desde la app con `next/font/local`, a partir de `claude-design/fonts/`. Se quitan `@fontsource-variable/*` y nada se pide a Google Fonts.
+- Las cuatro familias se sirven desde la app: el generador copia `claude-design/fonts/` a `public/fonts` y declara su `@font-face` a partir de `tokens.json`. Se quitan `@fontsource-variable/*` y nada se pide a Google Fonts.
 - **Cinzel solo en el wordmark BRÚJULA**, como indicas.
   - El README del export también la usa en `page-title` y `display`. Sigo tu indicación: `page-title` va en Inter Tight 32 px.
   - Lo recojo en el ADR por si se revisa.
@@ -113,7 +112,7 @@ Todo según `logo.md`. Los PNG se copian a `apps/console/public/brand/` sin modi
 ### 1.5 Iconos
 
 - El export trae su propio set (27 iconos de 24 × 24, trazo 1,5 px): 18 de dominio (cliente, producto, conexión, evento, cuarentena, token, ia…) y 9 de utilidad.
-- Propuesta: un componente `Icon` con esos trazados, sacados de `bundle.js`, y **retirar `lucide-react`**. Si una pantalla necesita un icono que no está en el set, se pide a diseño en lugar de mezclar estilos (pregunta 7).
+- Un componente `Icon` con esos trazados, sacados de `bundle.js` por el generador, y **sin `lucide-react`** (decidido, D8). Si una pantalla necesita un icono que no está en el set, se lista en el PR y se pide a diseño. La navegación lateral va sin iconos, como la maqueta.
 - El icono `ia` se reserva para propuestas de la IA.
 
 ### 1.6 Componentes
