@@ -1,0 +1,34 @@
+{
+  "control.cliente": {
+    "service": "orchestrator",
+    "path": "/pubsub/control.cliente"
+  },
+  "data.erp.changed": {
+    "service": "erp-connector",
+    "path": "/pubsub/data.erp.changed"
+  },
+  "data.material": {
+    "service": "pipeline",
+    "path": "/pubsub/data.material"
+  },
+  "data.proveedor": {
+    "service": "pipeline",
+    "path": "/pubsub/data.proveedor"
+  },
+  "data.bom": {
+    "service": "pipeline",
+    "path": "/pubsub/data.bom"
+  },
+  "data.almacen": {
+    "service": "pipeline",
+    "path": "/pubsub/data.almacen"
+  },
+  "data.resultado": {
+    "service": "pipeline",
+    "path": "/pubsub/data.resultado"
+  },
+  "data.writeback": {
+    "service": "erp-connector",
+    "path": "/pubsub/data.writeback"
+  }
+}

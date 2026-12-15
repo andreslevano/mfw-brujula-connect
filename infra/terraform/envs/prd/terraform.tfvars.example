@@ -1,0 +1,9 @@
+# Copiar a terraform.tfvars (ignorado por git) o pasar como TF_VAR_* desde GitHub Actions.
+image_tag            = ""
+hooks_domain         = ""
+console_domain       = ""
+odoo_mfw_url         = ""
+avocat_url           = ""
+norte_url            = ""
+firebase_web_api_key = ""
+alert_email          = ""
