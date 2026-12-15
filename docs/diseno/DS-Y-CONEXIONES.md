@@ -1,72 +1,152 @@
 # Diseño: design system en toda la consola y conexiones configurables
 
-**Estado:** propuesta, pendiente de aprobación. No hay código todavía.
+**Estado:** propuesta, revisión 2, pendiente de aprobación. No hay código todavía.
+**Revisión 2:** el design system pasa a salir del export de Claude Design (`design-system/v1/claude-design/`); se incorporan las respuestas 1 a 3.
 **Fecha:** 15 dic 2026 · **Rama:** `feature/diseno-ds-y-conexiones` → `dev`
 **Alcance:** dos requisitos nuevos sobre la v1 en producción. Brújula está en prd: todo va por ramas y PR a `dev`, nada se despliega desde una sesión de desarrollo.
 
-El requisito 2 choca con la sección 16 de la definición, que deja fuera de la v1 el editor de modelo y contratos, Sur y WM Suite como destinos de datos y otros ERPs. Si se aprueba, la definición pasa a v1.3 y cada decisión de abajo lleva su ADR (pregunta 1).
+El requisito 2 cambia la sección 16 de la definición, que dejaba fuera de la v1 el editor de modelo y contratos. **Decidido:** la definición pasa a v1.3, con un ADR por cambio:
+
+| ADR | Decisión |
+| --- | --- |
+| 0021 | Conexiones configurables: sistemas, conexiones versionadas, publicación y rollback |
+| 0022 | El design system sale del export de Claude Design; Cinzel solo en el wordmark; solo tema claro con el oscuro ya generado |
+| 0023 | Modelo de colas: topic de entrega por destino con DLQ compartida y disyuntor |
+| 0024 | Alcance de los destinos: Avocat, Norte y webhook genérico reciben datos; Sur, WM Suite y Manglai, solo provisión |
 
 ---
 
 ## Parte 1. Design system en toda la consola
 
-### 1.1 Punto de partida
+### 1.1 Fuente de verdad
 
-| Pieza | Estado hoy |
+**Fuente:** `design-system/v1/claude-design/`, exportado de Claude Design. Sustituye a los tokens provisionales, y la paleta de partida de la §13.2 (`#00463C`, `#E6F5C8`, `#FF6F59`) desaparece del código.
+
+| Pieza del export | Qué es | Cómo se usa |
+| --- | --- | --- |
+| `tokens.json` | 40 colores con valor claro y oscuro, tipografía, espaciado, radios, sombras, bordes, tamaños, capas | Única fuente de los ficheros generados |
+| `tokens.css` | Las mismas variables en CSS | Solo de referencia, para comprobar que el generador produce lo mismo. No se carga |
+| `README.md` | Principios, voz, color, tipografía, iconos, accesibilidad | Reglas de construcción; se resumen en `CLAUDE.md` |
+| `components/bundle.css` | Componentes `bj-*` | Referencia visual de cada componente. **No se distribuye**: se reescribe en React con clases de rol |
+| `components/bundle.js` | 27 iconos propios y utilidades de formato | Se portan los trazados de los iconos a un componente `Icon` |
+| `fonts/` | Cinzel, Inter Tight, Inter, JetBrains Mono (woff2, variables) | Servidas desde la propia app con `next/font/local` |
+| `logos/` + `logo.md` | 14 PNG y la guía | Se usan tal cual, sin redibujar ni vectorizar |
+| `design-system.json` | Índice del proyecto de Claude Design | No se usa en ejecución |
+
+**Paleta:** marino `#13263e` (`ink`, `primary`, `side`) y azul `#20508c` (`azul`, `focus`, `primary-hover`), más el resto de `tokens.json`:
+- `acero` y `hielo`;
+- semánticos `ok`, `warn`, `err`, `info`, `neutral` con su `*-soft`;
+- módulos `norte` y `sur`;
+- `ia` y `ia-soft`;
+- `coral`, solo en contadores.
+
+**La maqueta** (`docs/definicion/maqueta-brujula-connect.html`) es la referencia de disposición, navegación, textos y estados. Sus colores son los de la paleta antigua y **no** se copian.
+
+### 1.2 Instalación (según `README-INSTALL.md`)
+
+1. **Nuevo generador.** `scripts/build-tokens.mjs` lee `claude-design/tokens.json`, que tiene otro formato (lista de tokens con `value.light` y `value.dark`), y lo traduce a las claves de rol que usan los componentes. El `tokens.json` provisional se borra.
+2. **Tabla de correspondencias** en el propio generador, para no renombrar clases en cien ficheros:
+
+   | Rol de hoy | Token del export |
+   | --- | --- |
+   | `bg`, `surface` | `bg` |
+   | `surface-muted` | `bg-subtle` |
+   | `text`, `text-muted` | `ink`, `ink-muted` |
+   | `border`, `border-strong` | `line`, `line-strong` |
+   | `action-primary`, `-hover`, `on-action-primary` | `primary`, `primary-hover`, `on-primary` |
+   | `nav`, `nav-hover`, `nav-text`, `nav-muted` | `side`, `side-hover`, `side-ink`, `side-muted` |
+   | `nav-active`, `on-nav-active` | `activo`, `on-activo` |
+   | `alert`, `on-alert` | `coral`, `on-coral` |
+   | `success-*`, `warning-*`, `danger-*`, `info-*` | `ok`, `warn`, `err`, `info` y su `*-soft` |
+   | `accent`, `on-accent` | `tint`, `ink` (el verde lima desaparece) |
+   | `surface-inverse`, `text-inverse` | `side`, `side-ink` |
+   | `chart-bar`, `chart-peak` | `azul`, `coral` |
+   | `focus`, `scrim` | `focus`, `scrim` |
+   | **Nuevos** | `tint`, `azul`, `acero`, `hielo`, `side-line`, `neutral`, `neutral-soft`, `norte`, `norte-soft`, `sur`, `sur-soft`, `ia`, `ia-soft` |
+
+   También se generan espaciado, radios (`sm` 4, `md` 8, `lg` 12, `pill`), sombras (`drawer`, `modal`, `toast`), `touch-target` de 44 px, capas y la escala tipográfica:
+   - `page-title` 32 px (28 en móvil), `section-title` 20, `subsection` 16, `kpi` 30;
+   - `lead` 17, `body` 15, `label`, `secondary`, `overline` y `code`, todos de 13.
+3. **`npm run tokens`** regenera `tailwind.config.ts`, `globals.css` y `tokens.ts`.
+4. **Los dos temas se generan** (`:root` y `[data-theme="dark"]`), pero la app fija `data-theme="light"` y no tiene selector. Activar el oscuro más adelante es quitar ese atributo fijo y añadir el selector. El test de contraste comprueba los dos.
+5. **`lint:tokens`** añade tres comprobaciones:
+   - ningún hex de la paleta antigua en el código;
+   - `coral` nunca como color de texto;
+   - `norte`, `sur` e `ia` nunca en componentes de estado.
+6. **`CLAUDE.md`** se actualiza: tokens nuevos, iconos propios en lugar de lucide y solo tema claro.
+
+### 1.3 Logo y favicon
+
+Todo según `logo.md`. Los PNG se copian a `apps/console/public/brand/` sin modificar: ni redimensionar, ni recolorear, ni vectorizar.
+
+| Sitio | Variante | Tamaño |
+| --- | --- | --- |
+| Barra lateral de la consola (fondo `side`) | Lockup en la interfaz: `brujula-escudo-negativo.png` + filete `hielo` 1 px + BRÚJULA en Cinzel 700 + "CONNECT" en Inter 600, mayúsculas, tracking 0,3em | Escudo de 32 px, el mínimo |
+| Cabecera del portal y de la web (fondo claro) | El mismo lockup con `brujula-escudo.png`; "CONNECT" en `azul` | Escudo de 40 px |
+| Barra superior móvil (390 px) | `brujula-escudo-simplificado.png`, solo símbolo | 24 a 39 px |
+| Login, registro, pendiente | `brujula-lockup-horizontal.png` | ≥ 240 px de ancho |
+| Favicon | `brujula-escudo-16.png` y `brujula-escudo-32.png` como `app/icon*.png`; se borra `icon.svg` | 16 y 32 px |
+
+- El área de respeto (¼ de la altura del escudo) se deja con padding en el componente `Lockup`, y un test lo comprueba en el DOM.
+- `Logo.tsx` pasa a ser `Lockup` (`variant: 'claro' | 'negativo'`), con `next/image`, `alt="Brújula"` y el texto del wordmark marcado como decorativo para no leerlo dos veces.
+- Avocat, WM Suite y Manglai aparecen solo como texto (`bj-prod`), nunca junto al logo.
+- **Aviso:** los PNG tienen como mucho 300 px de alto y no hay maestro vectorial. En pantallas de alta densidad el lockup grande se verá algo blando. La guía pide el SVG original para tamaños grandes (pregunta 6).
+
+### 1.4 Tipografía
+
+- Las cuatro familias se sirven desde la app con `next/font/local`, a partir de `claude-design/fonts/`. Se quitan `@fontsource-variable/*` y nada se pide a Google Fonts.
+- **Cinzel solo en el wordmark BRÚJULA**, como indicas.
+  - El README del export también la usa en `page-title` y `display`. Sigo tu indicación: `page-title` va en Inter Tight 32 px.
+  - Lo recojo en el ADR por si se revisa.
+- **Inter Tight:** títulos y KPI. **Inter:** texto. **JetBrains Mono:** ids, claves, campos y hashes, en el componente `Code`.
+
+### 1.5 Iconos
+
+- El export trae su propio set (27 iconos de 24 × 24, trazo 1,5 px): 18 de dominio (cliente, producto, conexión, evento, cuarentena, token, ia…) y 9 de utilidad.
+- Propuesta: un componente `Icon` con esos trazados, sacados de `bundle.js`, y **retirar `lucide-react`**. Si una pantalla necesita un icono que no está en el set, se pide a diseño en lugar de mezclar estilos (pregunta 7).
+- El icono `ia` se reserva para propuestas de la IA.
+
+### 1.6 Componentes
+
+En `apps/console/src/components/ui`, en React, con clases de rol. Cada uno replica su clase `bj-*` de `bundle.css`, con la comparación en el PR.
+
+| Grupo | Componentes (clase de referencia) |
 | --- | --- |
-| `design-system/v1/` | Existe, pero **sin export de Claude Design**: solo `tokens.json` provisional (`TODO(ds-v1)`) y `README-INSTALL.md` |
-| Colores | Ya son los del brief: primario `#00463C`, acento claro `#E6F5C8`, alerta `#FF6F59` |
-| Tipografía | Ya es la del brief: Inter Tight en títulos, Inter en texto |
-| Logo | **No hay.** `Logo.tsx` e `icon.svg` son un símbolo provisional |
-| Tokens → código | `npm run tokens` genera `tailwind.config.ts`, `globals.css` y `tokens.ts`; `lint:tokens` prohíbe hex, `rgb()` y paletas de Tailwind en componentes, y un test comprueba el contraste AA |
-| Componentes | `ui/index.tsx` (botones, campos, tarjetas, tablas, `Pill`, `Empty`, `Facts`…), `action-form` (con diálogo de confirmación), `drawer`, `status` |
-| Estados | Vacío: sí. Error: solo `error.tsx` global. Carga: **no hay** ningún `loading.tsx` |
-| Tema | Claro y oscuro, con selector |
+| Estructura | `Shell` (`bj-app`, `bj-side`, `bj-side-mobile`, `bj-top`, `bj-main`, `bj-portal`), `NavGroup` y `NavItem`, `PageHead` (`bj-head`, `bj-page-title`, `bj-lead`), `Section` |
+| Acciones | `Button`: primario, secundario, fantasma, peligro, peligro sólido, pequeño (área de 44 px) e icono |
+| Formularios | `Field` (`bj-field`, `bj-help`, `bj-error`), `Input`, `Select`, `Checkbox`/`Switch`, `Textarea`, `Secret` (`bj-secret`: solo escritura, enmascarado) |
+| Datos | `Table` y `TableDense` (filas de 44 px, cifras a la derecha, scroll horizontal en móvil), `Kpis`, `Facts` (`bj-fact`, `bj-props`), `Code`, `Mask`, `Tag` (`bj-tag-pii`, `-flow`, `-com`), `Prod` |
+| Estado | `Pill` (marcador con forma + palabra: círculo, triángulo, cuadrado, anillo, guion), `Count` (coral, con cifra), `Progress`, `Meter`, `Gauge` |
+| Capas | `Modal` (`bj-modal`, `bj-consequence`, `bj-confirm`: escribir el identificador antes de una acción destructiva), `Drawer`, `Toast` |
+| Navegación interna | `Tabs`, `Steps` (`bj-steps`, para el editor de conexiones), `Seg` (selector de vista), `Chips` y `Filters` |
+| Estados de pantalla | `Empty`, `ErrorState`, `Skeleton` (`bj-skel`) |
+| IA y trazabilidad | `AiProposal` (`bj-ai`: borde discontinuo, confianza, Aplicar/Rechazar), `Trace` (`bj-trace`), `Route` (`bj-route`) |
+| Gráficos | `Bars`, `Chart`, `Legend` (barras del Resumen) |
 
-Así que el trabajo no es cambiar la paleta: es **alinear pantallas con la maqueta, completar la biblioteca de componentes y estados, y quitar el tema oscuro**.
+Además:
+- `loading.tsx` y `error.tsx` en cada sección de la consola y del portal;
+- `prefers-reduced-motion` en los indicadores de carga;
+- foco con anillo `focus` de 2 px separado 2 px (`activo` en la navegación).
 
-**Logo:** colocar `design-system/v1/logo.svg` (sobre fondo claro), `logo-negativo.svg` (sobre el verde `#00463C`) y `favicon.svg`. `Logo.tsx` y `app/icon.svg` se generarán desde ahí.
-
-### 1.2 Diferencias con la maqueta
+### 1.7 Paridad con la maqueta
 
 | Tema | Maqueta | Consola hoy | Propuesta |
 | --- | --- | --- | --- |
-| Grupos del menú | Operación · Modelo de datos · Control | Operación · Datos · Control | Igual que la maqueta |
-| Alta de cliente | Asistente en la consola | El alta nace en Odoo MFW; en local, "Alta simulada" | Pregunta 9 |
-| Conciliación | Pantalla propia | No existe (fuera de alcance, §16) | Pregunta 9 |
-| Uso y facturación | Pantalla propia | No existe (fuera de alcance, §16) | Pregunta 9 |
-| Portal | Menú "Mi conexión" | "Conexión y datos" | Igual que la maqueta |
-| Textos de cabecera | Introducción de cada pantalla | Parecidos, no idénticos | Copiar los de la maqueta salvo que contradigan la v1 |
-| Conexiones (nuevo) | No existe | No existe | Entrada nueva en "Modelo de datos" (Parte 2) |
+| Grupos del menú | Operación · Modelo de datos · Control | Operación · Datos · Control | Igual que la maqueta, con "Sistemas" y "Conexiones" en Modelo de datos |
+| Portal | "Mi conexión" | "Conexión y datos" | Igual que la maqueta |
+| Textos de cabecera | Título + frase de estado | Parecidos | Los de la maqueta, con la frase de estado en `lead` |
+| Alta de cliente, Conciliación, Uso y facturación | Pantallas propias | No existen (§16) | Pregunta 8 |
+| Productos solo de provisión | — | — | Sur, WM Suite y Manglai con la etiqueta "Solo provisión" (Parte 2) |
 
-### 1.3 Biblioteca de componentes
+**Web comercial:** usa los mismos tokens, así que cambia de paleta con el PR 1 y gana el lockup.
 
-Todo en `apps/console/src/components/ui`, solo con clases de rol:
+### 1.8 Accesibilidad y revisión visual
 
-- **Ya existen y se revisan:** `Button` (primario, secundario, peligro), `Field`/`Input`, `Card`, `Table`, `Pill` (estado siempre con texto), `Empty`, `Drawer`, `Kpis`, `Facts`.
-- **Nuevos:**
-  - `Modal`: sale de `action-form`, con foco atrapado, cierre con Esc y retorno del foco.
-  - `Tabs`: hoy las pestañas de la ficha de cliente están escritas a mano.
-  - `Stepper`: para el editor de conexiones.
-  - `Select`, `Checkbox`/`Switch`, `Textarea`.
-  - `InlineAlert`: información, aviso y error.
-  - `Skeleton` y `loading.tsx` por sección.
-  - `ErrorState`: `error.tsx` por sección, con reintento.
-  - `CodeBlock`: payload enmascarado en la simulación.
-  - `DiffView`: cambios entre versiones.
-  - `Toast`: resultado de una acción.
-- **Navegación:** `Nav` y `Shell` sin cambios de estructura, con los textos de la maqueta.
-
-### 1.4 Accesibilidad y tema
-
-- AA comprobado por test con los pares texto/fondo de los tokens, que ya existe. Se añade una comprobación con axe-core en las capturas de Playwright.
-- Foco visible en todo, navegación entera por teclado y nada por debajo de 13 px.
-- **Solo tema claro:** se quitan el selector y `color.dark`, y se actualiza la regla de `CLAUDE.md`. Ver pregunta 8.
-
-### 1.5 Revisión visual
-
-- `scripts/screenshots.mjs` (Playwright) recorre todas las pantallas de la consola y del portal contra el entorno local con la semilla: 1.280 px y 390 px, con y sin datos, más los estados de carga, error y vacío forzados.
-- Un job de CI en cada PR guarda las capturas de **antes** (`dev`) y **después** (rama) como artefacto, y comenta en el PR una tabla con el resultado de axe y el desbordamiento horizontal. Pregunta 11.
+- **WCAG 2.2 AA.** El test de contraste recorre los pares que nombra cada nota de uso de `tokens.json`, en los dos temas.
+  - Excepción documentada: `coral` sobre `bg` (2,7:1). Por eso nunca va como texto y siempre lleva cifra.
+- **Teclado:** foco visible y orden lógico; `Modal` y `Drawer` atrapan el foco y lo devuelven. Nada por debajo de 13 px. Todo funciona a 390 px.
+- **`scripts/screenshots.mjs`** (Playwright, contra el entorno local con la semilla): todas las pantallas de consola, portal y web, a 1.280 y 390 px, más los estados de vacío, carga y error forzados. Pasa **axe-core** en cada pantalla y falla con cualquier infracción seria o crítica.
+- **Job de CI** en cada PR: capturas de `dev` (antes) y de la rama (después). Pregunta 5 sobre cómo publicarlas.
 
 ---
 
@@ -84,7 +164,7 @@ Todo en `apps/console/src/components/ui`, solo con clases de rol:
 | Disparador: aviso del módulo Odoo | Aviso (webhook) o sondeo programado |
 
 **No cambia:**
-- El plano de control: altas, bajas y provisión de cuentas desde Odoo MFW (flujos A y D). Pregunta 3.
+- El plano de control: altas, bajas y provisión de cuentas desde Odoo MFW (flujos A y D). Pregunta 1.
 - Las reglas Q01–Q09, la cuarentena, el aparcado, el lineage y las tres barreras anti-eco.
 - La regla de que en Odoo solo se escriben campos `x_brujula_*`.
 
@@ -116,8 +196,8 @@ interface ConnectorType<C> {
 | --- | --- | --- |
 | `odoo19` | Origen; también devuelve resultados | El `OdooClient` y el lector de hoy (JSON-2), detrás de la interfaz |
 | `avocat`, `norte` | Destinos | Los adaptadores de entrega del contrato 7.2 de hoy |
-| `sur`, `wm_suite`, `manglai` | Destinos | **No tienen API de datos.** Pregunta 2 |
-| `generic_webhook` | Destino | `POST` JSON por lotes a una URL HTTPS, firmado con HMAC (cabeceras, ventana de 5 min y nonce, como la entrada). Sale por la IP fija del NAT, con la protección SSRF de `safe-fetch` y una lista de dominios permitidos (pregunta 7) |
+| `sur`, `wm_suite`, `manglai` | **Solo provisión** | Sin API de datos en la v1 (decidido). Siguen con la provisión de cuentas de hoy y las tareas manuales de Manglai. En el catálogo no se pueden elegir como destino de una conexión: el selector los muestra desactivados con la etiqueta "Solo provisión" y la explicación "Sin API de datos. Cuando exponga un endpoint, se conecta con un webhook firmado". No se construye un destino de tareas manuales. |
+| `generic_webhook` | Destino | `POST` JSON por lotes a una URL HTTPS, firmado con HMAC (cabeceras, ventana de 5 min y nonce, como la entrada). Sale por la IP fija del NAT, con la protección SSRF de `safe-fetch` y una lista de dominios permitidos (pregunta 4). Es también la vía por la que Sur, WM Suite o Manglai recibirán datos si un día exponen un endpoint |
 
 ### 2.3 Modelo de datos (Firestore)
 
@@ -164,7 +244,7 @@ type ConnectionSpec = {
 ```
 
 **Decisiones del modelo:**
-- Los productos MFW son **sistemas de MFW compartidos**: hay un único "Avocat", y cada cliente tiene su cuenta en él gracias a la provisión. Pregunta 6.
+- Los productos MFW son **sistemas de MFW compartidos**: hay un único "Avocat", y cada cliente tiene su cuenta en él gracias a la provisión. Pregunta 3.
 - El Odoo del cliente es un sistema suyo. El portal sigue registrándolo como hoy: crea o actualiza su sistema, pero no toca conexiones.
 - **Credenciales:**
   - Solo en Secret Manager, con el nombre `sys-{systemId}-{tipo}`.
@@ -197,7 +277,7 @@ borrador ──validar──▶ validada ──publicar──▶ publicada ─�
 
 ### 2.5 Runtime
 
-**Quién lee la configuración.** Hoy el plano de datos no lo lleva el orquestador: el `erp-connector` lee el origen y el `pipeline` canoniza y entrega. Propuesta (pregunta 4):
+**Quién lee la configuración (decidido).** Un único modelo, leído por `orchestrator`, `erp-connector` y `pipeline` con la misma librería y con la versión fijada en cada evento:
 
 - `ConfigStore` en `packages/shared`, con la versión publicada por cliente.
 - La caché vive en memoria, con un listener de Firestore sobre `config_epoch/{tenant}`, más un TTL de 60 s por si se pierde el listener.
@@ -208,7 +288,7 @@ borrador ──validar──▶ validada ──publicar──▶ publicada ─�
 
 **Versión fijada por evento.** El sobre lleva `connection_id` y `config_version` desde que entra el evento. Un mensaje que se reintenta más tarde se procesa con la versión con la que entró, no con una a medio publicar. Se añaden dos campos opcionales al sobre 6.1.
 
-**Reparto independiente.** Hoy el `pipeline` entrega a todos los productos dentro del mismo mensaje y, si uno falla, relanza el error y Pub/Sub repite el mensaje entero. Propuesta (pregunta 5):
+**Reparto independiente.** Hoy el `pipeline` entrega a todos los productos dentro del mismo mensaje y, si uno falla, relanza el error y Pub/Sub repite el mensaje entero. Propuesta (pregunta 2):
 
 1. El `pipeline` canoniza y pasa QAQC una vez.
 2. Por cada destino activo, aplica filtros y contrato y publica un mensaje en el topic nuevo **`data.delivery`**:
@@ -312,34 +392,53 @@ Cada PR sale de `dev`, pasa `npm run verify` y se revisa antes de fusionarse. No
 
 | PR | Contenido | Hecho cuando |
 | --- | --- | --- |
-| **0** | Este documento | Aprobado; definición v1.3 y ADRs redactados |
-| **1. DS: base** | Componentes nuevos (§1.3), `loading.tsx` y `error.tsx` por sección, solo tema claro, sitio para el logo, `scripts/screenshots.mjs` y el job de capturas | `lint:tokens` y el test de contraste en verde; axe sin errores serios; capturas de antes y después en el PR |
-| **2. DS: pantallas** | Todas las pantallas alineadas con la maqueta: menú, textos, estados | Comparación pantalla a pantalla en el PR; 390 px sin desbordamiento; teclado en todas |
-| **3. Modelo de configuración** | Esquemas zod, colecciones, servicio de ciclo de vida (borrador, validar, publicar, rollback), auditoría `config_changes`, Terraform de la tabla | Tests unitarios del modelo; tests con emulador de publicar y rollback, concurrencia (`rev`) y que lo no publicado no corre; permisos |
-| **4. Catálogo y sistemas** | Interfaz de plugin, `odoo19`, `avocat`, `norte`, `generic_webhook` (con servidor falso), credenciales `sys-*`, "Probar conexión", rotación generalizada | Tests de cada tipo contra sus falsos; ninguna credencial en logs ni respuestas; SSRF y lista de dominios probadas |
-| **5. Runtime** | `ConfigStore` con invalidación, versión en el sobre, `data.delivery` y su DLQ, disyuntor, idempotencia por destino, `poll-sources`; todo detrás del interruptor | Prueba de aislamiento: un destino caído no retrasa al otro; DLQ con `target_id`; anti-eco intacto; `tenant_id` comprobado en cada salto |
-| **6. Migración y paridad** | Semilla, plantilla en el alta, interruptor por cliente | Prueba de regresión idéntica en B, C y E; semilla idempotente (ejecutarla dos veces no cambia nada) |
-| **7. Consola: sistemas y conexiones** | Listas, formularios, estado por destino, activar o desactivar | Tests de permisos por rol; capturas |
-| **8. Consola: editor** | Pasos, mapping con vista previa enmascarada e IA, filtros, validar, simulación, publicar, versiones y rollback | Test de integración de extremo a extremo: crear, validar, simular sin enviar, publicar, entregar, rollback |
-| **9. Historial y documentación** | Historial por conexión desde BigQuery, vista de auditoría, definición v1.3, ADRs, `CLAUDE.md`, `REPORT.md` | Docs al día; capturas finales |
+| **0. Diseño** (#1) | Este documento, definición v1.3 y ADRs 0021–0024 | Aprobado por ti |
+| **1. DS: fundamentos** | Export de Claude Design en el repo; generador nuevo con la tabla de correspondencias (§1.2); temas claro y oscuro generados, claro fijo; fuentes servidas desde la app; logos y favicon (§1.3); componente `Icon` y retirada de lucide; `lint:tokens` ampliado; `CLAUDE.md`; `scripts/screenshots.mjs` con axe y el job de capturas | Ningún hex antiguo (`#00463C`, `#E6F5C8`, `#FF6F59`) en el código, comprobado por `lint:tokens`; contraste AA en los dos temas; favicon de 16 y 32 px desde los PNG; los PNG del logo idénticos byte a byte a los del export (test por hash); capturas de antes y después |
+| **2. DS: componentes** | La biblioteca de §1.6 con sus estados (hover, foco, deshabilitado, error), `loading.tsx` y `error.tsx` en todas las secciones | Una página interna de muestra (`/consola/_ds`, solo en local) con cada componente; axe sin infracciones serias; teclado en `Modal`, `Drawer`, `Tabs` y `Steps`; comparación con `bundle.css` en el PR |
+| **3. DS: pantallas** | Consola, portal y web con los componentes nuevos y la paridad de §1.7 | Comparación pantalla a pantalla con la maqueta; 390 px sin desbordamiento; ningún color ni fuente sueltos en las pantallas |
+| **4. Modelo de configuración** | Esquemas zod, colecciones, ciclo de vida (borrador, validar, publicar, rollback), auditoría `config_changes`, Terraform de la tabla | Tests unitarios del modelo; tests con emulador de publicar y rollback, concurrencia (`rev`) y que lo no publicado no corre; permisos |
+| **5. Catálogo y sistemas** | Interfaz de plugin, `odoo19`, `avocat`, `norte`, `generic_webhook` (con servidor falso), `sur`, `wm_suite` y `manglai` como solo provisión, credenciales `sys-*`, "Probar conexión", rotación generalizada | Tests de cada tipo contra sus falsos; un tipo de solo provisión no se puede usar como destino (rechazo en la validación y en el servidor); ninguna credencial en logs ni respuestas; SSRF y lista de dominios probadas |
+| **6. Runtime** | `ConfigStore` compartida en los tres servicios, con invalidación; versión en el sobre; `data.delivery` y su DLQ; disyuntor; idempotencia por destino; `poll-sources`. Todo detrás del interruptor | Prueba de aislamiento: un destino caído no retrasa al otro; DLQ con `target_id`; anti-eco intacto; `tenant_id` comprobado en cada salto; un evento en vuelo termina con su versión aunque se publique otra |
+| **7. Migración y paridad** | Semilla, plantilla en el alta, interruptor por cliente | Prueba de regresión idéntica en B, C y E; semilla idempotente (ejecutarla dos veces no cambia nada) |
+| **8. Consola: sistemas y conexiones** | Listas, formularios, estado por destino, activar o desactivar | Tests de permisos por rol; capturas |
+| **9. Consola: editor** | Pasos, mapping con vista previa enmascarada e IA, filtros, validar, simulación, publicar, versiones y rollback | Test de integración de extremo a extremo: crear, validar, simular sin enviar, publicar, entregar, rollback |
+| **10. Historial y documentación** | Historial por conexión desde BigQuery, vista de auditoría, `CLAUDE.md`, `REPORT.md` | Docs al día; capturas finales |
 
-El orden es 3 → 4 → 5 → 6 → 7 → 8 → 9. Los PR 1 y 2 van en paralelo. El cambio de clientes a `conexiones` en prd lo hace MFW tras desplegar el PR 6.
+**Orden:**
+- Design system: 1 → 2 → 3.
+- Conexiones: 4 → 5 → 6 → 7.
+- Las dos ramas avanzan en paralelo y confluyen en 8 → 9 → 10, que ya usan los componentes nuevos.
+- El cambio de clientes a `conexiones` en prd lo hace MFW tras desplegar el PR 7.
 
 ---
 
-## Parte 4. Preguntas
+## Parte 4. Decisiones y preguntas
 
-1. **Alcance.** Esto contradice la §16 (editor de contratos, Sur y WM Suite como destinos, otros ERPs). ¿Actualizo la definición a v1.3 con estos cambios y los ADRs correspondientes?
-2. **Sur, WM Suite y Manglai como destinos de datos.** No tienen API de datos ni adaptador; hoy solo se provisionan con tareas manuales. ¿Hay API o contrato? Si no, propongo dos opciones: un destino "manual" que crea tareas, o usar `generic_webhook` si exponen un endpoint.
-3. **Plano de control.** Las altas, bajas y provisión desde Odoo MFW (flujos A y D), ¿se quedan fijas? Propongo que sí: el requisito habla de flujos de datos.
-4. **Dónde vive la configuración.** El requisito dice que la lee el orquestador, pero hoy el plano de datos está en `erp-connector` y `pipeline`. Propongo que los tres lean la misma `ConfigStore`. ¿De acuerdo?
-5. **Cola de fallidos por destino.** Propongo un topic de entrega y una cola de fallidos (DLQ) compartida, con `target_id` en cada mensaje y un disyuntor por destino, en lugar de crear suscripciones por destino en ejecución. ¿Vale?
-6. **Sistemas de producto.** ¿Un único sistema "Avocat" de MFW para todos los clientes, con la cuenta de cada uno creada por la provisión? ¿O un sistema por cliente?
-7. **Destino genérico.** ¿Solo `mfw_admin` puede crearlo? ¿Y limito sus URL a una lista de dominios permitidos que gestiona MFW? Recomiendo las dos cosas.
-8. **Solo tema claro.** ¿Quito el selector y el tema oscuro de la consola y también de la web comercial?
-9. **Pantallas de la maqueta fuera de alcance.** "Conciliación", "Uso y facturación" y el asistente "Alta de cliente": ¿las omito (recomendado), o las dejo visibles como "próximamente"?
-10. **Logo.** ¿Me pasas `logo.svg`, `logo-negativo.svg` y `favicon.svg` para `design-system/v1/`? Hasta entonces se queda el símbolo provisional.
-11. **Capturas en el PR.** El repositorio es público. ¿Vale un artefacto de CI enlazado desde un comentario (solo datos de la semilla, todos falsos)? ¿O prefieres hacer el repositorio privado antes?
-12. **Filtros y sondeo.** ¿Bastan filtros simples (campo, operador, valor, todos con Y)? ¿Y un sondeo mínimo cada 5 minutos?
-13. **Ida y vuelta del mapping.** "Desde el modelo canónico" lo entiendo como las devoluciones que se escriben en `x_brujula_*` del origen (como la huella de Norte). ¿Es eso, o esperas destinos que escriban otros campos del ERP?
-14. **Portal.** El cliente sigue registrando su Odoo desde el portal, lo que crea o actualiza su sistema de origen, pero no ve conexiones. ¿Correcto?
+### Decidido
+
+| # | Decisión |
+| --- | --- |
+| D1 | La definición pasa a v1.3 con los ADRs 0021–0024 |
+| D2 | Sur, WM Suite y Manglai no son destinos de datos en la v1: solo provisión, con su estado visible en la interfaz. No hay destino de tareas manuales. Si exponen un endpoint, entran por el webhook firmado |
+| D3 | Un único modelo de configuración, leído por `orchestrator`, `erp-connector` y `pipeline` con una librería compartida y con la versión fijada por evento |
+| D4 | Design system: el export de Claude Design es la fuente; logos PNG sin modificar; fuentes servidas desde la app; Cinzel solo en el wordmark; claro fijo con el oscuro ya generado |
+
+### Pendiente
+
+Tu mensaje se cortó en la respuesta 3, así que estas siguen abiertas:
+
+1. **Plano de control.** Las altas, bajas y provisión desde Odoo MFW (flujos A y D), ¿se quedan fijas? Propongo que sí: el requisito habla de flujos de datos.
+2. **Modelo de colas.** Propongo un topic de entrega y una DLQ compartida, con `target_id` en cada mensaje y un disyuntor por destino, en lugar de crear suscripciones por destino en ejecución (§2.5). ¿Vale?
+3. **Sistemas de producto.** ¿Un único sistema "Avocat" de MFW para todos los clientes, con la cuenta de cada uno creada por la provisión? ¿O un sistema por cliente?
+4. **Destino genérico.** ¿Solo `mfw_admin` puede crearlo? ¿Y limito sus URL a una lista de dominios permitidos que gestiona MFW? Recomiendo las dos cosas.
+5. **Repositorio público.** El export de Claude Design (logos, hoja de concepto, fuentes) aún no está en git: lo subiría en el PR 1. Las capturas irían como artefacto de CI, solo con datos falsos de la semilla.
+   - Las fuentes tienen licencia OFL y se pueden redistribuir.
+   - El logo y la hoja de concepto quedarían visibles para cualquiera.
+
+   ¿Lo subo así, o haces el repositorio privado antes?
+6. **Logo vectorial.** Los PNG llegan a 300 px de alto como máximo. ¿Hay un SVG original previsto? Mientras no lo haya, el lockup grande se verá algo blando en pantallas de alta densidad.
+7. **Iconos.** ¿Sustituyo `lucide-react` por el set propio del export (27 iconos)? Si falta alguno, se pediría a diseño en lugar de mezclar estilos.
+8. **Pantallas de la maqueta fuera de alcance.** "Conciliación", "Uso y facturación" y el asistente "Alta de cliente": ¿las omito (recomendado), o las dejo visibles como "próximamente"?
+9. **Filtros y sondeo.** ¿Bastan filtros simples (campo, operador, valor, todos con Y)? ¿Y un sondeo mínimo cada 5 minutos?
+10. **Ida y vuelta del mapping.** "Desde el modelo canónico" lo entiendo como las devoluciones que se escriben en `x_brujula_*` del origen (como la huella de Norte). ¿Es eso, o esperas destinos que escriban otros campos del ERP?
+11. **Portal.** El cliente sigue registrando su Odoo desde el portal, lo que crea o actualiza su sistema de origen, pero no ve conexiones. ¿Correcto?
