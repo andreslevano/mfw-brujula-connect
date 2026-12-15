@@ -15,7 +15,9 @@ resource "google_bigquery_table" "lineage" {
   dataset_id          = google_bigquery_dataset.audit.dataset_id
   table_id            = "lineage"
   deletion_protection = true
-  clustering          = ["tenant_id", "action", "trace_id"]
+  # Explícita: la tabla hereda la clave del dataset y, si no se declara, cada plan la reemplazaría.
+  encryption_configuration { kms_key_name = var.kms_key_id }
+  clustering = ["tenant_id", "action", "trace_id"]
   time_partitioning {
     type          = "DAY"
     field         = "ts"
