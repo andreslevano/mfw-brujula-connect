@@ -1,0 +1,122 @@
+import { RULES, type RuleId } from '@brujula/canonical-model';
+import { sha256Hex } from '@brujula/shared';
+import type { InitialLoad, LineageRow, Mapping, Parked, Provisioning, Quarantine, Task, Tenant } from '@brujula/shared';
+import { PRODUCTS, type Product } from '@brujula/shared/domain';
+import { cache } from 'react';
+import { services } from './server';
+
+export type WithId<T> = T & { id: string };
+const withId = <T extends object>(d: { id: string; data(): T }): WithId<T> => ({ id: d.id, ...d.data() });
+
+export interface TenantRow extends WithId<Tenant> {
+  provisioning: (Provisioning & { product: Product })[];
+  lastLoad: WithId<InitialLoad> | null;
+}
+
+const byProduct = (a: { product: Product }, b: { product: Product }): number => PRODUCTS.indexOf(a.product) - PRODUCTS.indexOf(b.product);
+
+async function enrich(t: WithId<Tenant>): Promise<TenantRow> {
+  const { db } = services();
+  const [prov, loads] = await Promise.all([db.provisioning(t.id).get(), db.initialLoads(t.id).orderBy('started_at', 'desc').limit(1).get()]);
+  return {
+    ...t,
+    provisioning: prov.docs.map((d) => ({ product: d.id as Product, ...d.data() })).sort(byProduct),
+    lastLoad: loads.docs[0] ? withId(loads.docs[0]) : null,
+  };
+}
+
+export const listTenants = cache(async (): Promise<TenantRow[]> => {
+  const snap = await services().db.tenants.orderBy('name').get();
+  return Promise.all(snap.docs.map((d) => enrich(withId(d))));
+});
+
+export async function getTenant(id: string): Promise<TenantRow | null> {
+  const d = await services().db.tenant(id).get();
+  const data = d.data();
+  return data ? enrich({ id: d.id, ...data }) : null;
+}
+
+export async function getErpConnection(tenantId: string) {
+  return (await services().db.erpConnection(tenantId).get()).data() ?? null;
+}
+
+export const openQuarantine = cache(async (tenantId?: string): Promise<WithId<Quarantine>[]> => {
+  let q = services().db.quarantine.where('status', '==', 'abierta');
+  if (tenantId) q = q.where('tenant_id', '==', tenantId);
+  return (await q.orderBy('updated_at', 'desc').limit(300).get()).docs.map(withId);
+});
+
+export const listParked = cache(async (tenantId?: string): Promise<WithId<Parked>[]> => {
+  let q = services().db.parked.orderBy('created_at', 'desc');
+  if (tenantId) q = q.where('tenant_id', '==', tenantId);
+  return (await q.limit(300).get()).docs.map(withId);
+});
+
+export const listTasks = cache(async (): Promise<WithId<Task>[]> =>
+  (await services().db.tasks.orderBy('created_at', 'desc').limit(200).get()).docs.map(withId),
+);
+
+export async function listMappings(): Promise<WithId<Mapping>[]> {
+  return (await services().db.mappings.get()).docs.map(withId);
+}
+
+export async function counts(): Promise<{ quarantine: number; parked: number; tasks: number }> {
+  const { db } = services();
+  const [q, p, t] = await Promise.all([
+    db.quarantine.where('status', '==', 'abierta').count().get(),
+    db.parked.count().get(),
+    db.tasks.where('status', '==', 'abierta').count().get(),
+  ]);
+  return { quarantine: q.data().count, parked: p.data().count, tasks: t.data().count };
+}
+
+/** Usuarios del cliente en Identity Platform. */
+export async function listUsers(idpTenantId: string | null) {
+  if (!idpTenantId) return [];
+  const { users } = await services().auth.tenantManager().authForTenant(idpTenantId).listUsers(100);
+  return users.map((u) => ({ id: u.uid, email: u.email ?? '', disabled: u.disabled, lastSignIn: u.metadata.lastSignInTime || null }));
+}
+
+export const ruleTitle = (id: string): string => RULES[id as RuleId]?.title ?? id;
+
+const DELIVERED = ['entregado', 'duplicado', 'sin_cambios', 'ok'];
+
+/** Resultado visible de un evento, a partir del lineage. */
+const FLOW_ACTIONS = ['entrega', 'qaqc', 'escritura_erp', 'alta_producto', 'baja_producto'];
+export interface FlowRow extends LineageRow {
+  latencyMs: number | null;
+}
+
+export async function listFlows(filter: { tenantId?: string; result?: string }): Promise<FlowRow[]> {
+  const { lineage } = services();
+  const rows = await lineage.query({
+    tenantId: filter.tenantId, actions: FLOW_ACTIONS, results: filter.result ? [filter.result] : undefined, limit: 600,
+  });
+  // `qaqc ok` no es un final: lo sigue su entrega.
+  const seen = new Set<string>();
+  const finals = rows.filter((r) => {
+    if (r.action === 'qaqc' && r.result === 'ok') return false;
+    const key = `${r.trace_id}|${r.object_key}|${r.action}|${r.target_system}`;
+    return seen.has(key) ? false : (seen.add(key), true);
+  }).slice(0, 150);
+  const since = finals.at(-1)?.ts;
+  const received = since
+    ? await lineage.query({ actions: ['recepcion'], since: new Date(Date.parse(since) - 3_600_000).toISOString(), limit: 5_000 })
+    : [];
+  const start = new Map(received.map((r) => [r.trace_id, Date.parse(r.ts)]));
+  return finals.map((r) => {
+    const t0 = start.get(r.trace_id);
+    return { ...r, latencyMs: DELIVERED.includes(r.result) && t0 !== undefined ? Date.parse(r.ts) - t0 : null };
+  });
+}
+
+/** La URL de la traza lleva el hash de la clave, no la clave: puede ser un dato comercial. */
+export const keyHash = (key: string): string => sha256Hex(key).slice(0, 16);
+
+/** Recorrido de un registro: pasos comunes de la traza más los del propio registro, en orden. */
+export async function getTrace(traceId: string, hash: string | null): Promise<LineageRow[]> {
+  const rows = await services().lineage.query({ traceId, limit: 5_000 });
+  return rows
+    .filter((r) => !hash || (r.object_key !== null && keyHash(r.object_key) === hash) || r.object_key === null || r.component === 'ingress' || r.component === 'orchestrator' || (r.component === 'erp-connector' && r.action === 'lectura_erp' && /^\d+$/.test(r.object_key ?? '')))
+    .reverse();
+}

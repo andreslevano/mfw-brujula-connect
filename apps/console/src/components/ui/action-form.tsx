@@ -1,0 +1,85 @@
+'use client';
+
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useFormState, useFormStatus } from 'react-dom';
+import type { ActionResult } from '@/lib/actions';
+import { buttonClass, Code } from './index';
+
+type Action = (prev: unknown, form: FormData) => Promise<ActionResult>;
+
+function Submit({ label, variant }: { label: string; variant: keyof typeof buttonClass }) {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className={buttonClass[variant]} disabled={pending}>
+      {pending ? 'Un momento…' : label}
+    </button>
+  );
+}
+
+function Message({ result }: { result: ActionResult | null }) {
+  return (
+    <p role="status" className={result ? `text-caption ${result.ok ? 'text-success-text' : 'text-danger-text'}` : 'sr-only'}>
+      {result?.message}
+    </p>
+  );
+}
+
+/** Formulario de una acción de servidor con su resultado al lado. Con `confirm`, pide confirmación en un diálogo. */
+export function ActionForm({
+  action, label, variant = 'secondary', hidden = {}, confirm, children,
+}: {
+  action: Action;
+  label: string;
+  variant?: keyof typeof buttonClass;
+  hidden?: Record<string, string>;
+  confirm?: { title: string; body: string };
+  children?: ReactNode;
+}) {
+  const [result, submit] = useFormState<ActionResult | null, FormData>(action, null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!result) return;
+    dialog.current?.close();
+    if (result.ok) form.current?.reset();
+  }, [result]);
+
+  const inputs = Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      {confirm ? (
+        <>
+          <button type="button" className={buttonClass[variant]} onClick={() => dialog.current?.showModal()}>{label}</button>
+          <dialog ref={dialog} aria-label={confirm.title} className="m-auto w-[min(34rem,calc(100%-2rem))] rounded-lg border border-border bg-surface p-6 text-text backdrop:bg-scrim/50">
+            <form ref={form} action={submit} className="grid gap-4">
+              <h2 className="text-h2">{confirm.title}</h2>
+              <p>{confirm.body}</p>
+              {inputs}
+              {children}
+              <div className="flex flex-wrap gap-2">
+                <Submit label={label} variant={variant} />
+                <button type="button" className={buttonClass.secondary} onClick={() => dialog.current?.close()}>Cancelar</button>
+              </div>
+            </form>
+          </dialog>
+        </>
+      ) : (
+        <form ref={form} action={submit} className={children ? 'grid gap-4' : undefined}>
+          {inputs}
+          {children}
+          <div><Submit label={label} variant={variant} /></div>
+        </form>
+      )}
+      <Message result={result} />
+      {result?.secret && (
+        <div className="grid gap-2 rounded-md bg-accent p-4 text-on-accent">
+          <p className="font-semibold">Copia estos datos en el módulo Brújula Connector de tu Odoo. El secreto no se vuelve a mostrar.</p>
+          <p>URL: <Code>{result.secret.webhook_url}</Code></p>
+          <p>Secreto: <Code>{result.secret.webhook_secret}</Code></p>
+          <div><button type="button" className={buttonClass.secondary} onClick={() => window.location.reload()}>Ya lo he copiado</button></div>
+        </div>
+      )}
+    </div>
+  );
+}

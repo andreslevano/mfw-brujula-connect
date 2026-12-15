@@ -1,0 +1,59 @@
+import type { ProvisionState, TenantStatus } from '@brujula/shared/domain';
+import { Pill, type Tone } from './index';
+
+const PROVISION: Record<ProvisionState, [string, Tone]> = {
+  pendiente: ['Pendiente', 'neutral'],
+  en_curso: ['En curso', 'info'],
+  activo: ['Activo', 'success'],
+  error: ['Error', 'danger'],
+  reintentando: ['Reintentando', 'warning'],
+  fallido: ['Fallido', 'danger'],
+  revocando: ['Revocando', 'warning'],
+  revocado: ['Revocado', 'neutral'],
+  pendiente_manual: ['Pendiente manual', 'info'],
+};
+const TENANT: Record<TenantStatus, [string, Tone]> = {
+  carga_inicial: ['Carga inicial', 'info'],
+  activo: ['Activo', 'success'],
+  provision_parcial: ['Provisión parcial', 'warning'],
+  baja_en_curso: ['Baja en curso', 'danger'],
+  baja_completada: ['Baja completada', 'neutral'],
+};
+export const RESULT: Record<string, [string, Tone]> = {
+  entregado: ['Entregado', 'success'],
+  duplicado: ['Ya entregado', 'success'],
+  sin_cambios: ['Sin cambios', 'neutral'],
+  cuarentena: ['Cuarentena', 'danger'],
+  aparcado: ['Aparcado', 'warning'],
+  descartado: ['Descartado', 'neutral'],
+  rechazado: ['Rechazado', 'danger'],
+  error: ['Error, se reintenta', 'warning'],
+  ok: ['Correcto', 'success'],
+  aceptado: ['Aceptado', 'success'],
+  eco_descartado: ['Eco descartado', 'neutral'],
+  sin_destino: ['Sin destino', 'neutral'],
+  producto_no_activo: ['Producto no activo', 'neutral'],
+  tenant_mismatch: ['Tenant no coincide', 'danger'],
+  invalid_signature: ['Firma inválida', 'danger'],
+  timestamp_out_of_window: ['Fuera de ventana', 'danger'],
+  nonce_reused: ['Envío repetido', 'danger'],
+  invalid_body: ['Cuerpo inválido', 'danger'],
+  conexion_revocada: ['Conexión revocada', 'neutral'],
+  aprobado: ['Aprobado', 'success'],
+  rechazada: ['Rechazado', 'neutral'],
+};
+const humanize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
+
+export function ProvisionPill({ state }: { state: ProvisionState }) {
+  const [label, tone] = PROVISION[state];
+  return <Pill tone={tone}>{label}</Pill>;
+}
+export function TenantPill({ status }: { status: TenantStatus }) {
+  const [label, tone] = TENANT[status];
+  return <Pill tone={tone}>{label}</Pill>;
+}
+export function ResultPill({ result }: { result: string }) {
+  const [label, tone] = RESULT[result] ?? [humanize(result), 'neutral' as const];
+  return <Pill tone={tone}>{label}</Pill>;
+}
+export const provisionLabel = (s: ProvisionState): string => PROVISION[s][0];

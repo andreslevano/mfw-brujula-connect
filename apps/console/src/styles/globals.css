@@ -1,0 +1,138 @@
+/* GENERADO por scripts/build-tokens.mjs desde design-system/v1/tokens.json. No editar a mano. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --c-bg: 255 255 255;
+  --c-surface: 255 255 255;
+  --c-surface-muted: 243 247 245;
+  --c-surface-inverse: 0 70 60;
+  --c-text: 15 31 27;
+  --c-text-muted: 83 98 93;
+  --c-text-inverse: 255 255 255;
+  --c-border: 221 228 225;
+  --c-border-strong: 114 130 124;
+  --c-accent: 230 245 200;
+  --c-on-accent: 0 70 60;
+  --c-action-primary: 0 70 60;
+  --c-action-primary-hover: 11 90 77;
+  --c-on-action-primary: 255 255 255;
+  --c-nav: 0 70 60;
+  --c-nav-hover: 11 90 77;
+  --c-nav-text: 215 236 220;
+  --c-nav-muted: 156 199 176;
+  --c-nav-active: 230 245 200;
+  --c-on-nav-active: 0 70 60;
+  --c-alert: 255 111 89;
+  --c-on-alert: 42 10 4;
+  --c-success-text: 23 114 79;
+  --c-success-subtle: 227 241 234;
+  --c-warning-text: 138 83 0;
+  --c-warning-subtle: 251 240 220;
+  --c-danger-text: 184 54 31;
+  --c-danger-subtle: 252 234 230;
+  --c-info-text: 35 85 189;
+  --c-info-subtle: 232 238 251;
+  --c-chart-bar: 79 147 121;
+  --c-chart-peak: 255 111 89;
+  --c-focus: 35 85 189;
+  --c-scrim: 5 20 15;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --c-bg: 13 22 20;
+  --c-surface: 18 30 27;
+  --c-surface-muted: 24 39 35;
+  --c-surface-inverse: 230 245 200;
+  --c-text: 230 238 235;
+  --c-text-muted: 157 176 169;
+  --c-text-inverse: 0 70 60;
+  --c-border: 42 59 54;
+  --c-border-strong: 115 135 127;
+  --c-accent: 31 58 44;
+  --c-on-accent: 207 233 214;
+  --c-action-primary: 230 245 200;
+  --c-action-primary-hover: 211 232 172;
+  --c-on-action-primary: 0 70 60;
+  --c-nav: 0 53 46;
+  --c-nav-hover: 11 90 77;
+  --c-nav-text: 215 236 220;
+  --c-nav-muted: 156 199 176;
+  --c-nav-active: 230 245 200;
+  --c-on-nav-active: 0 70 60;
+  --c-alert: 255 111 89;
+  --c-on-alert: 42 10 4;
+  --c-success-text: 95 211 157;
+  --c-success-subtle: 21 48 42;
+  --c-warning-text: 240 180 90;
+  --c-warning-subtle: 51 39 15;
+  --c-danger-text: 255 138 117;
+  --c-danger-subtle: 58 27 21;
+  --c-info-text: 147 178 255;
+  --c-info-subtle: 26 37 66;
+  --c-chart-bar: 95 211 157;
+  --c-chart-peak: 255 111 89;
+  --c-focus: 147 178 255;
+  --c-scrim: 0 0 0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --c-bg: 13 22 20;
+    --c-surface: 18 30 27;
+    --c-surface-muted: 24 39 35;
+    --c-surface-inverse: 230 245 200;
+    --c-text: 230 238 235;
+    --c-text-muted: 157 176 169;
+    --c-text-inverse: 0 70 60;
+    --c-border: 42 59 54;
+    --c-border-strong: 115 135 127;
+    --c-accent: 31 58 44;
+    --c-on-accent: 207 233 214;
+    --c-action-primary: 230 245 200;
+    --c-action-primary-hover: 211 232 172;
+    --c-on-action-primary: 0 70 60;
+    --c-nav: 0 53 46;
+    --c-nav-hover: 11 90 77;
+    --c-nav-text: 215 236 220;
+    --c-nav-muted: 156 199 176;
+    --c-nav-active: 230 245 200;
+    --c-on-nav-active: 0 70 60;
+    --c-alert: 255 111 89;
+    --c-on-alert: 42 10 4;
+    --c-success-text: 95 211 157;
+    --c-success-subtle: 21 48 42;
+    --c-warning-text: 240 180 90;
+    --c-warning-subtle: 51 39 15;
+    --c-danger-text: 255 138 117;
+    --c-danger-subtle: 58 27 21;
+    --c-info-text: 147 178 255;
+    --c-info-subtle: 26 37 66;
+    --c-chart-bar: 95 211 157;
+    --c-chart-peak: 255 111 89;
+    --c-focus: 147 178 255;
+    --c-scrim: 0 0 0;
+  }
+}
+
+@layer base {
+  html {
+    @apply bg-bg text-text font-sans text-body;
+  }
+  h1, h2, h3 {
+    @apply font-display font-bold tracking-tight;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid rgb(var(--c-focus));
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}

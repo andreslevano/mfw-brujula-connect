@@ -1,0 +1,210 @@
+'use server';
+
+import { BrujulaError, isBrujulaError } from '@brujula/shared';
+import { PRODUCTS, tenantIdSchema } from '@brujula/shared/domain';
+import { revalidatePath } from 'next/cache';
+import { z, ZodError } from 'zod';
+import type { Permission } from './permissions';
+import { isDemo, services } from './server';
+import { authorize, ForbiddenError, type Session } from './session';
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+  /** Secreto del webhook. Se devuelve una sola vez, al registrar el ERP. */
+  secret?: { webhook_url: string; webhook_secret: string };
+}
+
+const any = z.looseObject({});
+const productSchema = z.enum(PRODUCTS);
+const docIdSchema = z.string().min(1).max(700);
+
+/** Comprueba el permiso, ejecuta y traduce los errores. Nada se ejecuta sin pasar por aquí. */
+async function run(permission: Permission, fn: (s: Session) => Promise<Omit<ActionResult, 'ok'>>): Promise<ActionResult> {
+  try {
+    const session = await authorize(permission);
+    const result = await fn(session);
+    // Con un secreto en pantalla no se refresca: el formulario desaparecería y no se puede volver a mostrar.
+    if (!result.secret) revalidatePath('/', 'layout');
+    return { ok: true, ...result };
+  } catch (err) {
+    if (err instanceof ForbiddenError) return { ok: false, message: err.message };
+    if (err instanceof ZodError) return { ok: false, message: 'Revisa los datos del formulario.' };
+    if (isBrujulaError(err) && err.status < 500) return { ok: false, message: err.message };
+    services().logger.error({ err, permission }, 'acción fallida');
+    return { ok: false, message: 'No se ha podido completar. Inténtalo de nuevo en unos minutos.' };
+  }
+}
+
+const OUTCOME: Record<string, string> = {
+  entregado: 'Registro válido y entregado.',
+  sin_destino: 'Registro válido. Ningún producto activo lo recibe.',
+  aparcado: 'Registro válido, a la espera de una dependencia.',
+  cuarentena: 'Sigue sin superar la validación.',
+  descartado: 'Ya hay una versión posterior: se ha cerrado.',
+};
+const outcomeSchema = z.object({ outcome: z.string() });
+
+export async function retryProvision(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('provision.reintentar', async (s) => {
+    const tenant = tenantIdSchema.parse(form.get('tenant'));
+    const product = productSchema.parse(form.get('product'));
+    const { state } = await services().orchestrator.call(z.object({ state: z.string() }), {
+      path: `/internal/tenants/${tenant}/retry/${product}`, body: { actor: s.email },
+    });
+    return { message: state === 'activo' ? 'Alta completada.' : 'El producto sigue sin responder. Se reintentará solo.' };
+  });
+}
+
+export async function completeTask(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('tareas.cerrar', async (s) => {
+    const id = z.string().regex(/^[\w-]{1,100}$/).parse(form.get('id'));
+    await services().orchestrator.call(any, { path: `/internal/tasks/${id}/complete`, body: { actor: s.email } });
+    return { message: 'Tarea cerrada.' };
+  });
+}
+
+export async function reprocessQuarantine(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuarentena.gestionar', async (s) => {
+    const id = docIdSchema.parse(form.get('id'));
+    const { outcome } = await services().pipeline.call(outcomeSchema, {
+      path: `/internal/quarantine/${encodeURIComponent(id)}/reprocess`,
+      body: { actor: s.email, apply_suggestion: form.get('apply') === '1' },
+    });
+    return { message: OUTCOME[outcome] ?? outcome };
+  });
+}
+
+export async function discardQuarantine(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuarentena.gestionar', async (s) => {
+    const id = docIdSchema.parse(form.get('id'));
+    await services().pipeline.call(any, { path: `/internal/quarantine/${encodeURIComponent(id)}/discard`, body: { actor: s.email } });
+    return { message: 'Registro descartado.' };
+  });
+}
+
+/** Reproceso en lote (solo `mfw_admin`). No aplica correcciones: eso es fase 2. */
+export async function reprocessGroup(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuarentena.reprocesar_lote', async (s) => {
+    const cause = z.string().min(1).max(100).parse(form.get('cause'));
+    const open = await services().db.quarantine.where('status', '==', 'abierta').where('cause_group', '==', cause).limit(200).get();
+    let fixed = 0;
+    for (const doc of open.docs) {
+      try {
+        const { outcome } = await services().pipeline.call(outcomeSchema, {
+          path: `/internal/quarantine/${encodeURIComponent(doc.id)}/reprocess`, body: { actor: s.email },
+        });
+        if (outcome !== 'cuarentena') fixed++;
+      } catch (err) {
+        if (!isBrujulaError(err) || err.status >= 500) throw err;
+      }
+    }
+    return { message: `${fixed} de ${open.size} registros ya superan la validación.` };
+  });
+}
+
+export async function retryParked(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuarentena.gestionar', async (s) => {
+    const id = docIdSchema.parse(form.get('id'));
+    const { outcome } = await services().pipeline.call(outcomeSchema, {
+      path: `/internal/parked/${encodeURIComponent(id)}/retry`, body: { actor: s.email },
+    });
+    return { message: outcome.startsWith('aparcado') ? 'La dependencia sigue sin existir en el producto.' : (OUTCOME[outcome] ?? outcome) };
+  });
+}
+
+export async function decideMapping(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('mappings.decidir', async (s) => {
+    const id = docIdSchema.parse(form.get('id'));
+    const source = z.string().min(1).max(100).parse(form.get('source'));
+    const decision = z.enum(['aprobado', 'rechazado']).parse(form.get('decision'));
+    await services().pipeline.call(any, { path: `/internal/mappings/${encodeURIComponent(id)}/decide`, body: { source, decision, actor: s.email } });
+    return { message: decision === 'aprobado' ? 'Mapping aprobado. Se aplica desde el próximo cambio.' : 'Mapping rechazado. El campo no se enviará.' };
+  });
+}
+
+/** El cliente de la sesión manda: un `client_admin` nunca puede elegir otro. */
+function targetTenant(s: Session, form: FormData): string {
+  return s.tenantId ?? tenantIdSchema.parse(form.get('tenant'));
+}
+
+async function testConnection(s: Session, form: FormData): Promise<{ message: string }> {
+  const r = await services().connector.call(z.object({ ok: z.boolean(), error: z.string().nullable(), latency_ms: z.number() }), {
+    path: `/internal/tenants/${targetTenant(s, form)}/erp-connection/test`, body: { actor: s.email },
+  });
+  if (!r.ok) throw new BrujulaError('erp', r.error ?? 'La conexión ha fallado', { status: 409 });
+  return { message: `Conexión correcta en ${r.latency_ms} ms. Permisos de lectura verificados.` };
+}
+async function rotateKey(s: Session, form: FormData): Promise<{ message: string }> {
+  const key = z.string().trim().max(200).parse(form.get('api_key') ?? '');
+  await services().connector.call(any, {
+    path: `/internal/tenants/${targetTenant(s, form)}/erp-connection/rotate`, body: { actor: s.email, ...(key ? { api_key: key } : {}) }, timeoutMs: 60_000,
+  });
+  return { message: 'Clave rotada. Caduca en 90 días.' };
+}
+
+export async function testErp(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('erp.probar', (s) => testConnection(s, form));
+}
+export async function rotateErp(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('erp.rotar', (s) => rotateKey(s, form));
+}
+export async function runInitialLoad(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('erp.probar', async (s) => {
+    await services().connector.call(any, { path: `/internal/tenants/${targetTenant(s, form)}/initial-load`, body: { actor: s.email } });
+    return { message: 'Carga inicial en marcha.' };
+  });
+}
+
+export async function portalTestErp(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('portal.gestionar', (s) => testConnection(s, form));
+}
+export async function portalRotateErp(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('portal.gestionar', (s) => rotateKey(s, form));
+}
+export async function portalRevokeErp(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('portal.gestionar', async (s) => {
+    await services().connector.call(any, { path: `/internal/tenants/${targetTenant(s, form)}/erp-connection/disable`, body: { actor: s.email } });
+    return { message: 'Acceso revocado. Brújula ya no puede leer ni escribir en tu Odoo.' };
+  });
+}
+export async function portalRegisterErp(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('portal.gestionar', async (s) => {
+    const body = z
+      .object({ odoo_url: z.url().max(300), service_user: z.string().trim().min(1).max(200), api_key: z.string().trim().min(8).max(200) })
+      .parse(Object.fromEntries(form));
+    const tenant = targetTenant(s, form);
+    const r = await services().connector.call(z.object({ webhook_secret: z.string(), key_expires_at: z.string() }), {
+      path: `/internal/tenants/${tenant}/erp-connection`, body: { ...body, actor: s.email }, timeoutMs: 60_000,
+    });
+    // TODO(brujula): dominio real de los webhooks (`hooks.<dominio-mfw>`).
+    const hooks = process.env.HOOKS_PUBLIC_URL ?? process.env.INGRESS_URL ?? '';
+    return {
+      message: 'Conexión verificada y clave guardada. La carga inicial está en marcha.',
+      secret: { webhook_url: `${hooks}/hooks/erp/${tenant}`, webhook_secret: r.webhook_secret },
+    };
+  });
+}
+
+/** Solo local: crea el cliente en el Odoo MFW falso, que envía su aviso firmado como en producción. */
+export async function simulateClient(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('demo.alta', async () => {
+    if (!isDemo()) throw new ForbiddenError('La simulación solo existe en local');
+    const f = z
+      .object({ name: z.string().trim().min(2).max(120), vat: z.string().trim().min(4).max(30), country: z.enum(['ES', 'CL', 'PE', 'CO', 'MX']), email: z.email() })
+      .parse({ name: form.get('name'), vat: form.get('vat'), country: form.get('country'), email: form.get('email') });
+    const products = z.array(productSchema).min(1).parse(form.getAll('products'));
+    const id = Math.floor(Date.now() / 1000) % 1_000_000_000;
+    const res = await fetch(`${process.env.ODOO_MFW_URL}/_dev/res.partner/${id}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: f.name, vat: f.vat, country_code: f.country, email: f.email, active: true, x_brujula_cliente: true,
+        x_brujula_soluciones: products.map((p) => PRODUCTS.indexOf(p) + 1),
+      }),
+    });
+    const { status } = z.object({ status: z.number().nullable() }).parse(await res.json());
+    if (status !== 202) throw new BrujulaError('demo', `Ingress respondió ${status ?? 'sin estado'}`, { status: 409 });
+    return { message: 'Aviso firmado aceptado. El cliente aparecerá en Clientes en unos segundos.' };
+  });
+}
