@@ -6,12 +6,15 @@ import {
   requireCaller,
   tenantIdSchema,
   type CallerVerifier,
+  type Db,
   type Logger,
   type PayloadStore,
   type ProcessedEvents,
 } from '@brujula/shared';
+import type { ConfigService } from '@brujula/config';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { registerConfigRoutes } from './config-routes.js';
 import { Orchestrator } from './service.js';
 
 const params = z.object({ tenantId: tenantIdSchema, product: z.enum(PRODUCTS) });
@@ -27,6 +30,7 @@ export function buildOrchestrator(deps: {
   processed: ProcessedEvents;
   payloads: PayloadStore;
   orchestrator: Orchestrator;
+  config?: { service: ConfigService; db: Db };
 }): FastifyInstance {
   const o = deps.orchestrator;
   const app = createServer(deps.logger);
@@ -71,6 +75,8 @@ export function buildOrchestrator(deps: {
     await o.completeTask(taskId, actorBody.parse(req.body).actor, newTraceId());
     return { ok: true };
   });
+
+  if (deps.config) registerConfigRoutes(app, deps.config.service, deps.config.db);
 
   // Cloud Scheduler
   app.post('/jobs/retry-provisioning', async () => o.runRetries(newTraceId));

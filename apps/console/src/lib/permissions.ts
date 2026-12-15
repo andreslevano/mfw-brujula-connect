@@ -14,6 +14,11 @@ export const PERMISSIONS = {
   'datos.sin_enmascarar': ['mfw_admin'],
   'portal.gestionar': ['client_admin'],
   'cuentas.gestionar': ['mfw_admin'],
+  // Conexiones configurables (ADR 0021). Iguales a CONFIG_PERMISSIONS de @brujula/config: un test los compara.
+  'sistemas.gestionar': ['mfw_admin'],
+  'conexiones.editar': ['mfw_admin'],
+  'conexiones.publicar': ['mfw_admin'],
+  'conexiones.operar': ['mfw_admin', 'mfw_operator'],
 } as const satisfies Record<string, readonly Role[]>;
 export type Permission = keyof typeof PERMISSIONS;
 
