@@ -51,11 +51,11 @@ export default async function Flujos({ searchParams }: { searchParams: { cliente
         columns={[
           { head: 'Hora', cell: (r) => <span className="whitespace-nowrap tabular-nums">{fmtDateTime(r.ts)}</span> },
           { head: 'Cliente', cell: (r) => tenantName(names, r.tenant_id) },
-          { head: 'Objeto', cell: (r) => <>{r.object ?? actionLabel(r.action)}{r.object_key && <p className="text-caption text-text-muted">{maskKey(role, r.object, r.object_key)}</p>}</> },
+          { head: 'Objeto', cell: (r) => <>{r.object ?? actionLabel(r.action)}{r.object_key && <p className="text-secondary text-text-muted">{maskKey(role, r.object, r.object_key)}</p>}</> },
           { head: 'Destino', cell: (r) => (r.action === 'qaqc' ? 'Validación' : (r.target_system ?? '—')) },
           { head: 'Resultado', cell: (r) => <ResultPill result={r.result} /> },
           { head: 'Latencia', num: true, cell: (r) => fmtMs(r.latencyMs) },
-          { head: 'Traza', cell: (r) => <Link scroll={false} className="underline underline-offset-4" href={link({ trace: r.trace_id, ...(r.object_key ? { key: keyHash(r.object_key) } : {}) })} aria-label={`Ver traza de ${r.object ?? r.action}`}><Code>{r.trace_id.slice(0, 12)}</Code></Link> },
+          { head: 'Traza', cell: (r) => <Link scroll={false} className="underline underline-offset-4" href={link({ trace: r.trace_id, ...(r.object_key ? { key: keyHash(r.object_key) } : {}) })}><Code>{r.trace_id.slice(0, 12)}</Code><span className="sr-only">: ver traza de {r.object ?? r.action}</span></Link> },
         ]}
       />
       {steps && trace && <TraceDrawer key={trace + (key ?? '')} traceId={trace} steps={steps} role={role} closeHref={link()} />}

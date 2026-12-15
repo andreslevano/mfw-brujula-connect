@@ -15,7 +15,7 @@ export const COPY = {
       title: 'Brújula Connect · Tu Odoo conectado con las soluciones de MFW',
       description: 'Hub de integración de MobilityForWork: conecta tu Odoo con Avocat, Norte, Sur, WM Suite y Manglai, valida cada registro y deja rastro de todo.',
     },
-    nav: { what: 'Qué hace', offer: 'Qué incluye', scope: 'Alcance', security: 'Seguridad', login: 'Entrar', signup: 'Crear cuenta', other: 'English', theme: 'Cambiar tema', skip: 'Saltar al contenido', menu: 'Secciones' },
+    nav: { what: 'Qué hace', offer: 'Qué incluye', scope: 'Alcance', security: 'Seguridad', login: 'Entrar', signup: 'Crear cuenta', other: 'English', skip: 'Saltar al contenido', menu: 'Secciones' },
     hero: {
       eyebrow: 'Hub de integración de MobilityForWork',
       title: 'Tu Odoo, conectado con cada solución que contratas',
@@ -123,7 +123,7 @@ export const COPY = {
       title: 'Brújula Connect · Your Odoo connected to the MFW solutions',
       description: 'MobilityForWork’s integration hub: connects your Odoo to Avocat, Norte, Sur, WM Suite and Manglai, validates every record and keeps a full trail.',
     },
-    nav: { what: 'What it does', offer: 'What’s included', scope: 'Scope', security: 'Security', login: 'Sign in', signup: 'Create account', other: 'Español', theme: 'Switch theme', skip: 'Skip to content', menu: 'Sections' },
+    nav: { what: 'What it does', offer: 'What’s included', scope: 'Scope', security: 'Security', login: 'Sign in', signup: 'Create account', other: 'Español', skip: 'Skip to content', menu: 'Sections' },
     hero: {
       eyebrow: 'MobilityForWork integration hub',
       title: 'Your Odoo, connected to every solution you subscribe to',

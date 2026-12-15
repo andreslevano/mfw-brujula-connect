@@ -64,7 +64,7 @@ export default async function Portal() {
           empty="No hay nada que corregir."
           columns={[
             { head: 'Registro', cell: (q) => <><strong>{q.object_key}</strong> <span className="text-text-muted">{q.object}</span></> },
-            { head: 'Problema', cell: (q) => <><Tag>{q.rule_id}</Tag> {ruleTitle(q.rule_id)}<p className="text-caption text-text-muted">{q.message}</p></> },
+            { head: 'Problema', cell: (q) => <><Tag>{q.rule_id}</Tag> {ruleTitle(q.rule_id)}<p className="text-secondary text-text-muted">{q.message}</p></> },
             { head: 'Propuesta', cell: (q) => q.ai_suggestion?.text ?? '—' },
           ]}
         />
