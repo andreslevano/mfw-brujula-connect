@@ -23,6 +23,8 @@ const PERMISSION_LABEL: Record<Permission, string> = {
   'datos.sin_enmascarar': 'Ver datos sin enmascarar', 'portal.gestionar': 'Gestionar su conexión desde el portal',
   'cuentas.gestionar': 'Invitar, cambiar roles y retirar el acceso',
   'plataforma.ver': 'Ver la lista de clientes de la plataforma', 'plataforma.invitar_admin': 'Invitar al primer administrador de un cliente',
+  'sistemas.gestionar': 'Dar de alta y editar sistemas', 'conexiones.editar': 'Editar y validar conexiones',
+  'conexiones.publicar': 'Publicar conexiones y volver a una versión anterior', 'conexiones.operar': 'Activar o desactivar destinos',
 };
 
 export default async function Configuracion() {
