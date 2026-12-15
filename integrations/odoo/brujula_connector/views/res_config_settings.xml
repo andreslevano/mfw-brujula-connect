@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.brujula</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="Brújula" string="Brújula" name="brujula_connector" groups="base.group_system">
+                    <block title="Conexión con Brújula Connect">
+                        <setting string="Avisos firmados" help="Copia aquí la URL y el secreto que muestra Brújula al conectar el ERP.">
+                            <label for="brujula_tipo"/>
+                            <field name="brujula_tipo"/>
+                            <label for="brujula_url"/>
+                            <field name="brujula_url"/>
+                            <label for="brujula_secret"/>
+                            <field name="brujula_secret" password="True"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+</odoo>

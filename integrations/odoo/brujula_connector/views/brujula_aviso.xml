@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="brujula_aviso_list" model="ir.ui.view">
+        <field name="name">brujula.aviso.list</field>
+        <field name="model">brujula.aviso</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" default_order="id desc">
+                <header><button name="action_reintentar" type="object" string="Reintentar"/></header>
+                <field name="create_date"/>
+                <field name="res_model"/>
+                <field name="res_id"/>
+                <field name="action"/>
+                <field name="state"/>
+                <field name="attempts"/>
+                <field name="last_error"/>
+            </list>
+        </field>
+    </record>
+    <record id="brujula_aviso_action" model="ir.actions.act_window">
+        <field name="name">Avisos a Brújula</field>
+        <field name="res_model">brujula.aviso</field>
+        <field name="view_mode">list</field>
+    </record>
+    <menuitem id="brujula_aviso_menu" name="Avisos a Brújula" parent="base.next_id_9" action="brujula_aviso_action" groups="base.group_system"/>
+</odoo>

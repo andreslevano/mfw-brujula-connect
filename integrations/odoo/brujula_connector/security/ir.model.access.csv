@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_brujula_solucion_user,brujula.solucion user,model_brujula_solucion,base.group_user,1,0,0,0
+access_brujula_solucion_system,brujula.solucion system,model_brujula_solucion,base.group_system,1,1,1,1
+access_brujula_aviso_system,brujula.aviso system,model_brujula_aviso,base.group_system,1,1,0,1

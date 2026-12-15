@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Se lanza tras cada cambio; el intervalo solo cubre los reintentos. -->
+    <record id="cron_enviar_avisos" model="ir.cron">
+        <field name="name">Brújula: enviar avisos</field>
+        <field name="model_id" ref="model_brujula_aviso"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_enviar()</field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+    </record>
+</odoo>

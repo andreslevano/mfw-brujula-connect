@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="product_normal_form_view" model="ir.ui.view">
+        <field name="name">product.product.brujula</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_normal_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Huella" name="brujula">
+                    <group>
+                        <field name="x_brujula_kg_co2e"/>
+                        <field name="x_brujula_l_agua"/>
+                        <field name="x_brujula_metodologia"/>
+                        <field name="x_brujula_calculado_en"/>
+                        <field name="x_brujula_version"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

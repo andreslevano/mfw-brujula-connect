@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_partner_view_form" model="ir.ui.view">
+        <field name="name">res.partner.brujula</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Brújula" name="brujula">
+                    <group>
+                        <field name="x_brujula_cliente"/>
+                        <field name="x_brujula_soluciones" widget="many2many_tags" invisible="not x_brujula_cliente"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>
