@@ -7,8 +7,8 @@
 
 - **Versión:** v1 construida en local, hitos H0 a H8. Detalle en `docs/PROGRESS.md` y `docs/REPORT.md`.
 - **En construcción:** plataforma multicliente (v1.4, `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, plan del §9).
-- **Producción:** sin desplegar. No hay ningún recurso creado en la nube.
-- **Ramas:** se trabaja en `dev`; `main` solo recibe lo aprobado y es la única que despliega. El repositorio aún no tiene remoto.
+- **Producción:** proyecto `brujula-mfw`, desplegado desde `main` con el workflow `deploy` y aprobación en el entorno `prd`.
+- **Ramas:** se trabaja en `dev`; `main` solo recibe lo aprobado y es la única que despliega. Remoto en GitHub, público: nada de emails, URLs reales ni secretos en el código, los docs ni los registros.
 
 ---
 
