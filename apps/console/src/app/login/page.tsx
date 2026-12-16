@@ -13,11 +13,20 @@ export const dynamic = 'force-dynamic';
 
 interface DemoUser { uid: string; idp: string; label: string; detail: string }
 
+/** Solo local: las cuentas del seed en los tres niveles (plataforma, clientes y portales de cliente final). */
 async function demoUsers(): Promise<DemoUser[]> {
   const { auth, db } = services();
-  const staff = (await auth.listUsers(20)).users.map((u) => ({
-    uid: u.uid, idp: '', label: ROLE_LABEL[u.customClaims?.role as Role] ?? 'Sin rol', detail: u.email ?? '',
-  }));
+  const label = (role: unknown): string => ROLE_LABEL[role as Role] ?? 'Sin rol';
+  const platform = (await auth.listUsers(20)).users.map((u) => ({ uid: u.uid, idp: '', label: label(u.customClaims?.role), detail: u.email ?? '' }));
+  const customers = await Promise.all(
+    (await db.customers.limit(10).get()).docs.map(async (d) => {
+      const c = d.data();
+      if (!c.idp_tenant_id) return [];
+      return (await auth.tenantManager().authForTenant(c.idp_tenant_id).listUsers(10)).users
+        .filter((u) => !u.disabled)
+        .map((u) => ({ uid: u.uid, idp: c.idp_tenant_id as string, label: `${label(u.customClaims?.role)} · ${c.name}`, detail: u.email ?? '' }));
+    }),
+  );
   const clients = await Promise.all(
     (await db.tenants.orderBy('name').limit(10).get()).docs.map(async (d) => {
       const t = d.data();
@@ -27,21 +36,27 @@ async function demoUsers(): Promise<DemoUser[]> {
         .map((u) => ({ uid: u.uid, idp: t.idp_tenant_id as string, label: `Portal de ${t.name}`, detail: u.email ?? '' }));
     }),
   );
-  return [...staff, ...clients.flat()];
+  return [...platform, ...customers.flat(), ...clients.flat()];
 }
 
-/** `?cliente=<id de Identity Platform>` llega en el enlace de invitación del portal. */
-export default async function Login({ searchParams }: { searchParams: { cliente?: string; error?: string; lang?: string } }) {
+/**
+ * - `?cliente=<tenant>`: portal de un cliente final (llega en su invitación).
+ * - `?t=<tenant>`: tenant de un cliente; llega en el enlace que envía `/api/acceso` o tras aceptar una invitación.
+ * - Sin nada: el servidor decide a qué tenant va el enlace.
+ */
+export default async function Login({ searchParams }: { searchParams: { cliente?: string; t?: string; error?: string; lang?: string } }) {
   const lang = langOf(searchParams.lang);
   const t = COPY[lang].login;
   const users = isDemo() ? await demoUsers() : null;
-  const idp = /^[\w-]{1,64}$/.test(searchParams.cliente ?? '') ? (searchParams.cliente as string) : null;
+  const tenant = (v: string | undefined): string | null => (/^[\w-]{1,64}$/.test(v ?? '') ? (v as string) : null);
+  const portal = tenant(searchParams.cliente);
+  const idp = portal ?? tenant(searchParams.t);
   return (
     <main lang={lang} className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-4 py-10">
       <Link href={SITE_PATH[lang].home} className="self-start rounded-md">
         <Lockup shield={40} />
       </Link>
-      <h1 className="text-page-title">{idp ? t.portal : t.console}</h1>
+      <h1 className="text-page-title">{portal ? t.portal : t.console}</h1>
       {searchParams.error && <p role="alert" className="text-danger-text">{t.error}</p>}
       {users ? (
         <>
@@ -62,9 +77,9 @@ export default async function Login({ searchParams }: { searchParams: { cliente?
           </ul>
         </>
       ) : (
-        <EmailLinkForm idpTenantId={idp} lang={lang} t={t.form} />
+        <EmailLinkForm idpTenantId={idp} sendFromServer={!portal} lang={lang} t={t.form} />
       )}
-      {!idp && (
+      {!portal && (
         <p className="text-text-muted">
           {t.noAccount} <Link href={SITE_PATH[lang].access} className="font-semibold text-text underline">{t.access}</Link>
         </p>

@@ -18,7 +18,7 @@ export function Shell({ session, groups, local, children }: { session: Session; 
       <div className="min-w-0">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 lg:px-8">
           <p className="min-w-0 break-words text-secondary text-text-muted">
-            <span className="font-semibold text-text">{ROLE_LABEL[session.role]}</span> · {session.email}
+            <span className="font-semibold text-text">{ROLE_LABEL[session.role]}</span>{session.customerName && session.level === 'cliente' ? ` · ${session.customerName}` : ''} · {session.email}
             {local && ' · entorno local con datos de ejemplo'}
           </p>
           <div className="flex gap-2">

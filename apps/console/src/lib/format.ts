@@ -38,10 +38,10 @@ export function maskEmail(role: Role, email: string | null): string {
 /** Nombre del cliente de una fila de auditoría; los eventos de seguridad pueden no tener cliente. */
 export const tenantName = (names: Map<string, string>, id: string | null): string => (id ? (names.get(id) ?? id) : '—');
 
-/** La clave de un proveedor es un dato comercial: solo la ve completa `mfw_admin` (regla 6). */
+/** La clave de un proveedor es un dato comercial: solo la ve completa `customer_admin` (regla 6), y el portal la suya. */
 export function maskKey(role: Role, object: string | null, key: string | null): string {
   if (!key) return '—';
-  if (can(role, 'datos.sin_enmascarar') || role === 'client_admin') return key;
+  if (can(role, 'datos.sin_enmascarar') || role === 'end_client_admin') return key;
   const entity = ENTITIES.find((e): e is Entity => e === object);
   if (!entity || !CLASSIFICATION[entity][NATURAL_KEY[entity]]) return key;
   return `${key.slice(0, 3)}•••${key.slice(-1)}`;

@@ -1,15 +1,19 @@
-import { createDb, loadRuntime, migrateToCustomers, type Product, type Role } from '@brujula/shared';
+import { createDb, IdpAdmin, loadRuntime, membersOf, MFW_CUSTOMER_ID, reserveIdentity, type CustomerRole, type Product } from '@brujula/shared';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { bootstrapPlatform } from '../scripts/lib/platform-bootstrap.js';
 import { FAKE, local, type Ports } from './config.js';
 import { SOLUTION_IDS, type Fakes } from './stack.js';
 
 type Rec = { id: number } & Record<string, unknown>;
 
-export const STAFF: { email: string; role: Role }[] = [
-  { email: 'admin@mfw.example', role: 'mfw_admin' },
-  { email: 'operador@mfw.example', role: 'mfw_operator' },
-  { email: 'auditor@mfw.example', role: 'mfw_viewer' },
+/** Propietario de la plataforma en local. En prd lo crea el workflow `bootstrap-plataforma`. */
+export const PLATFORM_OWNER = 'propietario@plataforma.example';
+/** El equipo de MobilityForWork, en el tenant de su cliente (ADR 0028). En prd llegan por invitación. */
+export const STAFF: { email: string; role: CustomerRole }[] = [
+  { email: 'admin@mfw.example', role: 'customer_admin' },
+  { email: 'operador@mfw.example', role: 'customer_operator' },
+  { email: 'auditor@mfw.example', role: 'customer_viewer' },
 ];
 
 const CLIENTS: { id: number; name: string; vat: string; country: string; email: string; solutions: Product[]; erp: string; connect: boolean }[] = [
@@ -63,12 +67,18 @@ function erpData(db: string): Record<string, Rec[]> {
 export async function seed(fakes: Fakes, ports: Ports): Promise<void> {
   const rt = loadRuntime();
   const db = createDb(rt);
-  // Como en prd: el cliente MobilityForWork existe antes que sus clientes finales (ADR 0026).
-  await migrateToCustomers(db);
+  // Como en prd: el bootstrap crea el cliente MobilityForWork, su tenant y el propietario antes que nada (ADR 0032).
   const auth = getAuth(initializeApp({ projectId: rt.project }, 'seed'));
+  await bootstrapPlatform(db, auth, new IdpAdmin(rt.project), { ownerEmail: PLATFORM_OWNER, deleteLegacy: false, log: () => undefined });
+  const idp = (await db.customer(MFW_CUSTOMER_ID).get()).data()?.idp_tenant_id;
+  if (!idp) throw new Error('El bootstrap no ha dejado tenant de MobilityForWork');
+  const team = auth.tenantManager().authForTenant(idp);
+  const now = new Date().toISOString();
   for (const u of STAFF) {
-    const user = await auth.createUser({ email: u.email, emailVerified: true });
-    await auth.setCustomUserClaims(user.uid, { role: u.role });
+    const user = await team.createUser({ email: u.email, emailVerified: true });
+    await team.setCustomUserClaims(user.uid, { role: u.role, customer_id: MFW_CUSTOMER_ID });
+    await reserveIdentity(db, u.email, { level: 'cliente', customerId: MFW_CUSTOMER_ID });
+    await membersOf(db, MFW_CUSTOMER_ID).doc(user.uid).set({ email: u.email, role: u.role, via: 'invitacion', status: 'activo', joined_at: now, updated_at: now, updated_by: 'seed' });
   }
 
   for (const c of CLIENTS) {

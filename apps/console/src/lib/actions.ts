@@ -1,15 +1,19 @@
 'use server';
 
 import { BrujulaError, isBrujulaError } from '@brujula/shared';
-import { PRODUCTS, roleSchema, tenantIdSchema } from '@brujula/shared/domain';
+import { customerIdSchema, customerRoleSchema, PRODUCTS, tenantIdSchema } from '@brujula/shared/domain';
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { z, ZodError } from 'zod';
-import { INVITABLE_ROLES, Invitations } from './invitations';
+import { activeAdmins, changeRole, invitationBlocker, removeMember } from './accounts';
+import { INVITABLE_ROLES, Invitations, linkFragment } from './invitations';
 import type { Permission } from './permissions';
 import { ownsTenant } from './data';
 import { isDemo, services } from './server';
-import { authorize, ForbiddenError, type Session } from './session';
+import { authorize, authorizeCustomer, ForbiddenError, type Session } from './session';
+
+/** Sesión dentro de un cliente: toda acción salvo las de plataforma. */
+type Scoped = Session & { customerId: string };
 
 export interface ActionResult {
   ok: boolean;
@@ -30,22 +34,35 @@ const docIdSchema = z.string().min(1).max(700);
  */
 const NOT_FOUND = 'No existe o no es de tu cuenta.';
 
-async function ownTenant(s: Session, tenantId: string): Promise<string> {
+async function ownTenant(s: Scoped, tenantId: string): Promise<string> {
   if (!(await ownsTenant(s.customerId, tenantId))) throw new ForbiddenError(NOT_FOUND);
   return tenantId;
 }
 
-type Scoped = 'quarantine' | 'parked' | 'tasks' | 'mappings';
-async function ownDoc(s: Session, collection: Scoped, id: string): Promise<string> {
+type ScopedCollection = 'quarantine' | 'parked' | 'tasks' | 'mappings';
+async function ownDoc(s: Scoped, collection: ScopedCollection, id: string): Promise<string> {
   const doc = (await services().db[collection].doc(id).get()).data();
   if (doc?.customer_id !== s.customerId) throw new ForbiddenError(NOT_FOUND);
   return id;
 }
 
 /** Comprueba el permiso, ejecuta y traduce los errores. Nada se ejecuta sin pasar por aquí. */
-async function run(permission: Permission, fn: (s: Session) => Promise<Omit<ActionResult, 'ok'>>): Promise<ActionResult> {
+async function run(permission: Permission, fn: (s: Scoped) => Promise<Omit<ActionResult, 'ok'>>): Promise<ActionResult> {
+  return guarded(permission, () => authorizeCustomer(permission), fn);
+}
+
+/** Las de plataforma: sin cliente en la sesión (C20). */
+async function runPlatform(permission: Permission, fn: (s: Session) => Promise<Omit<ActionResult, 'ok'>>): Promise<ActionResult> {
+  return guarded(permission, () => authorize(permission), fn);
+}
+
+async function guarded<S extends Session>(
+  permission: Permission,
+  auth: () => Promise<S>,
+  fn: (s: S) => Promise<Omit<ActionResult, 'ok'>>,
+): Promise<ActionResult> {
   try {
-    const session = await authorize(permission);
+    const session = await auth();
     const result = await fn(session);
     // Con un secreto en pantalla no se refresca: el formulario desaparecería y no se puede volver a mostrar.
     if (!result.secret && !result.invitation) revalidatePath('/', 'layout');
@@ -106,7 +123,7 @@ export async function discardQuarantine(_: unknown, form: FormData): Promise<Act
   });
 }
 
-/** Reproceso en lote (solo `mfw_admin`). No aplica correcciones: eso es fase 2. */
+/** Reproceso en lote (solo `customer_admin`). No aplica correcciones: eso es fase 2. */
 export async function reprocessGroup(_: unknown, form: FormData): Promise<ActionResult> {
   return run('cuarentena.reprocesar_lote', async (s) => {
     const cause = z.string().min(1).max(100).parse(form.get('cause'));
@@ -147,19 +164,19 @@ export async function decideMapping(_: unknown, form: FormData): Promise<ActionR
   });
 }
 
-/** El cliente final de la sesión manda: un `client_admin` nunca puede elegir otro; el personal, solo uno de su cliente. */
-async function targetTenant(s: Session, form: FormData): Promise<string> {
+/** El cliente final de la sesión manda: un `end_client_admin` nunca puede elegir otro; el cliente, solo uno de los suyos. */
+async function targetTenant(s: Scoped, form: FormData): Promise<string> {
   return s.tenantId ?? ownTenant(s, tenantIdSchema.parse(form.get('tenant')));
 }
 
-async function testConnection(s: Session, form: FormData): Promise<{ message: string }> {
+async function testConnection(s: Scoped, form: FormData): Promise<{ message: string }> {
   const r = await services().connector.call(z.object({ ok: z.boolean(), error: z.string().nullable(), latency_ms: z.number() }), {
     path: `/internal/tenants/${await targetTenant(s, form)}/erp-connection/test`, body: { actor: s.email },
   });
   if (!r.ok) throw new BrujulaError('erp', r.error ?? 'La conexión ha fallado', { status: 409 });
   return { message: `Conexión correcta en ${r.latency_ms} ms. Permisos de lectura verificados.` };
 }
-async function rotateKey(s: Session, form: FormData): Promise<{ message: string }> {
+async function rotateKey(s: Scoped, form: FormData): Promise<{ message: string }> {
   const key = z.string().trim().max(200).parse(form.get('api_key') ?? '');
   await services().connector.call(any, {
     path: `/internal/tenants/${await targetTenant(s, form)}/erp-connection/rotate`, body: { actor: s.email, ...(key ? { api_key: key } : {}) }, timeoutMs: 60_000,
@@ -233,30 +250,36 @@ export async function simulateClient(_: unknown, form: FormData): Promise<Action
   });
 }
 
+function originOf(): string {
+  const h = headers();
+  return `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
+}
+
+async function invite(customerId: string, email: string, role: (typeof INVITABLE_ROLES)[number], actor: Session): Promise<Omit<ActionResult, 'ok'>> {
+  const { db, logger } = services();
+  const { id, token } = await new Invitations(db.fs, customerId).create({ email, role, actor: actor.email });
+  logger.info({ action: 'invitacion_creada', invitation: id.slice(0, 12), role, customer_id: customerId, actor: actor.uid }, 'invitación creada');
+  return { message: 'Invitación creada.', invitation: { email, url: `${originOf()}/invitacion#${linkFragment(customerId, token)}` } };
+}
+
+const inviteForm = (form: FormData) =>
+  z.object({ email: z.email().max(254), role: z.enum(INVITABLE_ROLES) }).parse({ email: String(form.get('email') ?? '').trim().toLowerCase(), role: form.get('role') });
+
 /**
- * Invita a alguien del equipo de MFW (ADR 0025). Solo auditor u operador: un admin no se crea por invitación.
- * No se invita a quien ya tiene rol: una invitación nunca cambia el rol de una cuenta.
+ * Invita a alguien al cliente de la sesión (ADR 0028). Puede ser de cualquier dominio (C16), salvo que la plataforma
+ * lo haya limitado a los dominios verificados del cliente. Nunca a quien ya entra en otro sitio.
  */
-export async function inviteStaff(_: unknown, form: FormData): Promise<ActionResult> {
+export async function inviteMember(_: unknown, form: FormData): Promise<ActionResult> {
   return run('cuentas.gestionar', async (s) => {
-    const f = z.object({ email: z.email().max(254), role: z.enum(INVITABLE_ROLES) })
-      .parse({ email: String(form.get('email') ?? '').trim().toLowerCase(), role: form.get('role') });
-    const { auth, db, logger } = services();
-    const existing = await auth.getUserByEmail(f.email).catch((e: { code?: string }) => {
-      if (e.code === 'auth/user-not-found') return null;
-      throw e;
-    });
-    if (existing && roleSchema.safeParse(existing.customClaims?.role).success) {
-      throw new BrujulaError('ya_tiene_cuenta', 'Esa persona ya tiene cuenta. Para cambiar su rol, hazlo en Identity Platform.', { status: 409 });
+    const f = inviteForm(form);
+    const customer = (await services().db.customer(s.customerId).get()).data();
+    if (customer?.invite_scope === 'dominios_verificados') {
+      // Los dominios verificados llegan con la entrada por dominio (PR 4); hasta entonces, la limitación no deja invitar.
+      throw new BrujulaError('fuera_de_dominio', 'Este cliente solo admite invitaciones a sus dominios verificados.', { status: 409 });
     }
-    const { id, token } = await new Invitations(db.fs).create({ email: f.email, role: f.role, actor: s.email });
-    logger.info({ action: 'invitacion_creada', invitation: id.slice(0, 12), role: f.role, actor: s.uid }, 'invitación creada');
-    const h = headers();
-    const origin = `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
-    return {
-      message: 'Invitación creada.',
-      invitation: { email: f.email, url: `${origin}/invitacion#${token}` },
-    };
+    const blocker = await invitationBlocker(s.customerId, f.email);
+    if (blocker) throw new BrujulaError('ya_tiene_cuenta', blocker, { status: 409 });
+    return invite(s.customerId, f.email, f.role, s);
   });
 }
 
@@ -264,10 +287,52 @@ export async function revokeInvitation(_: unknown, form: FormData): Promise<Acti
   return run('cuentas.gestionar', async (s) => {
     const id = z.string().regex(/^[0-9a-f]{64}$/).parse(form.get('id'));
     const { db, logger } = services();
-    if (!(await new Invitations(db.fs).revoke(id, s.email))) {
+    if (!(await new Invitations(db.fs, s.customerId).revoke(id, s.email))) {
       throw new BrujulaError('no_pendiente', 'Esa invitación ya no está pendiente', { status: 409 });
     }
-    logger.info({ action: 'invitacion_revocada', invitation: id.slice(0, 12), actor: s.uid }, 'invitación revocada');
+    logger.info({ action: 'invitacion_revocada', invitation: id.slice(0, 12), customer_id: s.customerId, actor: s.uid }, 'invitación revocada');
     return { message: 'Invitación revocada. El enlace ya no sirve.' };
+  });
+}
+
+const uidSchema = z.string().min(1).max(128);
+
+export async function changeMemberRole(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuentas.gestionar', async (s) => {
+    const uid = uidSchema.parse(form.get('uid'));
+    const role = customerRoleSchema.parse(form.get('role'));
+    await changeRole(s.customerId, uid, role, s);
+    services().logger.info({ action: 'rol_cambiado', uid, role, customer_id: s.customerId, actor: s.uid }, 'rol cambiado');
+    return { message: 'Rol cambiado. Surte efecto en su siguiente acción.' };
+  });
+}
+
+export async function removeMemberAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuentas.gestionar', async (s) => {
+    const uid = uidSchema.parse(form.get('uid'));
+    await removeMember(s.customerId, uid, s);
+    services().logger.info({ action: 'miembro_retirado', uid, customer_id: s.customerId, actor: s.uid }, 'acceso retirado');
+    return { message: 'Acceso retirado. Sus sesiones se han cerrado.' };
+  });
+}
+
+/**
+ * Primer administrador de un cliente (§4.3): solo la plataforma y solo si el cliente no tiene ninguno.
+ * Después, los usuarios los gestiona el propio cliente.
+ */
+export async function inviteFirstAdmin(_: unknown, form: FormData): Promise<ActionResult> {
+  return runPlatform('plataforma.invitar_admin', async (s) => {
+    const customerId = customerIdSchema.parse(form.get('customer'));
+    const email = z.email().max(254).parse(String(form.get('email') ?? '').trim().toLowerCase());
+    const customer = (await services().db.customer(customerId).get()).data();
+    if (!customer?.idp_tenant_id || customer.status !== 'activo') {
+      throw new BrujulaError('sin_tenant', 'Ese cliente aún no tiene acceso configurado: ejecuta antes el bootstrap.', { status: 409 });
+    }
+    if ((await activeAdmins(customerId)) > 0) {
+      throw new BrujulaError('ya_tiene_admin', 'Ese cliente ya tiene administrador: los usuarios los invita él.', { status: 409 });
+    }
+    const blocker = await invitationBlocker(customerId, email);
+    if (blocker) throw new BrujulaError('ya_tiene_cuenta', blocker, { status: 409 });
+    return invite(customerId, email, 'customer_admin', s);
   });
 }

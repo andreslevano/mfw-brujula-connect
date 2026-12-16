@@ -2,12 +2,12 @@ import { DATA_CONTRACTS, ENTITY_INFO, entityFields, RETURN_CONTRACTS, type Entit
 import { PRODUCT_LABEL, PRODUCTS } from '@brujula/shared/domain';
 import type { Metadata } from 'next';
 import { Card, Code, PageHead } from '@/components/ui';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Contratos de datos' };
 
 export default async function Contratos() {
-  await requireStaff();
+  await requireCustomer();
   return (
     <>
       <PageHead title="Contratos de datos" intro="Qué campos recibe cada producto. Todo lo que no aparece aquí se elimina antes de la entrega." />

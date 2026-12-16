@@ -4,12 +4,12 @@ import { Shell } from '@/components/layout/shell';
 import { counts } from '@/lib/data';
 import { can } from '@/lib/permissions';
 import { isDemo, services } from '@/lib/server';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 export default async function MfwLayout({ children }: { children: ReactNode }) {
-  const session = await requireStaff();
+  const session = await requireCustomer();
   const n = await counts(session.customerId);
   const groups: NavGroup[] = [
     {

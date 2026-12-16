@@ -1,0 +1,51 @@
+# Arranque de la plataforma (ADR 0032, C14 y C15): manual, solo desde main y con aprobación en `prd`.
+# Idempotente: TOTP en el proyecto, cliente MobilityForWork con su tenant de acceso, cuenta platform_owner y, solo con
+# `borrar_cuentas_antiguas`, borrado de las cuentas antiguas del nivel de proyecto (no se puede deshacer).
+#
+# El repositorio es público: el email del propietario es un secreto del entorno `prd` (PLATFORM_OWNER_EMAIL), nunca un
+# input, y el registro solo enseña resultados y recuentos. Entra con su propia cuenta de servicio, `brujula-bootstrap`,
+# que solo puede usar un workflow de la rama main (Terraform, módulo iam).
+name: bootstrap-plataforma
+on:
+  workflow_dispatch:
+    inputs:
+      borrar_cuentas_antiguas:
+        description: Borrar las cuentas antiguas del nivel de proyecto (mfw_*, pending). Lánzalo antes sin marcar para ver cuántas son.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bootstrap-prd
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: prd # se detiene aquí hasta que alguien aprueba
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: brujula-bootstrap@${{ vars.GCP_PROJECT }}.iam.gserviceaccount.com
+      - name: Comprobar el secreto
+        run: '[ -n "$PLATFORM_OWNER_EMAIL" ] || { echo "Falta el secreto PLATFORM_OWNER_EMAIL del entorno prd"; exit 1; }'
+        env:
+          PLATFORM_OWNER_EMAIL: ${{ secrets.PLATFORM_OWNER_EMAIL }}
+      - name: Arrancar la plataforma
+        run: npm run bootstrap:plataforma
+        env:
+          BRUJULA_ENV: prd
+          GOOGLE_CLOUD_PROJECT: ${{ vars.GCP_PROJECT }}
+          PLATFORM_OWNER_EMAIL: ${{ secrets.PLATFORM_OWNER_EMAIL }}
+          BORRAR_CUENTAS_ANTIGUAS: ${{ inputs.borrar_cuentas_antiguas && '1' || '0' }}

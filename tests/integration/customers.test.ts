@@ -42,7 +42,7 @@ beforeAll(async () => {
 
   const now = new Date().toISOString();
   await p.db.customer(OTHER).set({
-    name: 'Cliente ajeno', slug: 'test-only-ajeno', status: 'activo', idp_tenant_id: null, provisioning: false, created_at: now, updated_at: now,
+    name: 'Cliente ajeno', slug: 'test-only-ajeno', status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', created_at: now, updated_at: now,
   });
   await p.db.tenant(B).set({
     customer_id: OTHER, name: 'Ajeno Uno', tax_id: 'B00000000', country: 'ES', admin_email: null, odoo_mfw_partner_id: 900_001,
