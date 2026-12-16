@@ -98,7 +98,7 @@ El corte y la reanudación con 5.000 materiales se comprueban en `flow-e.test.ts
 | Despliegue (15 dic 2026) | Completo en el segundo intento (`de0dedf`): 165 recursos, 5 servicios de Cloud Run en marcha, Firestore (reglas e índices) y Hosting desplegados. El primer intento se quedó en 134 recursos: faltaban `roles/pubsub.admin` y `roles/bigquery.admin` en la cuenta de despliegue y los agentes de servicio de Pub/Sub y Workflows (ya en `scripts/bootstrap-gcp.sh`), y Cloud Scheduler no existe en `europe-southwest1` (pasa a `europe-west1`). Balanceador: `8.232.61.194` |
 | GitHub | Ramas `dev` y `main`; entornos `prd-plan` y `prd` (con aprobación) limitados a `main`; variables abajo |
 
-Variables del repositorio (todas públicas; ningún secreto):
+Variables del repositorio (públicas: el registro de Actions las muestra):
 
 | Variable | Valor |
 | --- | --- |
@@ -108,8 +108,15 @@ Variables del repositorio (todas públicas; ningún secreto):
 | `HOOKS_DOMAIN` | `hooks-brujula.madcloudconsulting.com` |
 | `CONSOLE_DOMAIN` | `connect-brujula.madcloudconsulting.com` |
 | `FIREBASE_WEB_API_KEY` | Clave web de la app "brujula console" (`firebase apps:sdkconfig WEB --project brujula-mfw`) |
-| `ALERT_EMAIL` | Email que recibe las alertas |
-| `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL` | Sin definir: GitHub no admite variables vacías y Terraform las toma como vacías. La conexión queda desactivada |
+
+Secretos del repositorio (GitHub los enmascara en el registro). Un email o una URL de un ERP o de un producto nunca van como variable:
+
+| Secreto | Valor |
+| --- | --- |
+| `ALERT_EMAIL` | Email que recibe las alertas. Obligatorio: sin él, el despliegue se detiene antes de Terraform |
+| `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL` | Sin definir hasta tener la URL; Terraform los toma como vacíos y la conexión queda desactivada |
+
+Se crean con `gh secret set <NOMBRE> -R andreslevano/mfw-brujula-connect`, que pide el valor sin mostrarlo.
 
 ### Antes de lanzar `deploy`
 
@@ -189,7 +196,7 @@ IDP=https://identitytoolkit.googleapis.com
 | Pendiente | Dónde |
 | --- | --- |
 | Encargo del tratamiento y plan de traspaso | ADR 0008 |
-| URL del Odoo de MFW (vacía: conexión desactivada) y versión | Variable `ODOO_MFW_URL` de GitHub, ADR 0001 |
+| URL del Odoo de MFW (vacía: conexión desactivada) y versión | Secreto `ODOO_MFW_URL` de GitHub, ADR 0001 |
 | ¿Dispara el alta `res.partner` o `sale.subscription`? | `services/orchestrator/src/partner.ts`, ADR 0002 |
 | Contratos y URL reales de Avocat y Norte (vacías: provisión en reintento) | `packages/connectors/src/provisioning.ts`, `envs/prd/variables.tf`, ADR 0003 |
 | Respuesta de un lote de entrega | `packages/connectors/src/delivery.ts` |
@@ -199,7 +206,7 @@ IDP=https://identitytoolkit.googleapis.com
 | Rotación de claves por API en el Odoo del piloto | `packages/connectors/src/odoo-client.ts` |
 | Países admitidos y formato de su identificador fiscal | `packages/canonical-model/src/tax-id.ts` |
 | Región y modelo de Gemini | `services/pipeline/src/mapper.ts`, `envs/prd/variables.tf`, ADR 0012 |
-| Buzón del equipo para las alertas (hoy, un email personal) | Variable `ALERT_EMAIL` de GitHub |
+| Buzón del equipo para las alertas (hoy, un email personal) | Secreto `ALERT_EMAIL` de GitHub |
 | ¿Entra el equipo MFW con Google Workspace? | `apps/console/src/app/login/email-link-form.tsx` |
 | Email que recibe las alertas | `envs/prd/variables.tf` |
 | Objetivo de disponibilidad del 99,5 % | ADR 0006 |
