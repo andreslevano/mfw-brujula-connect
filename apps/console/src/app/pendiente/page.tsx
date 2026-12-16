@@ -1,7 +1,7 @@
-import { Clock } from 'lucide-react';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { Logo } from '@/components/brand/Logo';
+import { LockupHorizontal } from '@/components/brand/lockup';
+import { Icon } from '@/components/ui/icon';
 import { buttonClass } from '@/components/ui';
 import { getSession } from '@/lib/session';
 
@@ -15,16 +15,16 @@ export default async function Pendiente() {
   if (s.role !== 'pending') redirect('/consola');
   return (
     <main className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-4 py-10">
-      <div className="flex items-center gap-3 self-start rounded-lg bg-nav px-4 py-3 text-nav-active">
-        <Logo /> <span className="font-display font-bold">Brújula Connect</span>
+      <div className="self-start">
+        <LockupHorizontal />
       </div>
-      <p className="flex items-center gap-2 font-semibold text-warning-text"><Clock aria-hidden size={18} /> Pendiente de activación · Pending activation</p>
+      <p className="flex items-center gap-2 font-semibold text-warning-text"><Icon name="aparcado" /> Pendiente de activación · Pending activation</p>
       <section className="grid gap-2">
-        <h1 className="font-display text-h1">Tu cuenta está pendiente</h1>
+        <h1 className="font-heading text-page-title">Tu cuenta está pendiente</h1>
         <p className="text-text-muted">Has entrado como <strong className="break-all text-text">{s.email}</strong>. MFW tiene que activar tu acceso; cuando lo haga, vuelve a entrar.</p>
       </section>
       <section lang="en" className="grid gap-2">
-        <h2 className="font-display text-h2">Your account is pending</h2>
+        <h2 className="font-heading text-section-title">Your account is pending</h2>
         <p className="text-text-muted">You’re signed in as <strong className="break-all text-text">{s.email}</strong>. MFW has to activate your access; once it does, sign in again.</p>
       </section>
       <form action="/api/session/logout" method="post">

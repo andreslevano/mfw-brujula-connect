@@ -45,14 +45,20 @@ Cada una tiene su ADR en `docs/adr/`.
 
 ## DESIGN SYSTEM v1
 
-Fuente de verdad: `design-system/v1/tokens.json` → `npm run tokens` genera `tailwind.config.ts`, `src/styles/globals.css` y `src/lib/tokens.ts`. No editar los generados. Los valores son **provisionales**: buscar `TODO(ds-v1)`.
+Fuente de verdad: el export de Claude Design en `design-system/v1/claude-design/` (ADR 0022). `npm run tokens` traduce su `tokens.json` a las clases de rol (tabla `ROLES` de `scripts/build-tokens.mjs`) y genera `tailwind.config.ts`, `src/styles/globals.css`, `src/lib/tokens.ts` y `src/components/ui/icons.ts`. También copia las fuentes a `public/fonts` y los logos a `public/brand`. No editar los generados ni las copias.
 
-- Sin colores en crudo ni paletas de Tailwind (`red-500`). Solo clases de rol: `bg-surface`, `text-text-muted`, `bg-accent text-on-accent`, `bg-action-primary`, `text-danger-text bg-danger-subtle`.
-- Todo estado lleva texto además de color. Cifras con `tabular-nums`. Nada por debajo de 13 px. No quitar el foco visible.
-- Iconos `lucide-react`, nunca emojis. Tema claro y oscuro.
-- Componentes: `src/components/ui`. Antes de crear otro, mirar si ya existe.
-- Textos en español, de tú, en minúscula de frase. Números `1.234,5`, fechas `13 dic 2026`, 24 h: siempre con `src/lib/format.ts`.
-- Antes de cerrar un cambio de interfaz: `npm run lint:tokens`, los dos temas, teclado y 390 px.
+- **Color:** sin colores en crudo ni paletas de Tailwind. Solo clases de rol: `bg-surface`, `text-text-muted`, `bg-action-primary text-on-action-primary`, `text-danger-text bg-danger-subtle`, `text-link`.
+  - `alert` (coral) es el acento de alerta del export: solo de fondo, con `text-on-alert`. Nunca como texto ni su hex en crudo.
+  - `norte`, `sur` e `ia` solo en identidad de módulo y propuestas de IA.
+  - La paleta de partida (`#00463C`, `#E6F5C8`) está prohibida en todo el código.
+- **Tipografía:** Cinzel (`font-wordmark`) solo en el wordmark BRÚJULA. Títulos en Inter Tight (`font-heading`, `text-page-title`, `text-section-title`, `text-subsection`). Texto en Inter (`text-body`, `text-secondary`, `text-label`). Ids y código en JetBrains Mono.
+- **Logo:** `components/brand/lockup.tsx`, con los PNG tal cual y nunca a más de la mitad de su tamaño en píxeles (`displaySize` lo impide).
+- **Iconos:** `components/ui/icon.tsx` con el set del export. Nunca lucide-react ni emojis; si falta un icono, se pide a diseño y se anota en el PR.
+- **Estados:** todo estado lleva forma y palabra además de color. Cifras con `tabular-nums`. Nada por debajo de 13 px. No quitar el foco visible.
+- **Tema:** solo claro (`data-theme="light"` en `layout.tsx`). El oscuro está generado pero no se activa.
+- **Componentes:** `src/components/ui`. Antes de crear otro, mirar si ya existe.
+- **Textos:** en español, de tú, en minúscula de frase. Números `1.234,5`, fechas `13 dic 2026`, 24 h: siempre con `src/lib/format.ts`.
+- **Antes de cerrar un cambio de interfaz:** `npm run lint:tokens`, teclado, 390 px y `npm run screenshots -- --strict --out capturas/despues` con `npm run dev` levantado.
 
 ---
 

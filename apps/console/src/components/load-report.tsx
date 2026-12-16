@@ -23,7 +23,7 @@ export function LoadReport({ load }: { load: InitialLoad }) {
       {load.error && <p className="mt-3 text-danger-text">{load.error}</p>}
       {load.report && load.report.main_causes.length > 0 && (
         <>
-          <h3 className="mb-1 mt-4 text-h3 font-semibold">Causas principales</h3>
+          <h3 className="mb-1 mt-4 text-subsection font-semibold">Causas principales</h3>
           <ul className="grid gap-1">
             {load.report.main_causes.map((c) => <li key={c.cause} className="flex justify-between gap-4"><span>{c.cause}</span><span className="tabular-nums">{fmtNumber(c.count)}</span></li>)}
           </ul>

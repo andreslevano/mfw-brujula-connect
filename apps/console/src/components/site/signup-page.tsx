@@ -9,13 +9,13 @@ export function SignupPage({ lang }: { lang: Lang }) {
     <div lang={lang} className="min-h-dvh bg-bg text-text">
       <SiteHeader lang={lang} sections={false} />
       <main id="contenido" className="mx-auto grid max-w-md gap-6 px-4 py-12">
-        <h1 className="font-display text-h1">{t.title}</h1>
+        <h1 className="font-heading text-page-title">{t.title}</h1>
         <p className="text-text-muted">{t.intro}</p>
         <SignupForm lang={lang} />
         <p className="text-text-muted">
           {t.haveAccount} <Link href={SITE_PATH[lang].login} className="font-semibold text-text underline">{t.login}</Link>
         </p>
-        <Link href={SITE_PATH[lang].home} className="text-body-sm text-text-muted underline">{t.back}</Link>
+        <Link href={SITE_PATH[lang].home} className="text-body text-text-muted underline">{t.back}</Link>
       </main>
     </div>
   );

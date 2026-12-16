@@ -24,7 +24,7 @@ export default async function Tareas() {
             <li key={t.id}>
               <Card title={t.title}>
                 <p>{t.detail}</p>
-                <p className="my-3 text-caption text-text-muted">{names.get(t.tenant_id)} · {PRODUCT_LABEL[t.product]} · {t.kind === 'alta' ? 'Alta' : 'Baja'} · desde {fmtDateTime(t.created_at)}</p>
+                <p className="my-3 text-secondary text-text-muted">{names.get(t.tenant_id)} · {PRODUCT_LABEL[t.product]} · {t.kind === 'alta' ? 'Alta' : 'Baja'} · desde {fmtDateTime(t.created_at)}</p>
                 {can(role, 'tareas.cerrar') && <ActionForm action={completeTask} label="Marcar como hecha" variant="primary" hidden={{ id: t.id }} confirm={{ title: 'Cerrar la tarea', body: `Confirma que la ${t.kind} en ${PRODUCT_LABEL[t.product]} ya está hecha. Brújula no puede comprobarlo.` }} />}
               </Card>
             </li>

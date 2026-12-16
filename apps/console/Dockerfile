@@ -21,5 +21,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0
 WORKDIR /app
 COPY --from=build /app/apps/console/.next/standalone ./
 COPY --from=build /app/apps/console/.next/static apps/console/.next/static
+# Fuentes, logos y favicon del design system: Hosting reenvía todo a Cloud Run.
+COPY --from=build /app/apps/console/public apps/console/public
 USER node
 CMD ["node", "apps/console/server.js"]

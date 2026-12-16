@@ -18,7 +18,7 @@ function Submit({ label, variant }: { label: string; variant: keyof typeof butto
 
 function Message({ result }: { result: ActionResult | null }) {
   return (
-    <p role="status" className={result ? `text-caption ${result.ok ? 'text-success-text' : 'text-danger-text'}` : 'sr-only'}>
+    <p role="status" className={result ? `text-secondary ${result.ok ? 'text-success-text' : 'text-danger-text'}` : 'sr-only'}>
       {result?.message}
     </p>
   );
@@ -51,9 +51,9 @@ export function ActionForm({
       {confirm ? (
         <>
           <button type="button" className={buttonClass[variant]} onClick={() => dialog.current?.showModal()}>{label}</button>
-          <dialog ref={dialog} aria-label={confirm.title} className="m-auto w-[min(34rem,calc(100%-2rem))] rounded-lg border border-border bg-surface p-6 text-text backdrop:bg-scrim/50">
+          <dialog ref={dialog} aria-label={confirm.title} className="m-auto w-[min(34rem,calc(100%-2rem))] rounded-lg border border-border bg-surface p-6 text-text backdrop:bg-scrim">
             <form ref={form} action={submit} className="grid gap-4">
-              <h2 className="text-h2">{confirm.title}</h2>
+              <h2 className="text-section-title">{confirm.title}</h2>
               <p>{confirm.body}</p>
               {inputs}
               {children}

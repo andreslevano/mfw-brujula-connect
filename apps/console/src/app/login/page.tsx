@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Logo } from '@/components/brand/Logo';
+import { LockupHorizontal } from '@/components/brand/lockup';
 import { buttonClass } from '@/components/ui';
 import { ROLE_LABEL } from '@/lib/permissions';
 import { isDemo, services } from '@/lib/server';
@@ -38,10 +38,10 @@ export default async function Login({ searchParams }: { searchParams: { cliente?
   const idp = /^[\w-]{1,64}$/.test(searchParams.cliente ?? '') ? (searchParams.cliente as string) : null;
   return (
     <main lang={lang} className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-4 py-10">
-      <Link href={SITE_PATH[lang].home} className="flex items-center gap-3 self-start rounded-lg bg-nav px-4 py-3 text-nav-active">
-        <Logo /> <span className="font-display font-bold">Brújula Connect</span>
+      <Link href={SITE_PATH[lang].home} className="self-start rounded-md">
+        <LockupHorizontal />
       </Link>
-      <h1 className="text-h1">{idp ? t.portal : t.console}</h1>
+      <h1 className="text-page-title">{idp ? t.portal : t.console}</h1>
       {searchParams.error && <p role="alert" className="text-danger-text">{t.error}</p>}
       {users ? (
         <>
@@ -54,7 +54,7 @@ export default async function Login({ searchParams }: { searchParams: { cliente?
                   <input type="hidden" name="idp" value={u.idp} />
                   <button type="submit" className={`${buttonClass.secondary} w-full !justify-between text-left`}>
                     <span>{u.label}</span>
-                    <span className="min-w-0 truncate text-caption text-text-muted">{u.detail}</span>
+                    <span className="min-w-0 truncate text-secondary text-text-muted">{u.detail}</span>
                   </button>
                 </form>
               </li>

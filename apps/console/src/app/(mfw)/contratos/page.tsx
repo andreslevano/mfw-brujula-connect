@@ -22,7 +22,7 @@ export default async function Contratos() {
                     <div key={e}>
                       <dt className="font-semibold">{ENTITY_INFO[e].label}</dt>
                       <dd className="mt-1 flex flex-wrap gap-1.5">{fields.map((f) => <Code key={f}>{f}</Code>)}</dd>
-                      <dd className="mt-1 text-caption text-text-muted">No recibe: {entityFields(e).filter((f) => !fields.includes(f)).join(', ') || 'ningún campo excluido'}</dd>
+                      <dd className="mt-1 text-secondary text-text-muted">No recibe: {entityFields(e).filter((f) => !fields.includes(f)).join(', ') || 'ningún campo excluido'}</dd>
                     </div>
                   ))}
                 </dl>
