@@ -106,6 +106,9 @@ module "ingress" {
   public          = true # la autenticación es la firma HMAC; solo se llega desde el balanceador
   min_instances   = 1    # responde en menos de 2 s también tras un rato sin tráfico
   env             = local.common
+
+  # Una revisión nueva escribe y consulta columnas del lineage: la tabla se actualiza antes.
+  depends_on = [module.bigquery]
 }
 module "orchestrator" {
   source          = "../../modules/run"
@@ -124,6 +127,9 @@ module "orchestrator" {
     ERP_CONNECTOR_URL  = local.urls["erp-connector"]
     WORKFLOWS_LOCATION = var.workflows_region
   })
+
+  # Una revisión nueva escribe y consulta columnas del lineage: la tabla se actualiza antes.
+  depends_on = [module.bigquery]
 }
 module "pipeline" {
   source          = "../../modules/run"
@@ -142,6 +148,9 @@ module "pipeline" {
     VERTEX_LOCATION = var.vertex_location
     VERTEX_MODEL    = var.vertex_model
   })
+
+  # Una revisión nueva escribe y consulta columnas del lineage: la tabla se actualiza antes.
+  depends_on = [module.bigquery]
 }
 module "erp_connector" {
   source          = "../../modules/run"
@@ -156,6 +165,9 @@ module "erp_connector" {
   cpu_always      = true
   memory          = "1Gi"
   env             = merge(local.internal_env["erp-connector"], { PIPELINE_URL = local.urls["pipeline"] })
+
+  # Una revisión nueva escribe y consulta columnas del lineage: la tabla se actualiza antes.
+  depends_on = [module.bigquery]
 }
 module "console" {
   source          = "../../modules/run"
@@ -176,6 +188,9 @@ module "console" {
     ERP_CONNECTOR_URL = local.urls["erp-connector"]
     HOOKS_PUBLIC_URL  = "https://${var.hooks_domain}"
   })
+
+  # Una revisión nueva escribe y consulta columnas del lineage: la tabla se actualiza antes.
+  depends_on = [module.bigquery]
 }
 
 module "workflows" {

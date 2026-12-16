@@ -122,7 +122,7 @@ export class Orchestrator implements WorkflowSteps {
         resolved_by: null,
       });
       await this.record(event.trace_id, tenantId, {
-        action: 'qaqc', result: 'cuarentena', event_id: event.event_id, object_key: String(partnerId), source_field: f.field,
+        action: 'qaqc', result: 'cuarentena', event_id: event.event_id, customer_id: event.customer_id, object_key: String(partnerId), source_field: f.field,
       });
       return;
     }
@@ -130,7 +130,8 @@ export class Orchestrator implements WorkflowSteps {
     if (open.data()?.status === 'abierta') await quarantineRef.update({ status: 'resuelta', resolved_by: 'sistema', updated_at: iso() });
 
     const diff = await this.saveContract(event.customer_id, tenantId, partner);
-    if (!existing) await this.record(event.trace_id, tenantId, { action: 'tenant_creado', result: 'ok', event_id: event.event_id });
+    // Con el cliente del evento: el registro puede tener aún en caché que este cliente final no existía.
+    if (!existing) await this.record(event.trace_id, tenantId, { action: 'tenant_creado', result: 'ok', event_id: event.event_id, customer_id: event.customer_id });
     if (!diff.provision.length && !diff.revoke.length) {
       await this.refreshStatus(tenantId);
       return;
