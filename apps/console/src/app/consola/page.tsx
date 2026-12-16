@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation';
-import { can } from '@/lib/permissions';
-import { getSession } from '@/lib/session';
+import { getSession, HOME } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,5 +7,5 @@ export const dynamic = 'force-dynamic';
 export default async function Consola() {
   const s = await getSession();
   if (!s) redirect('/login');
-  redirect(can(s.role, 'consola.ver') ? '/resumen' : '/portal');
+  redirect(HOME[s.level]);
 }

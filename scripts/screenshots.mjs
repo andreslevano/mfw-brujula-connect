@@ -76,7 +76,10 @@ async function shoot(page, name, path) {
 const anon = await session(null);
 for (const [name, path] of Object.entries(PUBLIC)) await shoot(anon.page, name, path);
 
-const staff = await session(/Administrador MFW/);
+const platform = await session(/Propietario de la plataforma/);
+await shoot(platform.page, 'plataforma', '/plataforma');
+
+const staff = await session(/^Administrador · MobilityForWork/);
 for (const [name, path] of Object.entries(STAFF_PAGES)) await shoot(staff.page, name, path);
 // La ficha del primer cliente de la lista, con todas sus pestañas.
 await staff.page.goto(new URL('/clientes', base).href);

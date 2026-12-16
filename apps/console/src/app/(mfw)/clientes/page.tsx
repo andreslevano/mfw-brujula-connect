@@ -5,12 +5,12 @@ import { PageHead, Table } from '@/components/ui';
 import { TenantPill } from '@/components/ui/status';
 import { listTenants, openQuarantine } from '@/lib/data';
 import { fmtDate, fmtNumber, fmtPercent } from '@/lib/format';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Clientes' };
 
 export default async function Clientes() {
-  const { customerId } = await requireStaff();
+  const { customerId } = await requireCustomer();
   const [tenants, quarantine] = await Promise.all([listTenants(customerId), openQuarantine(customerId)]);
   return (
     <>

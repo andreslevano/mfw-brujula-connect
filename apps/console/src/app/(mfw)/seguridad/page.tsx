@@ -7,12 +7,12 @@ import { ResultPill } from '@/components/ui/status';
 import { getErpConnection, listTenants } from '@/lib/data';
 import { daysUntil, fmtDate, fmtDateTime, tenantName } from '@/lib/format';
 import { services } from '@/lib/server';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Seguridad' };
 
 export default async function Seguridad() {
-  const { customerId } = await requireStaff();
+  const { customerId } = await requireCustomer();
   const { lineage } = services();
   const [tenants, events, deliveries] = await Promise.all([
     listTenants(customerId),

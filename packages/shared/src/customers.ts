@@ -92,7 +92,7 @@ export async function migrateToCustomers(db: Db, now = new Date()): Promise<{ cr
   const created = await db.fs.runTransaction(async (tx) => {
     if ((await tx.get(ref)).exists) return false;
     const ts = now.toISOString();
-    tx.create(ref, { name: 'MobilityForWork', slug: 'mobilityforwork', status: 'activo', idp_tenant_id: null, provisioning: true, created_at: ts, updated_at: ts });
+    tx.create(ref, { name: 'MobilityForWork', slug: 'mobilityforwork', status: 'activo', idp_tenant_id: null, provisioning: true, invite_scope: 'cualquiera', created_at: ts, updated_at: ts });
     return true;
   });
   const backfilled: Record<string, number> = {};

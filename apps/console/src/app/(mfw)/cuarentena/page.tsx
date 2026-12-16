@@ -7,12 +7,12 @@ import { reprocessGroup, retryParked } from '@/lib/actions';
 import { listParked, listTenants, openQuarantine } from '@/lib/data';
 import { fmtDateTime, fmtNumber, maskKey } from '@/lib/format';
 import { can } from '@/lib/permissions';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Cuarentena y aparcados' };
 
 export default async function Cuarentena() {
-  const { role, customerId } = await requireStaff();
+  const { role, customerId } = await requireCustomer();
   const [rows, parked, tenants] = await Promise.all([openQuarantine(customerId), listParked(customerId), listTenants(customerId)]);
   const names = new Map(tenants.map((t) => [t.id, t.name]));
   const byCause = new Map<string, number>();

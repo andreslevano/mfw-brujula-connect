@@ -1,5 +1,8 @@
 import { join } from 'node:path';
-import { createDb, createLineageStore, createSecretStore, loadRuntime, migrateToCustomers, type Db, type LineageStore, type Product, type SecretStore } from '@brujula/shared';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { bootstrapPlatform } from '../../scripts/lib/platform-bootstrap.js';
+import { createDb, createLineageStore, createSecretStore, IdpAdmin, loadRuntime, type Db, type LineageStore, type Product, type SecretStore } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { compose as composeConnector } from '../../services/erp-connector/src/compose.js';
 import { compose as composeIngress } from '../../services/ingress/src/compose.js';
@@ -42,6 +45,9 @@ const COMPOSE = {
 type Service = keyof typeof COMPOSE;
 
 /** Levanta los cuatro servicios y los servidores falsos contra los emuladores, con el estado a cero. */
+/** Propietario de la plataforma en los tests. */
+export const PLATFORM_OWNER = 'test-only-propietario@plataforma.example';
+
 export async function startPlatform(env: Record<string, string> = {}): Promise<Platform> {
   const dir = join(process.cwd(), '.local', 'test');
   await resetLocalDir(dir);
@@ -62,7 +68,10 @@ export async function startPlatform(env: Record<string, string> = {}): Promise<P
   for (const s of Object.keys(COMPOSE) as Service[]) await start(s);
   await setupPubSub(TEST_PORTS);
   const db = createDb(rt);
-  await migrateToCustomers(db);
+  // Como en prd: el bootstrap deja el cliente MobilityForWork con su tenant y el propietario de la plataforma.
+  await bootstrapPlatform(db, getAuth(getApps().find((a) => a.name === 'harness') ?? initializeApp({ projectId: rt.project }, 'harness')), new IdpAdmin(rt.project), {
+    ownerEmail: PLATFORM_OWNER, deleteLegacy: false, log: () => undefined,
+  });
 
   const platform: Platform = {
     ...fakes,

@@ -13,7 +13,7 @@ import type { Runtime } from './runtime.js';
 const iso = z.string();
 const isoOrNull = z.string().nullable();
 
-/** Cliente de la plataforma (ADR 0026). `idp_tenant_id` lo rellena la identidad (PR 2). */
+/** Cliente de la plataforma (ADR 0026). `idp_tenant_id` es su tenant de Identity Platform (ADR 0028). */
 export const CUSTOMER_STATUSES = ['activo', 'suspendido'] as const;
 export const customerSchema = z.object({
   name: z.string().min(1).max(200),
@@ -22,6 +22,8 @@ export const customerSchema = z.object({
   idp_tenant_id: z.string().nullable().default(null),
   /** Capacidad de provisión en productos de MFW (flujos A y D). Solo la tiene MobilityForWork. */
   provisioning: z.boolean().default(false),
+  /** A quién puede invitar su `customer_admin` (C16): a cualquier email o solo a los de sus dominios verificados (PR 4). */
+  invite_scope: z.enum(['cualquiera', 'dominios_verificados']).default('cualquiera'),
   created_at: iso,
   updated_at: iso,
 });

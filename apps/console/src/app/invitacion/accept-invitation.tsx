@@ -6,7 +6,7 @@ import { buttonClass } from '@/components/ui';
 import { Icon } from '@/components/ui/icon';
 import { clientAuth, firebaseConfig, sendLoginLink } from '@/lib/firebase-client';
 
-type Stage = { at: 'loading' | 'missing' | 'ready' | 'busy' | 'invalid' | 'error' } | { at: 'sent' | 'local'; email: string };
+type Stage = { at: 'loading' | 'missing' | 'ready' | 'busy' | 'invalid' | 'blocked' | 'error' } | { at: 'sent' | 'local'; email: string };
 
 /**
  * Se acepta con un botón, no al cargar: los programas que abren enlaces para previsualizarlos no gastan la invitación.
@@ -34,11 +34,12 @@ export function AcceptInvitation() {
     try {
       const res = await fetch('/api/invitacion', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
       if (res.status === 410) return setStage({ at: 'invalid' });
+      if (res.status === 409) return setStage({ at: 'blocked' });
       if (!res.ok) return setStage({ at: 'error' });
-      const { email } = (await res.json()) as { email: string };
-      const auth = await clientAuth(null);
+      const { email, idpTenantId } = (await res.json()) as { email: string; idpTenantId: string };
+      const auth = await clientAuth(idpTenantId);
       if (!auth || !firebaseConfig.apiKey) return setStage({ at: 'local', email });
-      await sendLoginLink(auth, email, '/login');
+      await sendLoginLink(auth, email, `/login?t=${encodeURIComponent(idpTenantId)}`);
       setStage({ at: 'sent', email });
     } catch {
       setStage({ at: 'error' });
@@ -54,6 +55,13 @@ export function AcceptInvitation() {
         <div className="grid gap-4">
           <p role="alert" className="flex items-center gap-2 font-semibold text-danger-text"><Icon name="alerta" /> Invitación no válida</p>
           <p>Este enlace no sirve: puede que ya se haya usado, que haya caducado (duran 72 horas) o que lo hayan revocado. Pide otro a quien te invitó.</p>
+        </div>
+      );
+    case 'blocked':
+      return (
+        <div className="grid gap-4">
+          <p role="alert" className="flex items-center gap-2 font-semibold text-danger-text"><Icon name="alerta" /> No se ha podido crear la cuenta</p>
+          <p>Ese email ya tiene acceso a Brújula por otra vía, y cada persona solo puede tener una cuenta. Habla con quien te invitó.</p>
         </div>
       );
     case 'sent':

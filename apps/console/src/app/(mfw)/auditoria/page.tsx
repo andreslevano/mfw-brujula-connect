@@ -4,12 +4,12 @@ import { History } from '@/components/history';
 import { buttonClass, Field, inputClass, PageHead } from '@/components/ui';
 import { listTenants } from '@/lib/data';
 import { services } from '@/lib/server';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Auditoría' };
 
 export default async function Auditoria({ searchParams }: { searchParams: { cliente?: string; todo?: string } }) {
-  const { role, customerId } = await requireStaff();
+  const { role, customerId } = await requireCustomer();
   const tenantId = tenantIdSchema.safeParse(searchParams.cliente).data;
   const all = searchParams.todo === '1';
   const [tenants, rows] = await Promise.all([

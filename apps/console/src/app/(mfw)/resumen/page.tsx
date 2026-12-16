@@ -7,12 +7,12 @@ import { Card, Empty, Kpis, PageHead, Pill, type Tone } from '@/components/ui';
 import { counts, getErpConnection, listTenants } from '@/lib/data';
 import { daysUntil, fmtMs, fmtNumber, plural, startOfToday } from '@/lib/format';
 import { services } from '@/lib/server';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Resumen' };
 
 export default async function Resumen() {
-  const { customerId } = await requireStaff();
+  const { customerId } = await requireCustomer();
   const [tenants, n, stats] = await Promise.all([listTenants(customerId), counts(customerId), services().lineage.stats(startOfToday(), customerId)]);
   const erps = await Promise.all(tenants.map(async (t) => ({ t, erp: await getErpConnection(customerId, t.id) })));
 
