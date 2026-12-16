@@ -19,7 +19,7 @@ export function SiteHeader({ lang, sections = true }: { lang: Lang; sections?: b
         {sections && (
           <nav aria-label={t.menu} className="max-lg:hidden">
             <ul className="flex gap-5 text-body">
-              {(['what', 'offer', 'scope', 'security'] as const).map((k) => (
+              {(['what', 'how', 'systems', 'security', 'start'] as const).map((k) => (
                 <li key={k}><a href={`#${k}`} className="text-text-muted hover:text-text">{t[k]}</a></li>
               ))}
             </ul>
@@ -28,7 +28,7 @@ export function SiteHeader({ lang, sections = true }: { lang: Lang; sections?: b
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Link href={SITE_PATH[other].home} hrefLang={other} lang={other} className={buttonClass.secondary}>{t.other}</Link>
           <Link href={SITE_PATH[lang].login} className={buttonClass.secondary}>{t.login}</Link>
-          <Link href={SITE_PATH[lang].access} className={`${buttonClass.primary} max-sm:hidden`}>{t.access}</Link>
+          <a href={COPY[lang].hero.demoHref} className={`${buttonClass.primary} max-sm:hidden`}>{t.demo}</a>
         </div>
       </div>
     </header>

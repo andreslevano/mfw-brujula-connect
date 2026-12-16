@@ -17,3 +17,4 @@ export * from './runtime.js';
 export * from './secrets.js';
 export * from './server.js';
 export * from './topics.js';
+export * from './catalog.js';

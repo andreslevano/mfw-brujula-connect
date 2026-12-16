@@ -1,13 +1,7 @@
-import type { Metadata } from 'next';
 import { SitePage } from '@/components/site/site-page';
-import { COPY } from '@/lib/site-copy';
+import { siteMetadata } from '@/lib/site-meta';
 
-export const metadata: Metadata = {
-  title: { absolute: COPY.es.meta.title },
-  description: COPY.es.meta.description,
-  robots: { index: true, follow: true },
-  alternates: { languages: { es: '/', en: '/en' } },
-};
+export const generateMetadata = () => siteMetadata('es');
 
 export default function Home() {
   return <SitePage lang="es" />;
