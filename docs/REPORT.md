@@ -236,6 +236,33 @@ Tras desplegar el PR 2, las cuentas antiguas del nivel de proyecto (`mfw_*`) dej
 5. **El resto del equipo.** Desde **Configuración**, como administrador de MobilityForWork, invitar a Félix con el rol que corresponda.
 6. **Borrar las cuentas antiguas.** Cuando los pasos 4 y 5 funcionen, volver a lanzar `bootstrap-plataforma` marcando `borrar_cuentas_antiguas`. Borrar no se puede deshacer. El registro debe decir que las ha borrado todas (el mismo número que en el paso 2).
 
+### Si falla el primer acceso del propietario (break-glass)
+
+No hay ningún interruptor en prd para entrar sin TOTP: es a propósito. Las salidas, de menos a más:
+
+**A. El enlace no llega.**
+- Mirar spam: lo envía el remitente por defecto de Firebase.
+- Si tampoco está ahí, buscar en Cloud Logging `jsonPayload.action="acceso_no_enviado"` en el servicio `brujula-console`.
+- Si aparece, Identity Platform rechazó el envío desde el servidor. Lo más probable es que la clave del navegador tenga restricción de origen y no acepte la cabecera `Referer` que envía la consola. Comprobarlo con `gcloud services api-keys describe … --format="yaml(restrictions)"` (sección anterior, paso 2).
+
+**B. El factor está mal registrado o se ha perdido el móvil.** Quitar el segundo factor de la cuenta del propietario. Al volver a entrar, la consola pedirá registrarlo de nuevo. Lo hace una persona con `gcloud`, nunca un workflow:
+
+```bash
+TOKEN=$(gcloud auth print-access-token)
+H=(-H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: brujula-mfw" -H "content-type: application/json")
+UID_OWNER=$(curl -s "${H[@]}" https://identitytoolkit.googleapis.com/v1/projects/brujula-mfw/accounts:lookup \
+  -d "{\"email\":[\"$PLATFORM_OWNER_EMAIL\"]}" | jq -r '.users[0].localId')
+curl -s "${H[@]}" https://identitytoolkit.googleapis.com/v1/projects/brujula-mfw/accounts:update \
+  -d "{\"localId\":\"$UID_OWNER\",\"mfa\":{\"enrollments\":[]}}" | jq '{localId}'
+```
+
+**C. El enlace de email no admite TOTP en prd (C12 falla)** o la sesión de plataforma no se abre de ninguna forma. Volver a la versión anterior:
+1. Desde `main`: `git revert -m 1 <commit de la fusión dev → main de esta versión>`.
+2. Abrir un PR a `main` con la reversión, fusionarlo y lanzar `deploy`.
+3. Las cuentas antiguas (`mfw_admin`) vuelven a entrar como antes. Funciona **solo mientras no se haya lanzado `bootstrap-plataforma` con `borrar_cuentas_antiguas`**: por eso ese paso va días después y solo a petición expresa.
+4. Lo que dejó el bootstrap no estorba a la versión anterior, que lo ignora: TOTP activado, el tenant de MobilityForWork, `identities` y `members`.
+5. Después, el plan B de la ADR 0027: Google Workspace con TOTP.
+
 ### Pendiente fuera de GCP
 
 1. Firmar el encargo del tratamiento y el plan de traspaso entre MAD Cloud y MFW.
