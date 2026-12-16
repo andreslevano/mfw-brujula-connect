@@ -27,3 +27,10 @@ Los ADR 0001 a 0011 corresponden a las filas de la sección 17 de la definición
 - [0023: Modelo de colas de entrega](0023-modelo-de-colas-de-entrega.md) — Aceptado
 - [0024: Alcance de los destinos de datos](0024-alcance-de-los-destinos.md) — Aceptado
 - [0025: El equipo de MFW entra solo por invitación](0025-acceso-del-equipo-por-invitacion.md) — Aceptado
+- [0026: Brújula es una plataforma multicliente de MAD Cloud](0026-plataforma-multicliente.md) — Propuesto
+- [0027: Roles de plataforma y de cliente; MFA en la plataforma](0027-roles-de-plataforma-y-cliente.md) — Propuesto
+- [0028: Un tenant de Identity Platform por cliente](0028-identity-platform-por-cliente.md) — Propuesto
+- [0029: Entrada automática por dominio verificado](0029-entrada-por-dominio.md) — Propuesto
+- [0030: Catálogo de sistemas con estados](0030-catalogo-con-estados.md) — Propuesto
+- [0031: Qué ve la plataforma de cada cliente](0031-acceso-de-la-plataforma.md) — Propuesto
+- [0032: Alta del primer platform_owner](0032-bootstrap-de-la-plataforma.md) — Propuesto

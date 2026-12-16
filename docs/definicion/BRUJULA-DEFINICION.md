@@ -1,8 +1,11 @@
-# Brújula Connect — Documento de definición v1.3
+# Brújula Connect — Documento de definición v1.4
 
-Versión 1.3 · 15 dic 2026 · Sustituye a la v1.2 del 15 dic 2026. Añade las conexiones configurables (4.F, ADR 0021, 0023 y 0024) y cambia la fuente del design system (13.2, ADR 0022). Detalle en `docs/diseno/DS-Y-CONEXIONES.md`.
-Dueño del producto: MobilityForWork (MFW). Alcance: solo MFW y sus clientes.
-Alojamiento: proyecto `brujula-mfw` (número 487039406581) en la cuenta de Firebase/GCP de MAD Cloud, que opera la plataforma por encargo de MFW.
+Versión 1.4 · 16 dic 2026 · **Propuesta, pendiente de aprobación.** Sustituye a la v1.3 del 15 dic 2026.
+- **Qué cambia:** Brújula pasa a ser una plataforma multicliente de MAD Cloud, con MobilityForWork como primer cliente (ADRs 0026 a 0032). Cambian los roles, la identidad y el catálogo de sistemas.
+- **Detalle:** `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, que empieza por la lista de puntos que chocan con la v1.3 (C1–C22).
+
+**Dueño de la plataforma:** MAD Cloud. Primer cliente: MobilityForWork (MFW), con sus clientes finales. `TODO(brujula)`: acuerdo escrito MAD Cloud–MFW sobre propiedad y tratamiento (C1).
+**Alojamiento:** proyecto `brujula-mfw` (número 487039406581) en la cuenta de Firebase/GCP de MAD Cloud.
 
 Este documento es la fuente de verdad para construir la v1. Si el código y este documento discrepan, manda este documento; si este documento no cubre algo, se aplica el supuesto de la sección 17 y se deja `TODO(brujula)`.
 
@@ -10,7 +13,9 @@ Este documento es la fuente de verdad para construir la v1. Si el código y este
 
 ## 1. Qué es y qué no es
 
-**Brújula** es la plataforma de MFW. **Brújula Connect** es su hub de integración: conecta
+**Brújula Connect** es una plataforma de integración de MAD Cloud para varios **clientes** (empresas). Cada cliente conecta sus sistemas de origen con N destinos mediante conexiones configurables (4.F). Dentro de un cliente puede haber **clientes finales**: es el caso de MFW, cuyos clientes son cada uno un cliente final (`tenant_id`).
+
+Para su primer cliente, MobilityForWork, conecta
 
 - **Odoo MFW** (quién es cliente y qué soluciones tiene contratadas), y
 - **el ERP de cada cliente** (sus datos de negocio, por defecto su propio Odoo 19),
@@ -26,24 +31,29 @@ Hace dos cosas, en dos planos separados:
 
 **No es:**
 
-- Una plataforma multi-operador: no se vende a otras empresas como hub en esta versión.
 - Un ERP ni un MDM: no es dueño de ningún dato de negocio; solo los traduce, valida, enruta y traza.
 - Una herramienta de permisos por usuario: el acceso se define **por cliente**.
 
-**Conduit AI** es el concepto de referencia (registro de esquemas, mapping con IA, QAQC por registro, cuarentena, lineage). No existe código de Conduit: todo se implementa en este repositorio y es propiedad de MFW.
+**Conduit AI** es el concepto de referencia (registro de esquemas, mapping con IA, QAQC por registro, cuarentena, lineage). No existe código de Conduit: todo se implementa en este repositorio. La propiedad está pendiente del acuerdo MAD Cloud–MFW (C1).
 
 ---
 
 ## 2. Actores y roles
 
-| Actor | Dónde actúa | Rol en la consola | Puede |
+Detalle en ADR 0027. El rol y el cliente salen siempre del token; el servidor los comprueba en cada petición.
+
+| Actor | Dónde actúa | Rol | Puede |
 | --- | --- | --- | --- |
-| Administrador MFW | Consola | `mfw_admin` | Todo, incluida configuración, rotación de secretos y reproceso en lote |
-| Operador MFW | Consola | `mfw_operator` | Ver todo, reintentar altas, gestionar cuarentena y tareas manuales, aprobar mappings |
-| Auditor MFW | Consola | `mfw_viewer` | Solo lectura, incluida auditoría |
-| Administrador del cliente | Portal | `client_admin` | Ver su conexión, calidad y lo que comparte; registrar, rotar o revocar la credencial de su ERP |
-| Usuario del cliente | Productos (no Brújula) | — | Usa las soluciones contratadas; Brújula solo le da de alta |
+| Dueño de la plataforma (MAD Cloud) | `/plataforma` | `platform_owner` | Ciclo de vida del cliente: alta, suspensión, dominios, lista de webhooks y primer admin. Ver de todos los clientes la configuración, el estado, los errores, los metadatos de cuarentena y la auditoría. Nunca credenciales, payloads ni datos sin enmascarar; cada vista queda auditada (ADR 0031). TOTP obligatorio |
+| Soporte de la plataforma | `/plataforma` | `platform_support` | Lo mismo en solo lectura, sin ciclo del cliente (más adelante) |
+| Administrador del cliente | Consola del cliente | `customer_admin` | Sistemas, credenciales, conexiones, publicar y rollback, usuarios de su empresa y entrada por dominio. Ve sus datos sin enmascarar |
+| Operador del cliente | Consola del cliente | `customer_operator` | Activar y desactivar destinos, reintentar, reprocesar cuarentena, cerrar tareas y aprobar mappings |
+| Lector del cliente | Consola del cliente | `customer_viewer` | Solo lectura enmascarada. Es el rol de quien entra por dominio (ADR 0029) |
+| Administrador del cliente final | Portal | `end_client_admin` | Ver su conexión, calidad y lo que comparte; registrar, rotar o revocar la credencial de su ERP |
+| Usuario del cliente final | Productos (no Brújula) | — | Usa las soluciones contratadas; Brújula solo le da de alta |
 | Servicios internos | — | service accounts | Cada servicio con su cuenta y permisos mínimos |
+
+Los roles `mfw_admin`, `mfw_operator` y `mfw_viewer` pasan a ser `customer_admin`, `customer_operator` y `customer_viewer` dentro del cliente MobilityForWork, y `client_admin` pasa a `end_client_admin`.
 
 El contrato (qué soluciones tiene un cliente) **no se edita en Brújula**: se edita en Odoo MFW. La consola lo muestra en solo lectura.
 
@@ -146,14 +156,14 @@ dev/                          emuladores y servidores falsos (Odoo, Avocat, Nort
 
 ### F. Conexiones configurables (plano de datos)
 
-Las rutas de datos de B, C y E dejan de estar fijas en código: son **conexiones** que MFW gestiona en la consola, sin redesplegar. Diseño completo en `docs/diseno/DS-Y-CONEXIONES.md`.
+Las rutas de datos de B, C y E dejan de estar fijas en código: son **conexiones** que cada cliente gestiona en su consola, sin redesplegar. Diseño completo en `docs/diseno/DS-Y-CONEXIONES.md`, revisado para varios clientes por `docs/diseno/PLATAFORMA-MULTICLIENTE.md`.
 
-1. **Sistema:** un punto de conexión registrado: tipo, URL, método de autenticación y dueño (MFW o un cliente). Las credenciales van solo a Secret Manager (`sys-{systemId}-…`), se escriben y nunca se vuelven a mostrar, con la caducidad y rotación de la sección 11.
-2. **Catálogo de tipos (plugins):**
-   - `odoo19` como origen;
-   - `avocat` y `norte` como destinos de datos;
-   - `generic_webhook`, un destino firmado con HMAC;
-   - `sur`, `wm_suite` y `manglai`: **solo provisión** (ADR 0024).
+1. **Sistema:** un punto de conexión registrado: tipo, URL, método de autenticación y dueño (un cliente y, si es de un cliente final, también ese cliente final). Las credenciales van solo a Secret Manager (`sys-{systemId}-…`), se escriben y nunca se vuelven a mostrar, con la caducidad y rotación de la sección 11.
+2. **Catálogo** (ADR 0030): un plugin versionado por tipo en el código y su ficha en Firestore, con estado.
+   - **LIVE**, el único que se publica: Odoo 19, Avocat, Norte y el webhook genérico firmado.
+   - **WAITING_API:** Sur, Manglai y WM Suite (solo provisión, ADR 0024).
+   - **PLANNED:** Odoo 16–18, los ERP y destinos de mercado y REST / CSV-SFTP genérico.
+   - Los productos de MFW solo están disponibles para el cliente MobilityForWork.
 3. **Conexión:** un origen y N destinos por cliente. Define los objetos, el disparador (aviso o sondeo cada 5 minutos como mínimo) y, por destino: objetos, filtros, mapping, contrato y devoluciones a campos `x_brujula_*`.
 4. **Ciclo de vida:** borrador → validada → publicada, con versiones y rollback a la anterior. Solo corre lo publicado.
 5. **Ejecución:**
@@ -196,6 +206,7 @@ manual (Manglai): pendiente_manual → activo (cuando el operador cierra la tare
 {
   "event_id": "evt_01JF3Z8Q9K2M4N6P8R0S",
   "event_type": "data.material.changed",
+  "customer_id": "cus_mobilityforwork",
   "tenant_id": "tn_agricola-los-andes",
   "object": "material",
   "object_key": "MAT-UVA-0007",
@@ -211,6 +222,7 @@ manual (Manglai): pendiente_manual → activo (cuando el operador cierra la tare
 
 - `origin`: `odoo_mfw` | `erp` | `product:<nombre>` | `brujula`.
 - `payload` va en línea si ocupa menos de 64 KB; si no, en `payload_ref`.
+- `customer_id` y `tenant_id` los pone ingress a partir del sistema o del cliente final registrado, nunca del cuerpo. La pareja se comprueba en cada salto (ADR 0026).
 - **Idempotencia:** `event_id` es único; cada consumidor guarda los procesados durante 7 días y descarta duplicados.
 
 ### 6.2 Topics (cada uno con su `-dlq`)
@@ -276,8 +288,15 @@ Si un producto aún no expone este contrato, el adaptador lo traduce a su API ac
 ### 8.1 Firestore
 
 ```
+customers/{customerId}
+  name, slug, status (activo|suspendido), idp_tenant_id, auto_join, invite_scope, webhook_domains[], created_at
+customers/{customerId}/domains/{domain}       status, txt_value, verified_at, last_check_at
+customers/{customerId}/members/{uid}          role, via (invitacion|dominio|bootstrap), joined_at, last_seen_at
+customers/{customerId}/invitations/{sha256}   email, role, expires_at, used_at, revoked_at (ADR 0025)
+identities/{sha256(email)}                    level, customer_id (un email, una identidad)
+catalog/{type}                                name, category, roles, status, plugin_version, objects, available_to
 tenants/{tenantId}
-  name, tax_id, country, odoo_mfw_partner_id, status, contracted: string[], created_at, updated_at
+  customer_id, name, tax_id, country, odoo_mfw_partner_id, status, contracted: string[], created_at, updated_at
 tenants/{tenantId}/provisioning/{product}
   state, product_tenant_id, attempts, last_error, next_retry_at, updated_at
 tenants/{tenantId}/erp_connection/current
@@ -295,13 +314,21 @@ tasks/{id}
 processed_events/{eventId}      (TTL 7 días)
 ```
 
-Reglas: ningún secreto en Firestore, solo `secret_ref`; Firestore solo accesible desde los servicios, nunca desde el navegador.
+Reglas:
+- ningún secreto en Firestore, solo `secret_ref`;
+- Firestore solo accesible desde los servicios, nunca desde el navegador;
+- todo documento de datos lleva `customer_id`, que se comprueba al leerlo.
 
 ### 8.2 BigQuery `audit.lineage` (particionada por día, retención 5 años)
 
-`ts, trace_id, event_id, tenant_id, component, action, object, object_key, source_field, target_system, target_field, result, http_status, payload_sha256, actor`
+`ts, trace_id, event_id, customer_id, tenant_id, component, action, object, object_key, source_field, target_system, target_field, result, http_status, payload_sha256, actor`
 
-No se guarda el payload: solo su hash.
+No se guarda el payload: solo su hash. Las filas anteriores a la v1.4 tienen `customer_id` vacío, que se lee como MobilityForWork.
+
+### 8.2 bis BigQuery `audit.access_events` y `audit.config_changes`
+
+- **`access_events`** (solo inserción): vistas de la plataforma sobre datos de un cliente, entradas por dominio, invitaciones, cambios de rol, retiradas, dominios, suspensiones y bootstrap.
+- **`config_changes`:** cada cambio de configuración, con `customer_id`.
 
 ### 8.3 Cloud Storage
 
@@ -363,10 +390,11 @@ Cada fallo bloqueante va a cuarentena con su `rule_id`. La IA puede proponer una
 3. Workload Identity entre servicios y para GitHub Actions; prohibidas las claves JSON de service account.
 4. `tenant_id` obligatorio y verificado en cada salto; si no coincide con la credencial: rechazo, cuarentena y evento de seguridad.
 5. Contrato de datos por producto: se filtra todo campo no autorizado.
-6. Campos PII y comerciales clasificados en el modelo canónico; enmascarados en logs y en la consola salvo para `mfw_admin`.
+6. Campos PII y comerciales clasificados en el modelo canónico; enmascarados en logs y en la consola, salvo para el `customer_admin` sobre los datos de su propio cliente. Ningún rol de plataforma los ve sin enmascarar.
 7. Credencial ERP por cliente: usuario de servicio con lectura según contrato y escritura solo en `x_brujula_*`; caducidad de 90 días; rotación automática a los 80; revocable por el cliente.
 8. Idempotencia en todo: `event_id` en el bus, `Idempotency-Key` hacia productos.
-9. Sin contraseñas en el onboarding: invitación de un solo uso.
+9. Sin contraseñas en el onboarding: invitación de un solo uso o entrada por dominio verificado por DNS con prueba del buzón (ADR 0029). Ningún rol de plataforma se obtiene por dominio. TOTP obligatorio en los roles de plataforma.
+13. Aislamiento entre clientes: un cliente nunca ve datos de otro. `customer_id` sale de la sesión o del registro, nunca de la petición, y se comprueba en cada salto.
 10. Al Mapper IA solo se envían nombres de campo y valores de ejemplo enmascarados.
 11. Retención: payload 30 días; lineage sin payload 5 años; datos en `europe-southwest1`.
 12. Cloud Armor delante del load balancer: reglas OWASP preconfiguradas y rate limit por IP y por ruta.
@@ -394,13 +422,16 @@ Cada fallo bloqueante va a cuarentena con su `rule_id`. La IA puede proponer una
 
 | Pantalla | MVP | Fase 2 |
 | --- | --- | --- |
+| Plataforma: clientes (alta, suspender, dominios con verificación DNS, lista de webhooks, primer admin) | Sí | — |
+| Plataforma: conexiones de todos los clientes con filtros, salud y errores, auditoría de accesos | Sí | — |
+| Usuarios del cliente (miembros, invitar, promover, quitar, entrada por dominio) | Sí | — |
 | Resumen (KPIs, entregas por hora, atención, rutas cliente → productos) | Sí | — |
 | Clientes y ficha (Provisión, Conexión ERP, Datos y calidad, Usuarios, Historial) | Sí | — |
 | Flujos de datos con drawer de trazabilidad | Sí | — |
 | Cuarentena y aparcados | Sí | Corrección en lote |
 | Modelo canónico y aprobación de mappings | Lectura + aprobar/rechazar | Editor |
 | Contratos de datos | Lectura (cada conexión define el suyo) | — |
-| Sistemas (alta, prueba de conexión, sustituir credencial) | Sí | — |
+| Sistemas (tarjetas del catálogo con estado, alta, prueba de conexión, sustituir credencial) | Sí | — |
 | Conexiones (estado por destino, editor, validar, simular, publicar, rollback, historial) | Sí | — |
 | Cola de fallidos (reenvío filtrable por destino) | Sí | — |
 | Seguridad (OAuth, credenciales ERP, eventos) | Sí | — |
@@ -456,7 +487,7 @@ Cada fallo bloqueante va a cuarentena con su `rule_id`. La IA puede proponer una
 
 ## 16. Fuera de alcance en la v1
 
-Transaccional completo (pedidos, entregas, stock), Sur, WM Suite y Manglai como destinos de datos (solo provisión, ADR 0024), SSO de usuarios del cliente, conciliación automática, uso y facturación, editor del modelo canónico, multi-operador, tipos de origen distintos de Odoo 19 (el catálogo admite añadirlos como plugins).
+Transaccional completo (pedidos, entregas, stock), Sur, WM Suite y Manglai como destinos de datos (solo provisión, ADR 0024), SSO corporativo (salvo Google con dominio alojado, más adelante, ADR 0029), conciliación automática, uso y facturación por cliente, editor del modelo canónico, sistemas en PLANNED o WAITING_API (el catálogo los muestra y admite borradores, pero no se publican), CMEK y cuotas por cliente, `platform_support`.
 
 ---
 
@@ -474,12 +505,15 @@ Transaccional completo (pedidos, entregas, stock), Sur, WM Suite y Manglai como 
 | Proyecto GCP | Uno solo, `brujula-mfw`, en la organización y la facturación de MAD Cloud | Acuerdo escrito MAD Cloud–MFW: encargo del tratamiento de datos de clientes de MFW y plan de traspaso del proyecto a MFW |
 | Entornos | Solo `prd` + local con emuladores; tenant de pruebas `tn_mfw-demo` | Añadir `dev` en la nube antes de conectar el primer cliente real (recomendado) |
 | Repositorio | `github.com/andreslevano/mfw-brujula-connect`, con acceso para MFW | Mismo plan de traspaso que el proyecto |
-| Identidad | Identity Platform con multi-tenancy: la consola de MFW usa el nivel de proyecto y cada cliente tiene su propio tenant, que crea la provisión (flujo A). En todos, solo enlace de email, sin contraseñas, y sin registro ni borrado desde el navegador: las cuentas del cliente las crea la provisión, y las del equipo de MFW, una invitación de un solo uso que emite un `mfw_admin` (ADR 0025) | — |
+| Identidad | Identity Platform con multi-tenancy (ADR 0028). El nivel de proyecto es solo de la plataforma, con TOTP. Hay un tenant por cliente y uno por portal de cliente final. En todos: enlace de email sin contraseñas, y registro y borrado desactivados. Las cuentas las crea el servidor: por invitación (ADR 0025), por dominio verificado (ADR 0029), por la provisión (portales) o por el bootstrap (ADR 0032). Un email, una identidad | Comprobar el enlace de email con TOTP (C12) |
+| Dueño de la plataforma | MAD Cloud; primer `platform_owner` creado por el workflow `bootstrap-plataforma` | Acuerdo MAD Cloud–MFW (C1); lockup de plataforma sin la marca de MFW (C2) |
+| Odoo 16–18 | PLANNED: no tienen JSON-2 | Adaptador JSON-RPC y módulo para esas versiones |
 | Clave web de Firebase | Identificador público, no secreto. Variable de GitHub `FIREBASE_WEB_API_KEY`, incrustada al construir la consola como `NEXT_PUBLIC_FIREBASE_*`; nunca en el código. Restringida a los dominios de la consola y a Identity Toolkit y Token Service | — |
 | URL del Odoo de MFW | Vacía en el primer despliegue: la conexión queda desactivada y no hay altas ni bajas automáticas | URL real |
 | Design system | Export de Claude Design en `design-system/v1/claude-design/` | SVG maestro del logo |
-| Sistemas de producto | Uno por producto de MFW, compartido por todos los clientes; el `tenant_id` del evento elige la cuenta | — |
-| Webhook genérico | Solo lo crea `mfw_admin` y solo hacia dominios de la lista permitida | Lista inicial de dominios |
+| Sistemas de producto | Uno por producto de MFW, solo para el cliente MobilityForWork; el `tenant_id` del evento elige la cuenta | — |
+| Webhook genérico | Lo crea el `customer_admin`, solo hacia los dominios que `platform_owner` permite a ese cliente | Lista inicial por cliente |
+| Credenciales de terceros | Aviso a los 80 y 85 días; a los 90, la conexión se pausa y los eventos se aparcan | — |
 
 ---
 

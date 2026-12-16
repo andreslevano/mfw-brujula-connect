@@ -3,6 +3,9 @@
 **Estado:** aprobado (revisión 3). Implementación en curso, en el orden de la Parte 3.
 **Revisión 2:** el design system pasa a salir del export de Claude Design (`design-system/v1/claude-design/`); se incorporan las respuestas 1 a 3.
 **Revisión 3:** respuestas 4 a 7, Cinzel confirmado y valores por defecto para el resto de preguntas.
+**Revisión 4 (16 dic 2026):**
+- La Parte 1 (design system) sigue vigente.
+- La Parte 2, en lo que toca a dueños, permisos y catálogo, y la Parte 3 (plan por PRs) quedan sustituidas por `PLATAFORMA-MULTICLIENTE.md`, el modelo multicliente propuesto.
 **Fecha:** 15 dic 2026 · **Rama:** `feature/diseno-ds-y-conexiones` → `dev`
 **Alcance:** dos requisitos nuevos sobre la v1 en producción. Brújula está en prd: todo va por ramas y PR a `dev`, nada se despliega desde una sesión de desarrollo.
 
@@ -405,6 +408,8 @@ No se crean suscripciones por destino en ejecución: Terraform sería dueño a m
 ---
 
 ## Parte 3. Plan por PRs
+
+> **Sustituida** por el §9 de `PLATAFORMA-MULTICLIENTE.md`. Se conserva como historia: los PRs DS 1 (#3) y el de invitaciones (#5) ya están en `dev`.
 
 Cada PR sale de `dev`, pasa `npm run verify` y se revisa antes de fusionarse. No se despliega nada desde aquí.
 
