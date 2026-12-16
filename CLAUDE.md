@@ -1,13 +1,15 @@
 # Brújula Connect — Referencia para Claude Code
-**Actualizado:** 15 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.2)
+**Actualizado:** 16 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.4)
 
 ---
 
 ## ESTADO ACTUAL
 
 - **Versión:** v1 construida en local, hitos H0 a H8. Detalle en `docs/PROGRESS.md` y `docs/REPORT.md`.
-- **Producción:** sin desplegar. No hay ningún recurso creado en la nube.
-- **Ramas:** se trabaja en `dev`; `main` solo recibe lo aprobado y es la única que despliega. El repositorio aún no tiene remoto.
+- **En construcción:** plataforma multicliente (v1.4, `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, plan del §9).
+- **Producción:** proyecto `brujula-mfw`, desplegado desde `main` con el workflow `deploy` y aprobación en el entorno `prd`.
+- **URL oficial:** `https://brujula-mfw.web.app`, sin dominios propios por ahora. `connect-brujula` está preparado e inactivo; `hooks-brujula` necesita DNS antes de la primera conexión real de un ERP (`docs/REPORT.md`).
+- **Ramas:** se trabaja en `dev`; `main` solo recibe lo aprobado y es la única que despliega. Remoto en GitHub, público: nada de emails, URLs reales ni secretos en el código, los docs ni los registros.
 
 ---
 
@@ -40,7 +42,18 @@ Cada una tiene su ADR en `docs/adr/`.
 | Misma versión y contenido distinto: se procesa | 0015 |
 | La IA solo propone mappings, nunca correcciones de datos | 0016 |
 | La consola entra por Hosting; los webhooks, por el balanceador | 0018 |
+| Conexiones configurables (en construcción) | 0021 |
+| Design system desde el export de Claude Design | 0022 |
+| Una cola de entrega compartida por destino | 0023 |
+| Sur, WM Suite y Manglai: solo provisión | 0024 |
 | El equipo de MFW entra solo por invitación; no hay registro en la web | 0025 |
+| Plataforma multicliente de MAD Cloud: `customer_id` (cliente) sobre `tenant_id` (cliente final) | 0026 |
+| Roles `platform_*` y `customer_*`; TOTP en plataforma | 0027 |
+| Un tenant de Identity Platform por cliente; nivel de proyecto solo plataforma | 0028 |
+| Entrada automática por dominio verificado, solo como `customer_viewer` | 0029 |
+| Catálogo con estados LIVE, PLANNED y WAITING_API; solo LIVE se publica | 0030 |
+| La plataforma no ve credenciales, payloads ni datos sin enmascarar; cada vista se audita | 0031 |
+| Primer `platform_owner` por el workflow `bootstrap-plataforma` | 0032 |
 
 ---
 

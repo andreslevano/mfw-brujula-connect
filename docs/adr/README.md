@@ -22,4 +22,15 @@ Los ADR 0001 a 0011 corresponden a las filas de la sección 17 de la definición
 - [0018: La consola entra por Firebase Hosting](0018-entrada-de-la-consola.md) — Aceptado, por revisar antes del primer despliegue
 - [0019: `ingress` hace algo más que publicar](0019-permisos-de-ingress.md) — Aceptado
 - [0020: Next.js 14](0020-next-14.md) — Aceptado, con riesgo
+- [0021: Conexiones configurables](0021-conexiones-configurables.md) — Aceptado
+- [0022: El design system sale del export de Claude Design](0022-design-system-claude-design.md) — Aceptado
+- [0023: Modelo de colas de entrega](0023-modelo-de-colas-de-entrega.md) — Aceptado
+- [0024: Alcance de los destinos de datos](0024-alcance-de-los-destinos.md) — Aceptado
 - [0025: El equipo de MFW entra solo por invitación](0025-acceso-del-equipo-por-invitacion.md) — Aceptado
+- [0026: Brújula es una plataforma multicliente de MAD Cloud](0026-plataforma-multicliente.md) — Aceptado
+- [0027: Roles de plataforma y de cliente; MFA en la plataforma](0027-roles-de-plataforma-y-cliente.md) — Aceptado
+- [0028: Un tenant de Identity Platform por cliente](0028-identity-platform-por-cliente.md) — Aceptado
+- [0029: Entrada automática por dominio verificado](0029-entrada-por-dominio.md) — Aceptado
+- [0030: Catálogo de sistemas con estados](0030-catalogo-con-estados.md) — Aceptado
+- [0031: Qué ve la plataforma de cada cliente](0031-acceso-de-la-plataforma.md) — Aceptado
+- [0032: Alta del primer platform_owner](0032-bootstrap-de-la-plataforma.md) — Aceptado

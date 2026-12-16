@@ -24,6 +24,15 @@ export const RESULT_PRODUCTS = ['norte', 'sur', 'wm_suite'] as const satisfies r
 
 export const tenantIdSchema = z.string().regex(/^tn_[a-z0-9][a-z0-9-]{0,60}$/, 'tenant_id no válido');
 
+/** Cliente de la plataforma (ADR 0026): la empresa que contrata. Los `tenant_id` son sus clientes finales. */
+export const customerIdSchema = z.string().regex(/^cus_[a-z0-9][a-z0-9-]{1,48}$/, 'customer_id no válido');
+export type CustomerId = z.infer<typeof customerIdSchema>;
+/**
+ * Primer cliente. Lo que se escribió antes de la v1.4 no lleva `customer_id` y es todo suyo: al leerlo,
+ * la falta de cliente se interpreta como este. Todo lo que se escribe desde la v1.4 lo lleva explícito.
+ */
+export const MFW_CUSTOMER_ID = 'cus_mobilityforwork';
+
 export const PROVISION_STATES = [
   'pendiente',
   'en_curso',

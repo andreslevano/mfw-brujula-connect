@@ -1,4 +1,4 @@
-import { roleSchema, tenantIdSchema, type Role } from '@brujula/shared/domain';
+import { MFW_CUSTOMER_ID, roleSchema, tenantIdSchema, type Role } from '@brujula/shared/domain';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
@@ -13,8 +13,10 @@ export interface Session {
   uid: string;
   email: string;
   role: Role;
-  /** Solo en `client_admin`: el único cliente que puede ver. */
+  /** Solo en `client_admin`: el único cliente final que puede ver. */
   tenantId: string | null;
+  /** Cliente cuyos datos ve la sesión (ADR 0026). Toda lectura y acción de la consola se limita a él. */
+  customerId: string;
 }
 
 /** Lee el tenant de Identity Platform sin verificar: solo sirve para elegir con quién verificar la cookie. */
@@ -38,13 +40,14 @@ export async function verifySession(cookie: string | undefined): Promise<Session
     const role = roleSchema.safeParse(token.role);
     if (!role.success) return null;
     const base = { uid: token.uid, email: token.email ?? '', role: role.data };
-    if (role.data !== 'client_admin') return idp ? null : { ...base, tenantId: null };
+    // El personal de MFW es, hasta que lleguen los roles por cliente, personal de MobilityForWork.
+    if (role.data !== 'client_admin') return idp ? null : { ...base, tenantId: null, customerId: MFW_CUSTOMER_ID };
 
     const tenantId = tenantIdSchema.safeParse(token.brujula_tenant_id);
     if (!tenantId.success || !idp) return null;
     const tenant = await db.activeTenant(tenantId.data);
     // El claim tiene que coincidir con el tenant de Identity Platform que consta en Firestore.
-    return tenant?.idp_tenant_id === idp ? { ...base, tenantId: tenantId.data } : null;
+    return tenant?.idp_tenant_id === idp ? { ...base, tenantId: tenantId.data, customerId: tenant.customer_id } : null;
   } catch {
     return null;
   }

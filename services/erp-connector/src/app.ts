@@ -7,7 +7,7 @@ import {
   type CallerVerifier,
   type Logger,
   type PayloadStore,
-  type ProcessedEvents,
+  type ProcessedEvents, type CustomerRegistry,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -24,6 +24,7 @@ export function buildErpConnector(deps: {
   logger: Logger;
   verifier: CallerVerifier;
   processed: ProcessedEvents;
+  customers: CustomerRegistry;
   payloads: PayloadStore;
   connector: ErpConnector;
 }): FastifyInstance {

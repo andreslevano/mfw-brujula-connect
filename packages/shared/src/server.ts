@@ -1,6 +1,7 @@
 import Fastify, { LogController, type FastifyBaseLogger, type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
 import type { CallerVerifier } from './auth.js';
+import type { CustomerRegistry } from './customers.js';
 import type { PayloadStore } from './blobs.js';
 import { resolvePayload } from './bus.js';
 import { envelopeSchema, type Envelope } from './envelope.js';
@@ -57,6 +58,13 @@ export interface PushHandlerDeps {
   logger: Logger;
   processed: ProcessedEvents;
   payloads: PayloadStore;
+  /** Registro cliente final → cliente: la pareja del sobre se comprueba en cada salto (ADR 0026). */
+  customers: CustomerRegistry;
+}
+
+export interface PushOptions {
+  /** Solo donde se crean clientes finales (`control.cliente`): admite uno que aún no existe. */
+  allowNewTenant?: boolean;
 }
 
 /**
@@ -68,6 +76,7 @@ export function registerPush(
   topic: Topic,
   deps: PushHandlerDeps,
   handler: (event: Envelope, payload: unknown, log: Logger) => Promise<void>,
+  opts: PushOptions = {},
 ): void {
   app.post(`/pubsub/${topic}`, async (req, reply) => {
     const push = pushSchema.parse(req.body);
@@ -78,7 +87,13 @@ export function registerPush(
       deps.logger.error({ topic, message_id: push.message.messageId }, 'mensaje sin un sobre válido: acabará en la DLQ');
       return reply.code(400).send({ error: 'invalid_envelope' });
     }
-    const log = deps.logger.child({ topic, trace_id: event.trace_id, tenant_id: event.tenant_id, event_id: event.event_id });
+    const log = deps.logger.child({ topic, trace_id: event.trace_id, customer_id: event.customer_id, tenant_id: event.tenant_id, event_id: event.event_id });
+    const scope = await deps.customers.check(event);
+    if (scope === 'ajeno' || (scope === 'nuevo' && !opts.allowNewTenant)) {
+      // Se confirma para que no se reintente: no se procesa nada y queda el evento de seguridad.
+      log.error({ alert: 'security_event', code: scope === 'ajeno' ? 'cliente_ajeno' : 'cliente_final_desconocido' }, 'evento con un cliente que no corresponde: descartado');
+      return reply.code(204).send();
+    }
     const claim = await deps.processed.claim(event.event_id);
     if (claim === 'duplicado') {
       log.info('evento duplicado descartado');

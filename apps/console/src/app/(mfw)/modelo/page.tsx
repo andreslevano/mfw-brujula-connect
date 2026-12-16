@@ -13,8 +13,8 @@ export const metadata: Metadata = { title: 'Modelo canónico' };
 const STATUS = { propuesto: ['Propuesto', 'warning'], aprobado: ['Aprobado', 'success'], rechazado: ['Rechazado', 'neutral'] } as const;
 
 export default async function Modelo() {
-  const { role } = await requireStaff();
-  const [mappings, tenants] = await Promise.all([listMappings(), listTenants()]);
+  const { role, customerId } = await requireStaff();
+  const [mappings, tenants] = await Promise.all([listMappings(customerId), listTenants(customerId)]);
   const names = new Map(tenants.map((t) => [t.id, t.name]));
   const order = { propuesto: 0, rechazado: 1, aprobado: 2 };
   const fields = mappings.flatMap((m) => m.fields.map((f) => ({ ...f, m }))).sort((a, b) => order[a.status] - order[b.status]);

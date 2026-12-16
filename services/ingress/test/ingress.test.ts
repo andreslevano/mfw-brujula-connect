@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { createLogger, HEADER_SIGNATURE, signedHeaders, type Logger } from '@brujula/shared';
+import { createLogger, HEADER_SIGNATURE, MFW_CUSTOMER_ID, signedHeaders, type Logger } from '@brujula/shared';
 import { MemoryBus, MemoryLineageStore, MemoryNonceStore, MemorySecretStore } from '@brujula/shared/testing';
 import type { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildIngress } from '../src/app.js';
 
 const MFW = 'test-only-secret-mfw';
+/** Registro de prueba: `tn_a` es de MobilityForWork y `tn_b` de otro cliente. */
+const OWNERS: Record<string, string> = { tn_a: MFW_CUSTOMER_ID, tn_b: 'cus_otro-cliente' };
 const TENANT_A = 'test-only-secret-a';
 const notice = { model: 'product.product', id: 4812, write_date: '2026-12-13 10:24:08', action: 'write' };
 const partner = { ...notice, model: 'res.partner' };
@@ -32,6 +34,7 @@ beforeEach(async () => {
     secrets,
     nonces: new MemoryNonceStore(),
     lineage,
+    customers: { customerOf: async (t: string) => OWNERS[t] ?? null },
     quarantineForeignTenant: quarantine,
     rateLimitPerMinute: 50,
   });
@@ -103,6 +106,24 @@ describe('rutas y validación', () => {
     const res = await post('/hooks/product/norte', b, signedHeaders('test-only-secret-norte', b));
     expect(res.statusCode).toBe(202);
     expect(bus.published[0]).toMatchObject({ topic: 'data.resultado', event: { origin: 'product:norte', object_key: 'MAT-1' } });
+  });
+
+  it('el cliente del sobre sale del registro: MFW en Odoo MFW y el dueño del cliente final en el ERP', async () => {
+    const b = JSON.stringify(notice);
+    expect((await post('/hooks/erp/tn_a', b, signedHeaders(TENANT_A, b))).statusCode).toBe(202);
+    const p = JSON.stringify(partner);
+    expect((await post('/hooks/odoo-mfw', p, signedHeaders(MFW, p))).statusCode).toBe(202);
+    expect(bus.published.map((x) => x.event.customer_id)).toEqual([MFW_CUSTOMER_ID, MFW_CUSTOMER_ID]);
+    expect(lineage.rows.filter((r) => r.action === 'recepcion').map((r) => r.customer_id)).toEqual([MFW_CUSTOMER_ID, MFW_CUSTOMER_ID]);
+  });
+
+  it('un resultado de un producto de MFW para un cliente final de otro cliente no entra', async () => {
+    for (const tenant of ['tn_b', 'tn_desconocido']) {
+      const b = JSON.stringify({ tenant_id: tenant, object: 'huella', key: 'MAT-1', version: 1, occurred_at: '2026-12-13T10:24:08Z', data: { kg_co2e: 1 } });
+      const res = await post('/hooks/product/norte', b, signedHeaders('test-only-secret-norte', b));
+      expect(res.statusCode, tenant).toBe(400);
+    }
+    expect(bus.published).toHaveLength(0);
   });
 
   it('el secreto de un tenant no sirve para otro, exista o no', async () => {

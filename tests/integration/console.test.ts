@@ -98,6 +98,47 @@ describe('roles en la consola', () => {
   });
 });
 
+describe('aislamiento entre clientes en la consola', () => {
+  const OTHER = 'cus_test-only-ajeno';
+  const FOREIGN = 'tn_test-only-ajeno-dos';
+  const NOT_FOUND = 'No existe o no es de tu cuenta.';
+  let data: typeof import('../../apps/console/src/lib/data.js');
+
+  beforeAll(async () => {
+    data = await import('../../apps/console/src/lib/data.js');
+    const now = new Date().toISOString();
+    await p.db.tenant(FOREIGN).set({
+      customer_id: OTHER, name: 'Ajeno Dos', tax_id: 'B00000000', country: 'ES', admin_email: null, odoo_mfw_partner_id: 900_002,
+      idp_tenant_id: null, status: 'activo', contracted: ['manglai'], created_at: now, updated_at: now,
+      baja_started_at: null, baja_completed_at: null, sessions_revoked_at: null, erp_disabled_at: null,
+    });
+    await p.db.tasks.doc('test-only-tarea-ajena').set({
+      customer_id: OTHER, tenant_id: FOREIGN, product: 'manglai', kind: 'alta', title: 'Tarea ajena', detail: 'x', status: 'abierta',
+      created_at: now, done_by: null, done_at: null,
+    });
+  });
+
+  it('el personal de MFW no ve clientes finales ni tareas de otro cliente', async () => {
+    await loginStaff('mfw_admin');
+    const s = await verifySession(jar.get('__session')?.value);
+    expect(s?.customerId).toBe('cus_mobilityforwork');
+    const tenants = await data.listTenants('cus_mobilityforwork');
+    expect(tenants.map((t) => t.id)).toEqual(expect.arrayContaining([A, B]));
+    expect(tenants.some((t) => t.id === FOREIGN)).toBe(false);
+    expect(await data.getTenant('cus_mobilityforwork', FOREIGN)).toBeNull();
+    expect((await data.listTasks('cus_mobilityforwork')).some((t) => t.tenant_id === FOREIGN)).toBe(false);
+    expect((await data.counts(OTHER)).tasks).toBe(1);
+  });
+
+  it('una acción sobre algo de otro cliente responde como si no existiera, y no toca nada', async () => {
+    await loginStaff('mfw_admin');
+    expect(await actions.completeTask(null, form({ id: 'test-only-tarea-ajena' }))).toEqual({ ok: false, message: NOT_FOUND });
+    expect(await actions.retryProvision(null, form({ tenant: FOREIGN, product: 'manglai' }))).toEqual({ ok: false, message: NOT_FOUND });
+    expect(await actions.rotateErp(null, form({ tenant: FOREIGN }))).toEqual({ ok: false, message: NOT_FOUND });
+    expect((await p.db.tasks.doc('test-only-tarea-ajena').get()).data()?.status).toBe('abierta');
+  });
+});
+
 describe('portal', () => {
   const erp = (over = {}): FormData => form({ odoo_url: 'http://127.0.0.1:5201/uno', service_user: 'brujula', api_key: 'test-only-erp-uno', ...over });
 

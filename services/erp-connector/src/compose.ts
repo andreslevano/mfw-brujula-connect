@@ -5,10 +5,12 @@ import {
   createLogger,
   createPayloadStore,
   createSecretStore,
+  CustomerRegistry,
   InternalClient,
   loadRuntime,
   ProcessedEvents,
   PubSubBus,
+  withCustomers,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -22,18 +24,20 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
   const c = config.parse(env);
   const logger = createLogger('erp-connector');
   const db = createDb(rt);
+  const customers = new CustomerRegistry(db);
   const payloads = createPayloadStore(rt);
   const pipeline = new InternalClient(rt, 'pipeline', c.PIPELINE_URL);
   return buildErpConnector({
     logger,
     verifier: createCallerVerifier(rt, env),
     processed: new ProcessedEvents(db.fs, 'erp-connector'),
+    customers,
     payloads,
     connector: new ErpConnector({
       db,
       bus: new PubSubBus(rt.project, payloads),
       secrets: createSecretStore(rt),
-      lineage: createLineageStore(rt),
+      lineage: withCustomers(createLineageStore(rt), customers),
       logger,
       pipeline: {
         ensureMappings: async (tenantId, object, samples) => {

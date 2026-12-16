@@ -1,4 +1,4 @@
-import { createDb, loadRuntime, type Product, type Role } from '@brujula/shared';
+import { createDb, loadRuntime, migrateToCustomers, type Product, type Role } from '@brujula/shared';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FAKE, local, type Ports } from './config.js';
@@ -63,6 +63,8 @@ function erpData(db: string): Record<string, Rec[]> {
 export async function seed(fakes: Fakes, ports: Ports): Promise<void> {
   const rt = loadRuntime();
   const db = createDb(rt);
+  // Como en prd: el cliente MobilityForWork existe antes que sus clientes finales (ADR 0026).
+  await migrateToCustomers(db);
   const auth = getAuth(initializeApp({ projectId: rt.project }, 'seed'));
   for (const u of STAFF) {
     const user = await auth.createUser({ email: u.email, emailVerified: true });

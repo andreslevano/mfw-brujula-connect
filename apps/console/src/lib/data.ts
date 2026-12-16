@@ -25,49 +25,63 @@ async function enrich(t: WithId<Tenant>): Promise<TenantRow> {
   };
 }
 
-export const listTenants = cache(async (): Promise<TenantRow[]> => {
+/*
+ * Aislamiento por cliente (ADR 0026, regla 13): toda lectura recibe el cliente de la sesión y solo devuelve lo suyo.
+ * Se filtra al leer y no con `where`: hasta que la migración rellene `customer_id`, los documentos antiguos no lo
+ * llevan y el esquema los lee como de MobilityForWork. Con la migración hecha, el filtro pasa a la consulta.
+ */
+const mine = <T extends { customer_id: string }>(customerId: string) => (d: T): boolean => d.customer_id === customerId;
+
+export const listTenants = cache(async (customerId: string): Promise<TenantRow[]> => {
   const snap = await services().db.tenants.orderBy('name').get();
-  return Promise.all(snap.docs.map((d) => enrich(withId(d))));
+  return Promise.all(snap.docs.map(withId).filter(mine(customerId)).map(enrich));
 });
 
-export async function getTenant(id: string): Promise<TenantRow | null> {
+export async function getTenant(customerId: string, id: string): Promise<TenantRow | null> {
   const d = await services().db.tenant(id).get();
   const data = d.data();
-  return data ? enrich({ id: d.id, ...data }) : null;
+  return data && data.customer_id === customerId ? enrich({ id: d.id, ...data }) : null;
 }
 
-export async function getErpConnection(tenantId: string) {
+/** ¿Es este cliente final del cliente de la sesión? Lo usa toda acción que lo recibe de un formulario. */
+export async function ownsTenant(customerId: string, tenantId: string): Promise<boolean> {
+  return (await services().db.tenant(tenantId).get()).data()?.customer_id === customerId;
+}
+
+export async function getErpConnection(customerId: string, tenantId: string) {
+  if (!(await ownsTenant(customerId, tenantId))) return null;
   return (await services().db.erpConnection(tenantId).get()).data() ?? null;
 }
 
-export const openQuarantine = cache(async (tenantId?: string): Promise<WithId<Quarantine>[]> => {
+export const openQuarantine = cache(async (customerId: string, tenantId?: string): Promise<WithId<Quarantine>[]> => {
   let q = services().db.quarantine.where('status', '==', 'abierta');
   if (tenantId) q = q.where('tenant_id', '==', tenantId);
-  return (await q.orderBy('updated_at', 'desc').limit(300).get()).docs.map(withId);
+  return (await q.orderBy('updated_at', 'desc').limit(300).get()).docs.map(withId).filter(mine(customerId));
 });
 
-export const listParked = cache(async (tenantId?: string): Promise<WithId<Parked>[]> => {
+export const listParked = cache(async (customerId: string, tenantId?: string): Promise<WithId<Parked>[]> => {
   let q = services().db.parked.orderBy('created_at', 'desc');
   if (tenantId) q = q.where('tenant_id', '==', tenantId);
-  return (await q.limit(300).get()).docs.map(withId);
+  return (await q.limit(300).get()).docs.map(withId).filter(mine(customerId));
 });
 
-export const listTasks = cache(async (): Promise<WithId<Task>[]> =>
-  (await services().db.tasks.orderBy('created_at', 'desc').limit(200).get()).docs.map(withId),
+export const listTasks = cache(async (customerId: string): Promise<WithId<Task>[]> =>
+  (await services().db.tasks.orderBy('created_at', 'desc').limit(200).get()).docs.map(withId).filter(mine(customerId)),
 );
 
-export async function listMappings(): Promise<WithId<Mapping>[]> {
-  return (await services().db.mappings.get()).docs.map(withId);
+export async function listMappings(customerId: string): Promise<WithId<Mapping>[]> {
+  return (await services().db.mappings.get()).docs.map(withId).filter(mine(customerId));
 }
 
-export async function counts(): Promise<{ quarantine: number; parked: number; tasks: number }> {
+export async function counts(customerId: string): Promise<{ quarantine: number; parked: number; tasks: number }> {
   const { db } = services();
   const [q, p, t] = await Promise.all([
-    db.quarantine.where('status', '==', 'abierta').count().get(),
-    db.parked.count().get(),
-    db.tasks.where('status', '==', 'abierta').count().get(),
+    db.quarantine.where('status', '==', 'abierta').get(),
+    db.parked.get(),
+    db.tasks.where('status', '==', 'abierta').get(),
   ]);
-  return { quarantine: q.data().count, parked: p.data().count, tasks: t.data().count };
+  const n = (snap: { docs: { data(): { customer_id: string } }[] }): number => snap.docs.filter((d) => d.data().customer_id === customerId).length;
+  return { quarantine: n(q), parked: n(p), tasks: n(t) };
 }
 
 /** Usuarios del cliente en Identity Platform. */
@@ -87,9 +101,10 @@ export interface FlowRow extends LineageRow {
   latencyMs: number | null;
 }
 
-export async function listFlows(filter: { tenantId?: string; result?: string }): Promise<FlowRow[]> {
+export async function listFlows(customerId: string, filter: { tenantId?: string; result?: string }): Promise<FlowRow[]> {
   const { lineage } = services();
   const rows = await lineage.query({
+    customerId,
     tenantId: filter.tenantId, actions: FLOW_ACTIONS, results: filter.result ? [filter.result] : undefined, limit: 600,
   });
   // `qaqc ok` no es un final: lo sigue su entrega.
@@ -101,7 +116,7 @@ export async function listFlows(filter: { tenantId?: string; result?: string }):
   }).slice(0, 150);
   const since = finals.at(-1)?.ts;
   const received = since
-    ? await lineage.query({ actions: ['recepcion'], since: new Date(Date.parse(since) - 3_600_000).toISOString(), limit: 5_000 })
+    ? await lineage.query({ customerId, actions: ['recepcion'], since: new Date(Date.parse(since) - 3_600_000).toISOString(), limit: 5_000 })
     : [];
   const start = new Map(received.map((r) => [r.trace_id, Date.parse(r.ts)]));
   return finals.map((r) => {
@@ -114,8 +129,8 @@ export async function listFlows(filter: { tenantId?: string; result?: string }):
 export const keyHash = (key: string): string => sha256Hex(key).slice(0, 16);
 
 /** Recorrido de un registro: pasos comunes de la traza más los del propio registro, en orden. */
-export async function getTrace(traceId: string, hash: string | null): Promise<LineageRow[]> {
-  const rows = await services().lineage.query({ traceId, limit: 5_000 });
+export async function getTrace(customerId: string, traceId: string, hash: string | null): Promise<LineageRow[]> {
+  const rows = await services().lineage.query({ customerId, traceId, limit: 5_000 });
   return rows
     .filter((r) => !hash || (r.object_key !== null && keyHash(r.object_key) === hash) || r.object_key === null || r.component === 'ingress' || r.component === 'orchestrator' || (r.component === 'erp-connector' && r.action === 'lectura_erp' && /^\d+$/.test(r.object_key ?? '')))
     .reverse();

@@ -26,7 +26,7 @@ export class PubSubBus implements EventBus {
       await topic.publishMessage({
         json: e,
         orderingKey,
-        attributes: { event_id: e.event_id, tenant_id: e.tenant_id, trace_id: e.trace_id, event_type: e.event_type },
+        attributes: { event_id: e.event_id, customer_id: e.customer_id, tenant_id: e.tenant_id, trace_id: e.trace_id, event_type: e.event_type },
       });
     } catch (err) {
       // Tras un fallo el cliente bloquea la clave de orden hasta que se reanuda.

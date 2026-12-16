@@ -1,6 +1,10 @@
 /**
- * Textos de la web comercial y del acceso, en español e inglés. El acceso es solo por invitación (ADR 0025).
- * Lo que se afirma sale de docs/definicion/BRUJULA-DEFINICION.md: nada de precios, clientes ni plazos inventados.
+ * Textos de la web pública y del acceso, en español e inglés, con la misma estructura en los dos.
+ * Brújula Connect es una plataforma de integración de MAD Cloud (v1.4). Reglas:
+ * - Sin nombres de clientes: solo se añaden referencias con permiso escrito.
+ * - Sin superlativos, cifras inventadas, precios ni plazos.
+ * - Lo que se anuncia como disponible sale del catálogo (`@brujula/shared/catalog`), nunca de aquí.
+ * - El acceso es por invitación (ADR 0025); la unión por dominio, solo con `SITE_FLAGS.domainJoin`.
  */
 export type Lang = 'es' | 'en';
 
@@ -9,82 +13,91 @@ export const SITE_PATH: Record<Lang, { home: string; access: string; login: stri
   en: { home: '/en', access: '/en#start', login: '/login?lang=en' },
 };
 
+/** Contacto para pedir una demo. Va en la web pública a petición de MAD Cloud. */
+const DEMO_EMAIL = 'andres.levano@madcloudconsulting.com';
+const mailto = (subject: string): string => `mailto:${DEMO_EMAIL}?subject=${encodeURIComponent(subject)}`;
+
 export const COPY = {
   es: {
     meta: {
-      title: 'Brújula Connect · Tu Odoo conectado con las soluciones de MFW',
-      description: 'Hub de integración de MobilityForWork: conecta tu Odoo con Avocat, Norte, Sur, WM Suite y Manglai, valida cada registro y deja rastro de todo.',
+      title: 'Brújula Connect · Plataforma de integración',
+      description:
+        'Conecta un sistema de origen con todos tus sistemas de destino. Brújula valida los datos antes de entregarlos, devuelve los resultados al origen y deja rastro de cada movimiento. Operada por MAD Cloud.',
+      locale: 'es_ES',
     },
-    nav: { what: 'Qué hace', offer: 'Qué incluye', scope: 'Alcance', security: 'Seguridad', login: 'Entrar', access: 'Cómo acceder', other: 'English', skip: 'Saltar al contenido', menu: 'Secciones' },
+    nav: { what: 'Qué hace', how: 'Cómo funciona', systems: 'Sistemas', security: 'Seguridad', start: 'Cómo acceder', login: 'Entrar', demo: 'Solicitar una demo', other: 'English', skip: 'Saltar al contenido', menu: 'Secciones' },
     hero: {
-      eyebrow: 'Hub de integración de MobilityForWork',
-      title: 'Tu Odoo, conectado con cada solución que contratas',
-      lead: 'Brújula Connect lleva los datos de tu ERP a Avocat, Norte, Sur, WM Suite y Manglai, los valida antes de entregarlos, devuelve a tu Odoo los resultados y deja rastro de cada movimiento.',
-      primary: 'Cómo conseguir acceso',
-      secondary: 'Entrar',
-      note: 'El acceso es solo por invitación de MFW: nadie puede crear una cuenta por su cuenta.',
+      eyebrow: 'Plataforma de integración',
+      title: 'Un origen, todos tus destinos. Datos validados y con rastro',
+      lead: 'Brújula Connect lleva los datos de tu sistema de origen (Odoo, SAP, Oracle, Dynamics…) a cada sistema que usas. Los valida antes de entregarlos, devuelve los resultados al origen y deja rastro de cada movimiento. Cada empresa configura sus propias conexiones.',
+      demo: 'Solicitar una demo',
+      demoHref: mailto('Demo de Brújula Connect'),
+      login: 'Entrar',
+      note: 'El acceso es por invitación: no hay registro público.',
     },
     what: {
       title: 'Qué hace',
-      intro: 'Cinco flujos cubren la vida de un cliente, desde el alta hasta la baja.',
-      flows: [
-        { title: 'Alta', body: 'Cuando MFW te da de alta, Brújula crea tu cuenta en cada solución contratada y tu acceso al portal. Si una solución no responde, el alta sigue y se reintenta.' },
-        { title: 'Dato maestro', body: 'Materiales, proveedores, listas de materiales y almacenes viajan de tu Odoo a cada solución, validados y solo con los campos que esa solución necesita.' },
-        { title: 'Retorno de resultados', body: 'Lo que calculan las soluciones vuelve a tu Odoo, en campos propios de Brújula: nunca se tocan los tuyos.' },
-        { title: 'Baja', body: 'Si dejas de usar una solución o te das de baja, el acceso se corta y tus datos dejan de fluir.' },
-        { title: 'Carga inicial', body: 'Al conectar tu ERP, Brújula hace una primera carga y te da un informe de calidad: qué está listo y qué hay que corregir.' },
-      ],
-    },
-    offer: {
-      title: 'Qué incluye',
+      intro: 'Seis capacidades, las mismas para cualquier origen y cualquier destino.',
       items: [
-        { title: 'Calidad en cada registro', body: 'Reglas automáticas antes de entregar nada. Lo que no las cumple queda en cuarentena, con el motivo, y se vuelve a procesar solo cuando lo corriges en Odoo.' },
-        { title: 'Contratos de datos', body: 'Cada solución recibe solo los campos que necesita. Lo demás no sale de Brújula.' },
-        { title: 'Portal para tu empresa', body: 'Conecta tu ERP, rota o revoca su clave cuando quieras y consulta la calidad de tus datos.' },
-        { title: 'Trazabilidad completa', body: 'Cada evento queda registrado con su recorrido, de tu ERP a la solución y de vuelta.' },
-        { title: 'Mapping asistido por IA', body: 'La IA propone cómo encajan tus campos con el modelo común. Solo propone: no corrige tus datos y siempre decide una persona.' },
-        { title: 'Operación por MFW', body: 'Monitorización, reintentos automáticos y alertas al equipo de MFW cuando algo falla.' },
+        { title: 'Conecta tu origen', body: 'Conectas tu sistema de origen una vez. Su credencial se guarda cifrada y puedes rotarla o revocarla cuando quieras.' },
+        { title: 'Mapea y valida', body: 'Defines cómo encajan tus campos con el modelo común. Cada registro pasa reglas de calidad antes de salir; el que no las cumple queda en cuarentena, con el motivo.' },
+        { title: 'Entrega a cada destino por separado', body: 'Cada destino recibe solo los campos que necesita. Si uno no responde, los demás siguen y el que falla se reintenta.' },
+        { title: 'Devuelve los resultados', body: 'Lo que calculan los destinos vuelve a tu origen, en campos reservados para Brújula: los tuyos no se tocan.' },
+        { title: 'Traza todo', body: 'Cada evento queda registrado con su recorrido, del origen a cada destino y de vuelta.' },
+        { title: 'Versiona y vuelve atrás', body: 'Cada cambio de configuración es una versión nueva. Puedes compararla con la anterior y volver a ella.' },
       ],
     },
-    scope: {
-      title: 'Alcance',
-      inTitle: 'Incluido',
-      in: [
-        'Tu ERP Odoo 19 como origen de los datos.',
-        'Las cinco soluciones del portafolio MFW: Avocat, Norte, Sur, WM Suite y Manglai.',
-        'Datos maestros: materiales, proveedores, listas de materiales, almacenes y unidades de medida.',
-        'Resultados de las soluciones de vuelta a tu Odoo.',
-        'Altas, cambios y bajas de clientes desde el Odoo de MFW.',
+    how: {
+      title: 'Cómo funciona',
+      intro: 'Los mismos pasos que sigues en la consola.',
+      steps: [
+        { title: 'Añade el origen', body: 'Conecta tu sistema de origen y prueba la conexión.' },
+        { title: 'Añade los destinos', body: 'Elige en el catálogo los sistemas que recibirán los datos.' },
+        { title: 'Mapea y valida', body: 'Revisa el mapping de cada destino y las reglas de calidad. La IA puede proponer un mapping; decide siempre una persona.' },
+        { title: 'Prueba y publica', body: 'Un ensayo te enseña qué saldría, sin entregar nada. Después publicas la versión.' },
+        { title: 'Supervisa', body: 'Estado de cada destino, registros en cuarentena y la traza de cada registro.' },
       ],
-      outTitle: 'Qué no es',
-      out: [
-        'Un ERP ni un gestor de datos maestros: no es dueño de tus datos, solo los traduce, valida, enruta y traza.',
-        'Un data lake: tus datos pasan por Brújula; de ellos solo se guardan referencias, huellas (hashes) y el rastro de cada movimiento.',
-        'Un gestor de permisos por usuario: el acceso se define por cliente.',
-      ],
+    },
+    systems: {
+      title: 'Sistemas',
+      intro: 'Solo se puede publicar una conexión con sistemas disponibles. Los demás se pueden añadir a un borrador para dejar constancia.',
+      available: 'Disponible',
+      soon: 'Próximamente',
+      roles: { origen: 'Origen', destino: 'Destino' },
+      status: { WAITING_API: 'Esperando su API', PLANNED: 'Previsto' },
+      trademark: 'Los nombres de otros sistemas son marcas de sus dueños.',
     },
     security: {
       title: 'Seguridad',
+      intro: 'Operada por MAD Cloud.',
       items: [
-        'Cada aviso va firmado, con una ventana de 5 minutos y sin posibilidad de repetirlo.',
-        'La clave de tu ERP se guarda cifrada, caduca a los 90 días y puedes revocarla tú mismo.',
-        'En tu Odoo solo se escribe en campos propios de Brújula (x_brujula_*).',
-        'Alojado en la Unión Europea, en Google Cloud (Madrid).',
+        'Alojada en la Unión Europea, en Google Cloud (Madrid, europe-southwest1).',
+        'Las credenciales de tus sistemas se guardan cifradas y no se muestran nunca: ni en la consola ni en los registros.',
+        'Los datos de cada empresa están aislados: cada paso comprueba a qué empresa pertenece cada evento.',
+        'Cada aviso entrante va firmado, con una ventana de 5 minutos y sin posibilidad de repetirlo.',
+        'Auditoría: cada movimiento de datos queda registrado con su recorrido y, si lo lanza una persona, con quién.',
         'Sin contraseñas: entras con un enlace de un solo uso que te llega por email.',
       ],
     },
     start: {
-      title: 'Cómo empezar',
-      steps: ['MFW te invita: te llega un enlace personal, para tu email.', 'Al abrirlo, recibes en ese email un enlace de acceso de un solo uso.', 'Entras con él, sin contraseña. Si no tienes invitación, pídela a tu contacto en MFW.'],
-      cta: 'Entrar',
+      title: 'Cómo acceder',
+      steps: [
+        'El administrador de tu empresa en Brújula, o MAD Cloud, te invita: te llega un enlace personal para tu email.',
+        'Al abrirlo, recibes en ese email un enlace de acceso de un solo uso.',
+        'Entras con él, sin contraseña.',
+      ],
+      domain: 'Si tu empresa ha verificado su dominio, puedes unirte con tu email de empresa como lector. Tu administrador puede darte después otro rol.',
+      note: 'No hay registro público. Si tu empresa todavía no usa Brújula, solicita una demo.',
+      demo: 'Solicitar una demo',
+      login: 'Entrar',
     },
-    footer: 'Brújula Connect es el hub de integración de MobilityForWork (MFW), operado por MAD Cloud.',
+    footer: 'Brújula Connect es una plataforma de integración operada por MAD Cloud.',
 
     login: {
       console: 'Entra en Brújula',
       portal: 'Entra en tu portal',
       noAccount: '¿No tienes cuenta?',
-      access: 'El acceso es por invitación de MFW',
+      access: 'El acceso es por invitación',
       error: 'No se ha podido abrir la sesión. Pide un enlace nuevo.',
       form: {
         email: 'Email',
@@ -100,79 +113,84 @@ export const COPY = {
   },
   en: {
     meta: {
-      title: 'Brújula Connect · Your Odoo connected to the MFW solutions',
-      description: 'MobilityForWork’s integration hub: connects your Odoo to Avocat, Norte, Sur, WM Suite and Manglai, validates every record and keeps a full trail.',
+      title: 'Brújula Connect · Integration platform',
+      description:
+        'Connect one source system to every target system you use. Brújula validates data before delivery, returns results to the source and keeps a trail of every move. Operated by MAD Cloud.',
+      locale: 'en_GB',
     },
-    nav: { what: 'What it does', offer: 'What’s included', scope: 'Scope', security: 'Security', login: 'Sign in', access: 'How to get access', other: 'Español', skip: 'Skip to content', menu: 'Sections' },
+    nav: { what: 'What it does', how: 'How it works', systems: 'Systems', security: 'Security', start: 'How to get access', login: 'Sign in', demo: 'Request a demo', other: 'Español', skip: 'Skip to content', menu: 'Sections' },
     hero: {
-      eyebrow: 'MobilityForWork integration hub',
-      title: 'Your Odoo, connected to every solution you subscribe to',
-      lead: 'Brújula Connect takes the data in your ERP to Avocat, Norte, Sur, WM Suite and Manglai, validates it before delivery, brings the results back to your Odoo and keeps a trail of every move.',
-      primary: 'How to get access',
-      secondary: 'Sign in',
-      note: 'Access is by MFW invitation only: nobody can create an account on their own.',
+      eyebrow: 'Integration platform',
+      title: 'One source, every destination. Validated, traceable data',
+      lead: 'Brújula Connect takes the data in your source system (Odoo, SAP, Oracle, Dynamics…) to every system you use. It validates the data before delivery, returns results to the source and keeps a trail of every move. Each company configures its own connections.',
+      demo: 'Request a demo',
+      demoHref: mailto('Brújula Connect demo'),
+      login: 'Sign in',
+      note: 'Access is by invitation: there is no public sign-up.',
     },
     what: {
       title: 'What it does',
-      intro: 'Five flows cover a customer’s whole lifecycle, from onboarding to offboarding.',
-      flows: [
-        { title: 'Onboarding', body: 'When MFW onboards you, Brújula creates your account in every solution you subscribe to, plus your portal access. If a solution is down, onboarding carries on and retries.' },
-        { title: 'Master data', body: 'Materials, suppliers, bills of materials and warehouses flow from your Odoo to each solution, validated and with only the fields that solution needs.' },
-        { title: 'Results back', body: 'What the solutions calculate comes back to your Odoo, in Brújula’s own fields: yours are never touched.' },
-        { title: 'Offboarding', body: 'When you stop using a solution or leave, access is cut and your data stops flowing.' },
-        { title: 'Initial load', body: 'When you connect your ERP, Brújula runs a first load and gives you a quality report: what’s ready and what needs fixing.' },
-      ],
-    },
-    offer: {
-      title: 'What’s included',
+      intro: 'Six capabilities, the same for any source and any target.',
       items: [
-        { title: 'Quality on every record', body: 'Automatic rules before anything is delivered. Records that fail are quarantined with the reason, and reprocessed on their own once you fix them in Odoo.' },
-        { title: 'Data contracts', body: 'Each solution receives only the fields it needs. Nothing else leaves Brújula.' },
-        { title: 'Portal for your company', body: 'Connect your ERP, rotate or revoke its key whenever you want and check the quality of your data.' },
-        { title: 'Full traceability', body: 'Every event is recorded with its full path, from your ERP to the solution and back.' },
-        { title: 'AI-assisted mapping', body: 'AI suggests how your fields match the common model. It only suggests: it never changes your data and a person always decides.' },
-        { title: 'Run by MFW', body: 'Monitoring, automatic retries and alerts to the MFW team when something breaks.' },
+        { title: 'Connect your source', body: 'You connect your source system once. Its credential is stored encrypted, and you can rotate or revoke it whenever you want.' },
+        { title: 'Map and validate', body: 'You define how your fields match the common model. Every record passes quality rules before it leaves; one that fails is quarantined, with the reason.' },
+        { title: 'Deliver to each target separately', body: 'Each target receives only the fields it needs. If one doesn’t respond, the others carry on and the failing one is retried.' },
+        { title: 'Return results', body: 'What the targets calculate comes back to your source, in fields reserved for Brújula: yours are never touched.' },
+        { title: 'Trace everything', body: 'Every event is recorded with its path, from the source to each target and back.' },
+        { title: 'Version and roll back', body: 'Every configuration change is a new version. You can compare it with the previous one and go back to it.' },
       ],
     },
-    scope: {
-      title: 'Scope',
-      inTitle: 'Included',
-      in: [
-        'Your Odoo 19 ERP as the source of data.',
-        'The five solutions in the MFW portfolio: Avocat, Norte, Sur, WM Suite and Manglai.',
-        'Master data: materials, suppliers, bills of materials, warehouses and units of measure.',
-        'Results from the solutions back to your Odoo.',
-        'Customer onboarding, changes and offboarding from MFW’s Odoo.',
+    how: {
+      title: 'How it works',
+      intro: 'The same steps you follow in the console.',
+      steps: [
+        { title: 'Add the source', body: 'Connect your source system and test the connection.' },
+        { title: 'Add the targets', body: 'Pick from the catalog the systems that will receive the data.' },
+        { title: 'Map and validate', body: 'Review each target’s mapping and the quality rules. AI can suggest a mapping; a person always decides.' },
+        { title: 'Dry-run and publish', body: 'A dry run shows what would be sent, without delivering anything. Then you publish the version.' },
+        { title: 'Monitor', body: 'Status of each target, quarantined records and the trace of every record.' },
       ],
-      outTitle: 'What it is not',
-      out: [
-        'An ERP or a master data manager: it doesn’t own your data, it only translates, validates, routes and traces it.',
-        'A data lake: your data passes through Brújula; all it keeps is references, fingerprints (hashes) and the trail of every move.',
-        'A per-user permission manager: access is defined per customer.',
-      ],
+    },
+    systems: {
+      title: 'Systems',
+      intro: 'A connection can only be published with available systems. The others can be added to a draft to record the intent.',
+      available: 'Available',
+      soon: 'Coming soon',
+      roles: { origen: 'Source', destino: 'Target' },
+      status: { WAITING_API: 'Waiting for its API', PLANNED: 'Planned' },
+      trademark: 'Other system names are trademarks of their owners.',
     },
     security: {
       title: 'Security',
+      intro: 'Operated by MAD Cloud.',
       items: [
-        'Every notification is signed, with a 5-minute window and no replays.',
-        'Your ERP key is stored encrypted, expires after 90 days and you can revoke it yourself.',
-        'In your Odoo it only writes to Brújula’s own fields (x_brujula_*).',
-        'Hosted in the European Union, on Google Cloud (Madrid).',
+        'Hosted in the European Union, on Google Cloud (Madrid, europe-southwest1).',
+        'Your systems’ credentials are stored encrypted and are never shown: not in the console, not in the logs.',
+        'Each company’s data is isolated: every step checks which company each event belongs to.',
+        'Every incoming notification is signed, with a 5-minute window and no replays.',
+        'Audit: every data movement is recorded with its path and, when a person starts it, who did.',
         'No passwords: you sign in with a one-time link sent to your email.',
       ],
     },
     start: {
-      title: 'How to get started',
-      steps: ['MFW invites you: you get a personal link, for your email.', 'When you open it, a one-time sign-in link is sent to that email.', 'You sign in with it, no password. No invitation? Ask your MFW contact.'],
-      cta: 'Sign in',
+      title: 'How to get access',
+      steps: [
+        'Your company’s Brújula admin, or MAD Cloud, invites you: you get a personal link for your email.',
+        'When you open it, a one-time sign-in link is sent to that email.',
+        'You sign in with it, no password.',
+      ],
+      domain: 'If your company has verified its domain, you can join with your work email as a viewer. Your admin can give you another role afterwards.',
+      note: 'There is no public sign-up. If your company doesn’t use Brújula yet, request a demo.',
+      demo: 'Request a demo',
+      login: 'Sign in',
     },
-    footer: 'Brújula Connect is MobilityForWork’s (MFW) integration hub, operated by MAD Cloud.',
+    footer: 'Brújula Connect is an integration platform operated by MAD Cloud.',
 
     login: {
       console: 'Sign in to Brújula',
       portal: 'Sign in to your portal',
       noAccount: 'No account yet?',
-      access: 'Access is by MFW invitation',
+      access: 'Access is by invitation',
       error: 'We couldn’t open your session. Ask for a new link.',
       form: {
         email: 'Email',

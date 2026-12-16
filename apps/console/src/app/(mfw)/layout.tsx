@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function MfwLayout({ children }: { children: ReactNode }) {
   const session = await requireStaff();
-  const n = await counts();
+  const n = await counts(session.customerId);
   const groups: NavGroup[] = [
     {
       label: 'Operación',

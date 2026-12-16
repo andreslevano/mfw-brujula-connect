@@ -27,10 +27,12 @@ env:
   TF_VAR_image_tag: ${{ github.sha }}
   TF_VAR_hooks_domain: ${{ vars.HOOKS_DOMAIN }}
   TF_VAR_console_domain: ${{ vars.CONSOLE_DOMAIN }}
-  TF_VAR_odoo_mfw_url: ${{ vars.ODOO_MFW_URL }}
-  TF_VAR_avocat_url: ${{ vars.AVOCAT_URL }}
-  TF_VAR_norte_url: ${{ vars.NORTE_URL }}
-  TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+  # Emails y URLs del ERP y de los productos van como secretos: GitHub los enmascara en el registro, que es público.
+  # Vacías, la conexión queda desactivada; el email de alertas es obligatorio (lo comprueba cada job de Terraform).
+  TF_VAR_odoo_mfw_url: ${{ secrets.ODOO_MFW_URL }}
+  TF_VAR_avocat_url: ${{ secrets.AVOCAT_URL }}
+  TF_VAR_norte_url: ${{ secrets.NORTE_URL }}
+  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
 
 jobs:
   ci:
@@ -87,6 +89,9 @@ jobs:
         with: { terraform_wrapper: false }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
+      # Sin el secreto, Terraform planificaría el canal de alertas con un email vacío.
+      - name: Comprobar secretos
+        run: '[ -n "$TF_VAR_alert_email" ] || { echo "Falta el secreto ALERT_EMAIL del repositorio"; exit 1; }'
       - run: terraform init -input=false > /dev/null
       # Salida a fichero: en el registro solo los títulos de error, si los hay, y los recuentos.
       - name: Plan (solo recuentos)
@@ -115,6 +120,8 @@ jobs:
           service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_wrapper: false }
+      - name: Comprobar secretos
+        run: '[ -n "$TF_VAR_alert_email" ] || { echo "Falta el secreto ALERT_EMAIL del repositorio"; exit 1; }'
       # Se vuelve a planificar y solo se aplica si los cambios son exactamente los aprobados (misma huella).
       - name: Aplicar lo aprobado (solo recuentos)
         working-directory: infra/terraform/envs/prd
