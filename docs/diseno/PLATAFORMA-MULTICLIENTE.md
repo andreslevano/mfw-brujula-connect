@@ -32,7 +32,7 @@ Cada punto lleva la propuesta por defecto que usa este diseño. Los marcados ⚠
 | C12 ⚠️ | **TOTP con enlace de email.** La documentación de Identity Platform admite MFA con todos los proveedores salvo teléfono, anónimo y Game Center, pero solo documenta ejemplos con email y contraseña. No sé si el emulador admite TOTP. | §17 (identidad) | Prueba técnica al empezar el PR 2: enlace de email y TOTP en el emulador. Si el emulador no lo admite: tests con tokens simulados y una comprobación tuya en prd. Si el enlace de email no admite TOTP, el plan B es entrar con Google Workspace de MAD Cloud y TOTP. | PR 2 |
 | C13 ⚠️ | **Google con dominio alojado (`hd`).** El token de Firebase no trae `hd`: el servidor no puede comprobarlo solo con él. | — | V1: entrada por dominio solo con enlace de email, porque basta con demostrar el buzón. Google con `hd` después, con una función de bloqueo `beforeSignIn` en Cloud Run que compruebe `hd` contra los dominios verificados. | PR 4b |
 | C14 🔒 ⚠️ | **Bootstrap del `platform_owner`.** El repositorio es público y sus registros también: el email no puede ir en un input del workflow. Además, la cuenta de despliegue no tiene hoy permiso para gestionar usuarios de Identity Platform. | Rules, IAM | Workflow `bootstrap-plataforma` con aprobación en el entorno `prd`. El email va en un secreto del entorno, `PLATFORM_OWNER_EMAIL`, y el registro solo dice «creada» o «ya existía». Lo ejecuta un job con el rol mínimo `roles/firebaseauth.admin`, concedido solo a la cuenta de ese job. | PR 2 |
-| C15 ⚠️ | **Cuentas que ya existen en el nivel de proyecto.** `andres.levano@mobilityforwork.es` (hoy `mfw_admin`) y la de Félix (`pending`) están en el nivel de proyecto, que pasa a ser solo de plataforma. Una cuenta no se mueve entre tenants. | — | Se crean de nuevo en el tenant de MFW por invitación. Las del nivel de proyecto se borran después, con un paso del bootstrap que primero lista y solo borra con confirmación explícita. Borrar no se puede deshacer. | Despliegue de PR 2 |
+| C15 ⚠️ | **Cuentas que ya existen en el nivel de proyecto.** tu cuenta de MFW (hoy `mfw_admin`) y la de Félix (`pending`) están en el nivel de proyecto, que pasa a ser solo de plataforma. Una cuenta no se mueve entre tenants. | — | Se crean de nuevo en el tenant de MFW por invitación. Las del nivel de proyecto se borran después, con un paso del bootstrap que primero lista y solo borra con confirmación explícita. Borrar no se puede deshacer. | Despliegue de PR 2 |
 | C16 ⚠️ | **Invitaciones a otros dominios.** «Otros dominios: solo por invitación», pero no dice quién puede invitar fuera del dominio. | — | `customer_admin` puede invitar a cualquier email (consultores, por ejemplo), y queda auditado. `platform_owner` puede restringirlo por cliente a «solo dominios verificados». | PR 2 |
 | C17 🔒 | **Baja en el dominio.** Si MFW borra un buzón, la cuenta de Brújula sigue viva hasta que caduca la sesión; si se retira un dominio, los que entraron por él siguen dentro. | — | Sesiones de 4 horas en clientes y de 1 hora en plataforma, comprobadas en cada petición. Retirar un dominio o suspender a un cliente revoca sus sesiones. Una cuenta que entró por dominio y lleva 90 días sin entrar se desactiva. | PR 4 |
 | C18 | **Un solo proyecto para todos los clientes.** El aislamiento depende del código (filtros por cliente), no de proyectos ni claves separadas. Hay una sola clave KMS. | ADR 0008 | Se acepta para la v1, con un test de aislamiento en cada salto. CMEK por cliente y cuotas por cliente, más adelante (ADR 0026). | — |
@@ -253,7 +253,7 @@ Los miembros se guardan en Firestore además de en los claims, para listar, audi
 - **Plantilla de conexión «cliente final MFW»:** Odoo del cliente final → Avocat y Norte con los contratos de §9.1; Sur, Manglai y WM Suite en borrador.
   - Se aplica en el alta (flujo A).
   - Se activa cliente final a cliente final, tras la prueba de paridad.
-- **Primer `customer_admin`:** `andres.levano@mobilityforwork.es`, invitado por el `platform_owner`. Félix, después, también como `customer_admin`.
+- **Primer `customer_admin`:** tu cuenta de MFW, invitada por el `platform_owner`. Los emails reales no se escriben en el repositorio, que es público. Félix, después, también como `customer_admin`.
 
 ---
 
@@ -314,7 +314,7 @@ Cada PR sale de `dev`, pasa `npm run verify` y se revisa antes de fusionarse. Na
 1. **Tras 1 a 3:**
    - bootstrap de tu cuenta de plataforma;
    - alta de MobilityForWork;
-   - invitación a `andres.levano@mobilityforwork.es` como `customer_admin`.
+   - invitación a tu cuenta de MFW como `customer_admin`.
 2. **Tras el 4:**
    - dominios de MFW y entrada automática;
    - invitación a Félix como `customer_admin`;
