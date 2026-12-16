@@ -1,6 +1,6 @@
 # Diseño: Brújula como plataforma multicliente de MAD Cloud
 
-- **Estado:** propuesta, pendiente de aprobación. No se escribe código hasta el OK.
+- **Estado:** aprobado el 16 dic 2026. Se aplican los valores por defecto de C1–C22; implementación en el orden del §9.
 - **Fecha:** 16 dic 2026.
 - **Sustituye:**
   - la Parte 2 (en lo que toca a dueños y permisos) y la Parte 3 (plan por PRs) de `DS-Y-CONEXIONES.md`;

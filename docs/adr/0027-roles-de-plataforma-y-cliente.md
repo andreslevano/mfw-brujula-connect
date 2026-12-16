@@ -1,6 +1,6 @@
 # ADR 0027: Roles de plataforma y de cliente; MFA en la plataforma
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado (16 dic 2026)
 - **Fecha:** 16 dic 2026
 
 ## Decisión

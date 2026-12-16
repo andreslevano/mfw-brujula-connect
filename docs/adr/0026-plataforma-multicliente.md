@@ -1,6 +1,6 @@
 # ADR 0026: Brújula es una plataforma multicliente de MAD Cloud
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado (16 dic 2026)
 - **Fecha:** 16 dic 2026
 - **Diseño:** `docs/diseno/PLATAFORMA-MULTICLIENTE.md`
 

@@ -1,11 +1,12 @@
 # Brújula Connect — Referencia para Claude Code
-**Actualizado:** 15 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.3)
+**Actualizado:** 16 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.4)
 
 ---
 
 ## ESTADO ACTUAL
 
 - **Versión:** v1 construida en local, hitos H0 a H8. Detalle en `docs/PROGRESS.md` y `docs/REPORT.md`.
+- **En construcción:** plataforma multicliente (v1.4, `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, plan del §9).
 - **Producción:** sin desplegar. No hay ningún recurso creado en la nube.
 - **Ramas:** se trabaja en `dev`; `main` solo recibe lo aprobado y es la única que despliega. El repositorio aún no tiene remoto.
 
@@ -45,6 +46,13 @@ Cada una tiene su ADR en `docs/adr/`.
 | Una cola de entrega compartida por destino | 0023 |
 | Sur, WM Suite y Manglai: solo provisión | 0024 |
 | El equipo de MFW entra solo por invitación; no hay registro en la web | 0025 |
+| Plataforma multicliente de MAD Cloud: `customer_id` (cliente) sobre `tenant_id` (cliente final) | 0026 |
+| Roles `platform_*` y `customer_*`; TOTP en plataforma | 0027 |
+| Un tenant de Identity Platform por cliente; nivel de proyecto solo plataforma | 0028 |
+| Entrada automática por dominio verificado, solo como `customer_viewer` | 0029 |
+| Catálogo con estados LIVE, PLANNED y WAITING_API; solo LIVE se publica | 0030 |
+| La plataforma no ve credenciales, payloads ni datos sin enmascarar; cada vista se audita | 0031 |
+| Primer `platform_owner` por el workflow `bootstrap-plataforma` | 0032 |
 
 ---
 

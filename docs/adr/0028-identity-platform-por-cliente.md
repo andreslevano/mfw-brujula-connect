@@ -1,6 +1,6 @@
 # ADR 0028: Un tenant de Identity Platform por cliente
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado (16 dic 2026)
 - **Fecha:** 16 dic 2026
 
 ## Decisión

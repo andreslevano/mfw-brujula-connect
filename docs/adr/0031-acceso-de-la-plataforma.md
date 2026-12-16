@@ -1,6 +1,6 @@
 # ADR 0031: Qué ve la plataforma de cada cliente
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado (16 dic 2026)
 - **Fecha:** 16 dic 2026
 
 ## Decisión

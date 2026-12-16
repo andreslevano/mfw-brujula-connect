@@ -1,6 +1,6 @@
 # Brújula Connect — Documento de definición v1.4
 
-Versión 1.4 · 16 dic 2026 · **Propuesta, pendiente de aprobación.** Sustituye a la v1.3 del 15 dic 2026.
+Versión 1.4 · 16 dic 2026 · Aprobada el 16 dic 2026, con los valores por defecto de C1–C22. Sustituye a la v1.3 del 15 dic 2026.
 - **Qué cambia:** Brújula pasa a ser una plataforma multicliente de MAD Cloud, con MobilityForWork como primer cliente (ADRs 0026 a 0032). Cambian los roles, la identidad y el catálogo de sistemas.
 - **Detalle:** `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, que empieza por la lista de puntos que chocan con la v1.3 (C1–C22).
 

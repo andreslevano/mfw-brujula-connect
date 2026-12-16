@@ -1,6 +1,6 @@
 # ADR 0030: Catálogo de sistemas con estados
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado (16 dic 2026)
 - **Fecha:** 16 dic 2026
 - **Modifica:** ADR 0024, en el catálogo; la provisión no cambia
 

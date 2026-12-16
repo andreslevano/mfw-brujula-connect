@@ -1,6 +1,6 @@
 # ADR 0029: Entrada automática por dominio verificado
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado (16 dic 2026)
 - **Fecha:** 16 dic 2026
 - **Modifica:** ADR 0025, que solo admitía invitaciones
 
