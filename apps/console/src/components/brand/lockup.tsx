@@ -29,7 +29,11 @@ export function Lockup({ tone = 'light', shield = 40, className }: { tone?: 'lig
   );
 }
 
-/** Logo completo con "MOBILITY FOR WORK": solo en portadas (login, registro). 240 px de ancho como mínimo. */
+/**
+ * Logo completo con "MOBILITY FOR WORK". Desde la v1.4 Brújula es una plataforma de MAD Cloud y no se nombra a MFW en
+ * páginas públicas: login, invitación y web usan `Lockup`. Se conserva para una portada propia de MFW, si la hubiera.
+ * 240 px de ancho como mínimo.
+ */
 export function LockupHorizontal({ width = 280 }: { width?: number }) {
   const size = displaySize('lockupHorizontal', { width: Math.max(240, width) });
   return <img src={BRAND_FILES.lockupHorizontal.src} {...size} alt="Brújula, MobilityForWork" style={{ margin: size.height / 4 }} />;
