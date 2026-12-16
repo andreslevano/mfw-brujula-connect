@@ -1,133 +1,177 @@
-/* GENERADO por scripts/build-tokens.mjs desde design-system/v1/tokens.json. No editar a mano. */
+/* GENERADO por scripts/build-tokens.mjs desde design-system/v1/claude-design/tokens.json. No editar a mano. */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
+@font-face {
+  font-family: 'Cinzel';
+  src: url('/fonts/cinzel-latin-wght-normal.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter Tight';
+  src: url('/fonts/inter-tight-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Solo tema claro en la v1 (ADR 0022). El oscuro está generado: basta con poner data-theme="dark". */
+:root,
+:root[data-theme='light'] {
   color-scheme: light;
   --c-bg: 255 255 255;
   --c-surface: 255 255 255;
-  --c-surface-muted: 243 247 245;
-  --c-surface-inverse: 0 70 60;
-  --c-text: 15 31 27;
-  --c-text-muted: 83 98 93;
-  --c-text-inverse: 255 255 255;
-  --c-border: 221 228 225;
-  --c-border-strong: 114 130 124;
-  --c-accent: 230 245 200;
-  --c-on-accent: 0 70 60;
-  --c-action-primary: 0 70 60;
-  --c-action-primary-hover: 11 90 77;
+  --c-surface-muted: 246 248 251;
+  --c-surface-inverse: 19 38 62;
+  --c-tint: 231 237 244;
+  --c-text: 19 38 62;
+  --c-text-muted: 78 96 119;
+  --c-text-inverse: 231 237 244;
+  --c-border: 217 225 234;
+  --c-border-strong: 124 142 164;
+  --c-accent: 231 237 244;
+  --c-on-accent: 19 38 62;
+  --c-link: 32 80 140;
+  --c-action-primary: 19 38 62;
+  --c-action-primary-hover: 32 80 140;
   --c-on-action-primary: 255 255 255;
-  --c-nav: 0 70 60;
-  --c-nav-hover: 11 90 77;
-  --c-nav-text: 215 236 220;
-  --c-nav-muted: 156 199 176;
-  --c-nav-active: 230 245 200;
-  --c-on-nav-active: 0 70 60;
+  --c-nav: 19 38 62;
+  --c-nav-hover: 29 54 87;
+  --c-nav-line: 42 68 102;
+  --c-nav-text: 231 237 244;
+  --c-nav-muted: 169 188 210;
+  --c-nav-active: 141 198 159;
+  --c-on-nav-active: 19 38 62;
   --c-alert: 255 111 89;
   --c-on-alert: 42 10 4;
-  --c-success-text: 23 114 79;
-  --c-success-subtle: 227 241 234;
+  --c-success-text: 30 107 69;
+  --c-success-subtle: 226 241 231;
   --c-warning-text: 138 83 0;
-  --c-warning-subtle: 251 240 220;
-  --c-danger-text: 184 54 31;
-  --c-danger-subtle: 252 234 230;
-  --c-info-text: 35 85 189;
-  --c-info-subtle: 232 238 251;
-  --c-chart-bar: 79 147 121;
+  --c-warning-subtle: 251 239 217;
+  --c-danger-text: 179 38 30;
+  --c-danger-subtle: 251 229 226;
+  --c-info-text: 32 80 140;
+  --c-info-subtle: 227 236 247;
+  --c-neutral-text: 91 102 117;
+  --c-neutral-subtle: 237 239 242;
+  --c-norte: 0 111 134;
+  --c-norte-subtle: 220 240 243;
+  --c-sur: 125 60 111;
+  --c-sur-subtle: 245 231 241;
+  --c-ia: 47 107 74;
+  --c-ia-subtle: 236 245 238;
+  --c-chart-bar: 32 80 140;
+  --c-chart-muted: 104 143 181;
   --c-chart-peak: 255 111 89;
-  --c-focus: 35 85 189;
-  --c-scrim: 5 20 15;
+  --c-brand-rule: 195 210 228;
+  --c-focus: 32 80 140;
+  --c-scrim: 11 22 37; --a-scrim: 0.45;
+  --shadow-drawer: -8px 0 24px rgba(19,38,62,0.16);
+  --shadow-modal: 0 16px 48px rgba(19,38,62,0.22);
+  --shadow-toast: 0 6px 20px rgba(19,38,62,0.20);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --c-bg: 13 22 20;
-  --c-surface: 18 30 27;
-  --c-surface-muted: 24 39 35;
-  --c-surface-inverse: 230 245 200;
-  --c-text: 230 238 235;
-  --c-text-muted: 157 176 169;
-  --c-text-inverse: 0 70 60;
-  --c-border: 42 59 54;
-  --c-border-strong: 115 135 127;
-  --c-accent: 31 58 44;
-  --c-on-accent: 207 233 214;
-  --c-action-primary: 230 245 200;
-  --c-action-primary-hover: 211 232 172;
-  --c-on-action-primary: 0 70 60;
-  --c-nav: 0 53 46;
-  --c-nav-hover: 11 90 77;
-  --c-nav-text: 215 236 220;
-  --c-nav-muted: 156 199 176;
-  --c-nav-active: 230 245 200;
-  --c-on-nav-active: 0 70 60;
+  --c-bg: 11 22 37;
+  --c-surface: 11 22 37;
+  --c-surface-muted: 15 28 46;
+  --c-surface-inverse: 15 29 49;
+  --c-tint: 22 38 59;
+  --c-text: 231 237 244;
+  --c-text-muted: 163 179 199;
+  --c-text-inverse: 231 237 244;
+  --c-border: 36 54 80;
+  --c-border-strong: 97 120 154;
+  --c-accent: 22 38 59;
+  --c-on-accent: 231 237 244;
+  --c-link: 147 182 232;
+  --c-action-primary: 195 210 228;
+  --c-action-primary-hover: 219 229 240;
+  --c-on-action-primary: 19 38 62;
+  --c-nav: 15 29 49;
+  --c-nav-hover: 26 45 71;
+  --c-nav-line: 36 54 80;
+  --c-nav-text: 231 237 244;
+  --c-nav-muted: 163 179 199;
+  --c-nav-active: 141 198 159;
+  --c-on-nav-active: 19 38 62;
   --c-alert: 255 111 89;
   --c-on-alert: 42 10 4;
-  --c-success-text: 95 211 157;
-  --c-success-subtle: 21 48 42;
+  --c-success-text: 111 209 156;
+  --c-success-subtle: 16 48 31;
   --c-warning-text: 240 180 90;
-  --c-warning-subtle: 51 39 15;
-  --c-danger-text: 255 138 117;
-  --c-danger-subtle: 58 27 21;
-  --c-info-text: 147 178 255;
-  --c-info-subtle: 26 37 66;
-  --c-chart-bar: 95 211 157;
+  --c-warning-subtle: 51 38 15;
+  --c-danger-text: 255 138 122;
+  --c-danger-subtle: 58 23 21;
+  --c-info-text: 147 182 232;
+  --c-info-subtle: 20 42 71;
+  --c-neutral-text: 163 174 187;
+  --c-neutral-subtle: 30 39 51;
+  --c-norte: 92 200 216;
+  --c-norte-subtle: 12 46 53;
+  --c-sur: 226 164 213;
+  --c-sur-subtle: 47 26 44;
+  --c-ia: 141 198 159;
+  --c-ia-subtle: 20 41 31;
+  --c-chart-bar: 147 182 232;
+  --c-chart-muted: 104 143 181;
   --c-chart-peak: 255 111 89;
-  --c-focus: 147 178 255;
-  --c-scrim: 0 0 0;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-    --c-bg: 13 22 20;
-    --c-surface: 18 30 27;
-    --c-surface-muted: 24 39 35;
-    --c-surface-inverse: 230 245 200;
-    --c-text: 230 238 235;
-    --c-text-muted: 157 176 169;
-    --c-text-inverse: 0 70 60;
-    --c-border: 42 59 54;
-    --c-border-strong: 115 135 127;
-    --c-accent: 31 58 44;
-    --c-on-accent: 207 233 214;
-    --c-action-primary: 230 245 200;
-    --c-action-primary-hover: 211 232 172;
-    --c-on-action-primary: 0 70 60;
-    --c-nav: 0 53 46;
-    --c-nav-hover: 11 90 77;
-    --c-nav-text: 215 236 220;
-    --c-nav-muted: 156 199 176;
-    --c-nav-active: 230 245 200;
-    --c-on-nav-active: 0 70 60;
-    --c-alert: 255 111 89;
-    --c-on-alert: 42 10 4;
-    --c-success-text: 95 211 157;
-    --c-success-subtle: 21 48 42;
-    --c-warning-text: 240 180 90;
-    --c-warning-subtle: 51 39 15;
-    --c-danger-text: 255 138 117;
-    --c-danger-subtle: 58 27 21;
-    --c-info-text: 147 178 255;
-    --c-info-subtle: 26 37 66;
-    --c-chart-bar: 95 211 157;
-    --c-chart-peak: 255 111 89;
-    --c-focus: 147 178 255;
-    --c-scrim: 0 0 0;
-  }
+  --c-brand-rule: 195 210 228;
+  --c-focus: 147 182 232;
+  --c-scrim: 0 0 0; --a-scrim: 0.6;
+  --shadow-drawer: -8px 0 24px rgba(0,0,0,0.5);
+  --shadow-modal: 0 16px 48px rgba(0,0,0,0.6);
+  --shadow-toast: 0 6px 20px rgba(0,0,0,0.55);
 }
 
 @layer base {
   html {
-    @apply bg-bg text-text font-sans text-body;
+    @apply bg-bg font-sans text-body text-text;
   }
-  h1, h2, h3 {
-    @apply font-display font-bold tracking-tight;
+  h1 {
+    @apply font-heading text-page-title;
     text-wrap: balance;
   }
+  h2 {
+    @apply font-heading text-section-title;
+    text-wrap: balance;
+  }
+  h3 {
+    @apply font-heading text-subsection;
+  }
+  code, kbd, samp {
+    @apply font-mono;
+  }
+  @media (max-width: 639px) {
+    h1, .text-page-title {
+      font-size: 28px;
+      line-height: 34px;
+    }
+  }
   :focus-visible {
-    outline: 3px solid rgb(var(--c-focus));
+    outline: 2px solid rgb(var(--c-focus));
     outline-offset: 2px;
+  }
+  /* En la navegación el anillo es `activo`, que se ve sobre el marino. */
+  .on-nav :focus-visible {
+    outline-color: rgb(var(--c-nav-active));
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

@@ -1,21 +1,27 @@
-# Design system v1 de Brújula: cómo sustituir los tokens provisionales
+# Design system v1 de Brújula: cómo se instala
 
-Estado: **provisional**. `tokens.json` usa la paleta de partida de la sección 13.2 de la definición. Todo lo pendiente está marcado `TODO(ds-v1)`.
+**Fuente:** el export de Claude Design en `claude-design/` (ADR 0022). Los tokens provisionales ya no existen.
 
-## Instalar el export de Claude Design
+## Actualizar el export
 
-1. Copia el export en esta carpeta: `README.md`, `tokens.json` y el logo (`logo.svg`).
-2. Comprueba que `tokens.json` mantiene las claves de `color.light` y `color.dark`. Si el export usa otros nombres, renómbralos aquí, no en los componentes: cada clave es una clase de rol (`bg-surface`, `text-text-muted`…).
-3. Genera los ficheros derivados con `npm run tokens`. Se reescriben:
-   - `apps/console/tailwind.config.ts`
-   - `apps/console/src/styles/globals.css`
-   - `apps/console/src/lib/tokens.ts`
-4. Sustituye el símbolo provisional en `apps/console/src/components/brand/Logo.tsx`.
-5. Si cambian las familias tipográficas, instala su paquete `@fontsource-variable/*` y cambia los imports de `apps/console/src/app/layout.tsx`.
-6. Ejecuta `npm run lint:tokens && npm test`: se comprueban los ficheros generados, los colores en crudo y el contraste WCAG AA de las parejas de texto y fondo.
+1. Sustituye el contenido de `claude-design/` por el export nuevo:
+   - `tokens.json`, `tokens.css`, `design-system.json`;
+   - `README.md`, `logo.md`;
+   - `components/`, `fonts/`, `logos/`.
+2. Ejecuta `npm run tokens`. El generador (`scripts/build-tokens.mjs`) hace cuatro cosas:
+   - traduce cada token a las clases de rol que usan los componentes (tabla `ROLES`). Si el export trae un token nuevo, falla hasta que lo añadas a la tabla; los componentes no se renombran;
+   - aplica el ADR 0022: Cinzel solo en el wordmark;
+   - extrae los iconos de `components/bundle.js`;
+   - copia las fuentes y los logos a `apps/console/public/`.
+3. Ejecuta `npm run lint:tokens && npm test`. Comprueba:
+   - que los ficheros generados y las copias están al día;
+   - que no hay colores en crudo ni la paleta antigua;
+   - el contraste WCAG AA de cada pareja que nombran las notas de uso, en los dos temas;
+   - que los logos servidos son idénticos al export.
 
 ## Reglas
 
-- `tokens.json` es la única fuente. No edites a mano los ficheros generados.
+- La única fuente es `claude-design/tokens.json`. No edites a mano los ficheros generados.
+- `components/bundle.css` y `bundle.js` son referencia: los componentes se escriben en React con clases de rol.
+- Los logos son PNG sin vector: nunca a más de la mitad de su tamaño en píxeles. `TODO(ds-v1)`: SVG maestro.
 - Ningún tamaño de texto por debajo de 13 px.
-- Nada de hex, `rgb()` ni paletas por defecto de Tailwind en componentes.

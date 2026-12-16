@@ -1,0 +1,332 @@
+{
+  "v": 3,
+  "assetGroups": {
+    "Iconos": {
+      "files": {
+        "alerta.svg": {
+          "blob": "43cde6b0327bdd59f7769362a841cab4",
+          "name": "alerta.svg",
+          "size": 243,
+          "type": "image/svg+xml"
+        },
+        "alta.svg": {
+          "blob": "c8fc2c05e3dffad33cd209c8410e1064",
+          "name": "alta.svg",
+          "size": 300,
+          "type": "image/svg+xml"
+        },
+        "aparcado.svg": {
+          "blob": "6eadf95402cd24a80e4bc1b021b997e9",
+          "name": "aparcado.svg",
+          "size": 248,
+          "type": "image/svg+xml"
+        },
+        "auditoria.svg": {
+          "blob": "b5af1cac33918ebfcafd43437d898642",
+          "name": "auditoria.svg",
+          "size": 273,
+          "type": "image/svg+xml"
+        },
+        "baja.svg": {
+          "blob": "9eb3896e952c58e385a67786c04569fc",
+          "name": "baja.svg",
+          "size": 292,
+          "type": "image/svg+xml"
+        },
+        "buscar.svg": {
+          "blob": "4e7689d2b61d15effd2aa074ec40a064",
+          "name": "buscar.svg",
+          "size": 240,
+          "type": "image/svg+xml"
+        },
+        "cerrar.svg": {
+          "blob": "f19de6554c89a9ee1250bd2bc1c10713",
+          "name": "cerrar.svg",
+          "size": 217,
+          "type": "image/svg+xml"
+        },
+        "check.svg": {
+          "blob": "86a8d4e0792dc2d9da1bfaee6c5f39e8",
+          "name": "check.svg",
+          "size": 219,
+          "type": "image/svg+xml"
+        },
+        "chevron.svg": {
+          "blob": "fcb580fd0c6aa5d98c45268fde86d387",
+          "name": "chevron.svg",
+          "size": 209,
+          "type": "image/svg+xml"
+        },
+        "cliente.svg": {
+          "blob": "cd29b3cf722b9cc1ac0af59153d896a7",
+          "name": "cliente.svg",
+          "size": 259,
+          "type": "image/svg+xml"
+        },
+        "conciliacion.svg": {
+          "blob": "85a88d4344a3744f4b7e9a5131fead43",
+          "name": "conciliacion.svg",
+          "size": 221,
+          "type": "image/svg+xml"
+        },
+        "conexion.svg": {
+          "blob": "dcc7fa57e5fc3cb27e478154dffc054d",
+          "name": "conexion.svg",
+          "size": 324,
+          "type": "image/svg+xml"
+        },
+        "cuarentena.svg": {
+          "blob": "199de9c43c2909db91be1ae08c1ebbb2",
+          "name": "cuarentena.svg",
+          "size": 318,
+          "type": "image/svg+xml"
+        },
+        "escudo.svg": {
+          "blob": "73ddcb766144209fc417cd73a097eccb",
+          "name": "escudo.svg",
+          "size": 274,
+          "type": "image/svg+xml"
+        },
+        "evento.svg": {
+          "blob": "48e8123408b2ddfe593374e8b6e49457",
+          "name": "evento.svg",
+          "size": 228,
+          "type": "image/svg+xml"
+        },
+        "flecha.svg": {
+          "blob": "3afff459bd357462547b5f5c7ac46ebc",
+          "name": "flecha.svg",
+          "size": 218,
+          "type": "image/svg+xml"
+        },
+        "ia.svg": {
+          "blob": "7c050c9e3321ab42bf4f772fb84fc443",
+          "name": "ia.svg",
+          "size": 283,
+          "type": "image/svg+xml"
+        },
+        "llave.svg": {
+          "blob": "290d5c7219ca9518aa868ab0ba94a982",
+          "name": "llave.svg",
+          "size": 263,
+          "type": "image/svg+xml"
+        },
+        "mas.svg": {
+          "blob": "de04d3b1091a822bceaff20197021c32",
+          "name": "mas.svg",
+          "size": 213,
+          "type": "image/svg+xml"
+        },
+        "menu.svg": {
+          "blob": "189e74eb1ab7b22a3bdfe5c65dc0585f",
+          "name": "menu.svg",
+          "size": 220,
+          "type": "image/svg+xml"
+        },
+        "ojo.svg": {
+          "blob": "98a10b8ca33fa57a29bad06240a3132b",
+          "name": "ojo.svg",
+          "size": 295,
+          "type": "image/svg+xml"
+        },
+        "producto.svg": {
+          "blob": "1ccc96d30f0e4cbb2beb8ae0e9ca648e",
+          "name": "producto.svg",
+          "size": 277,
+          "type": "image/svg+xml"
+        },
+        "reintentar.svg": {
+          "blob": "e53e21b839e8dea9c76e8e9128e04b52",
+          "name": "reintentar.svg",
+          "size": 247,
+          "type": "image/svg+xml"
+        },
+        "revocar.svg": {
+          "blob": "a8528435be662b3f0577aed12c4c3661",
+          "name": "revocar.svg",
+          "size": 240,
+          "type": "image/svg+xml"
+        },
+        "rotar.svg": {
+          "blob": "aec63b4e1aef739aa6e751103c8a54e7",
+          "name": "rotar.svg",
+          "size": 286,
+          "type": "image/svg+xml"
+        },
+        "tarea.svg": {
+          "blob": "48b127081ee0a4ee33f5c989b2a52e4a",
+          "name": "tarea.svg",
+          "size": 259,
+          "type": "image/svg+xml"
+        },
+        "token.svg": {
+          "blob": "102102960ee80ed339da5db1909695b6",
+          "name": "token.svg",
+          "size": 300,
+          "type": "image/svg+xml"
+        }
+      },
+      "name": "Iconos",
+      "order": [
+        "cliente.svg",
+        "producto.svg",
+        "conexion.svg",
+        "evento.svg",
+        "cuarentena.svg",
+        "aparcado.svg",
+        "token.svg",
+        "llave.svg",
+        "escudo.svg",
+        "auditoria.svg",
+        "conciliacion.svg",
+        "tarea.svg",
+        "ia.svg",
+        "alta.svg",
+        "baja.svg",
+        "reintentar.svg",
+        "rotar.svg",
+        "revocar.svg",
+        "cerrar.svg",
+        "chevron.svg",
+        "check.svg",
+        "mas.svg",
+        "buscar.svg",
+        "menu.svg",
+        "alerta.svg",
+        "ojo.svg",
+        "flecha.svg"
+      ],
+      "tile": "xs"
+    },
+    "Logos": {
+      "files": {
+        "brujula-escudo-16.png": {
+          "blob": "e58a0a68536dc4e63e0f004c3e9ca519",
+          "name": "brujula-escudo-16.png",
+          "size": 1420,
+          "type": "image/png"
+        },
+        "brujula-escudo-32.png": {
+          "blob": "aa8836bf79671daf228f21ed2b749c72",
+          "name": "brujula-escudo-32.png",
+          "size": 2342,
+          "type": "image/png"
+        },
+        "brujula-escudo-mono-blanco.png": {
+          "blob": "70ed5efc8d238adbc2ab86f28e555dc3",
+          "name": "brujula-escudo-mono-blanco.png",
+          "size": 9859,
+          "type": "image/png"
+        },
+        "brujula-escudo-mono-marino.png": {
+          "blob": "7304619a596ad239e6fdb4226f288fe3",
+          "name": "brujula-escudo-mono-marino.png",
+          "size": 9956,
+          "type": "image/png"
+        },
+        "brujula-escudo-negativo.png": {
+          "blob": "94e5548cd1f187b40fd647232d532e74",
+          "name": "brujula-escudo-negativo.png",
+          "size": 8868,
+          "type": "image/png"
+        },
+        "brujula-escudo-simplificado.png": {
+          "blob": "76e4e85a6c1cea26c9678080317b0299",
+          "name": "brujula-escudo-simplificado.png",
+          "size": 4169,
+          "type": "image/png"
+        },
+        "brujula-escudo.png": {
+          "blob": "a04186954936d3dee0fbfa9d7855b0e2",
+          "name": "brujula-escudo.png",
+          "size": 25291,
+          "type": "image/png"
+        },
+        "brujula-hoja-de-concepto.png": {
+          "blob": "78342b1af811ae030b688a93983ff95d",
+          "name": "brujula-hoja-de-concepto.png",
+          "size": 237381,
+          "type": "image/png"
+        },
+        "brujula-lockup-horizontal.png": {
+          "blob": "9086fa33557e680722cef24467d8804e",
+          "name": "brujula-lockup-horizontal.png",
+          "size": 44923,
+          "type": "image/png"
+        },
+        "brujula-lockup-mono-blanco.png": {
+          "blob": "b3d965a728822c686bbb4da7a9583601",
+          "name": "brujula-lockup-mono-blanco.png",
+          "size": 22283,
+          "type": "image/png"
+        },
+        "brujula-lockup-mono-marino.png": {
+          "blob": "19c710a33c624b5df3bf287e5921d432",
+          "name": "brujula-lockup-mono-marino.png",
+          "size": 22344,
+          "type": "image/png"
+        },
+        "brujula-lockup-negativo.png": {
+          "blob": "45341e9c3ad67b53ef7306980ad67cc3",
+          "name": "brujula-lockup-negativo.png",
+          "size": 14332,
+          "type": "image/png"
+        },
+        "brujula-lockup-sobre-azul.png": {
+          "blob": "b25b44c75f21afdb8476e783d020338e",
+          "name": "brujula-lockup-sobre-azul.png",
+          "size": 15343,
+          "type": "image/png"
+        },
+        "brujula-wordmark.png": {
+          "blob": "ed9052c3d02ab8f4730ba85e19a08150",
+          "name": "brujula-wordmark.png",
+          "size": 16006,
+          "type": "image/png"
+        }
+      },
+      "name": "Logos",
+      "order": [
+        "brujula-lockup-horizontal.png",
+        "brujula-escudo.png",
+        "brujula-wordmark.png",
+        "brujula-lockup-negativo.png",
+        "brujula-escudo-negativo.png",
+        "brujula-lockup-sobre-azul.png",
+        "brujula-escudo-mono-marino.png",
+        "brujula-lockup-mono-marino.png",
+        "brujula-escudo-mono-blanco.png",
+        "brujula-lockup-mono-blanco.png",
+        "brujula-escudo-simplificado.png",
+        "brujula-escudo-32.png",
+        "brujula-escudo-16.png",
+        "brujula-hoja-de-concepto.png"
+      ],
+      "tile": "l"
+    }
+  },
+  "blobs": {},
+  "createdOnFiles": {
+    "at": "2026-12-02T09:58:50Z",
+    "v": 1
+  },
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "groups": [
+    "Logos",
+    "Iconos"
+  ],
+  "lastChange": {
+    "at": "2026-12-02T09:58:50Z",
+    "by": "Andrés Lévano",
+    "note": "Primera versión: tokens del logo, 25 componentes, iconos, guía del logo y pantallas de ejemplo",
+    "via": "Claude (Cowork)"
+  },
+  "layout": "files",
+  "libraries": [],
+  "namespace": "Brujula",
+  "sections": {},
+  "title": "Brújula"
+}

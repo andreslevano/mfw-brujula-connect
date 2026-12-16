@@ -14,7 +14,7 @@ export function HourlyChart({ byHour }: { byHour: number[] }) {
   const shown = active ?? peak;
   return (
     <div>
-      <p className="mb-3 text-caption text-text-muted" aria-live="polite">
+      <p className="mb-3 text-secondary text-text-muted" aria-live="polite">
         {active === null ? 'Hora punta: ' : ''}
         <span className="font-semibold tabular-nums text-text">{fmtNumber(byHour[shown] ?? 0)} entregas</span> de {range(shown)}
       </p>
@@ -28,10 +28,10 @@ export function HourlyChart({ byHour }: { byHour: number[] }) {
           </div>
         ))}
       </div>
-      <div aria-hidden className="mt-1 flex justify-between text-caption tabular-nums text-text-muted">
+      <div aria-hidden className="mt-1 flex justify-between text-secondary tabular-nums text-text-muted">
         {[0, 6, 12, 18].map((h) => <span key={h} className="w-1/4">{String(h).padStart(2, '0')} h</span>)}
       </div>
-      <details className="mt-2 text-caption">
+      <details className="mt-2 text-secondary">
         <summary className="cursor-pointer text-text-muted">Ver como tabla</summary>
         <table className="mt-2 w-full max-w-xs tabular-nums">
           <thead><tr><th scope="col" className="text-left">Hora</th><th scope="col" className="text-right">Entregas</th></tr></thead>

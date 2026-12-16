@@ -18,7 +18,7 @@ function Submit({ label, variant }: { label: string; variant: keyof typeof butto
 
 function Message({ result }: { result: ActionResult | null }) {
   return (
-    <p role="status" className={result ? `text-caption ${result.ok ? 'text-success-text' : 'text-danger-text'}` : 'sr-only'}>
+    <p role="status" className={result ? `text-secondary ${result.ok ? 'text-success-text' : 'text-danger-text'}` : 'sr-only'}>
       {result?.message}
     </p>
   );
@@ -51,9 +51,9 @@ export function ActionForm({
       {confirm ? (
         <>
           <button type="button" className={buttonClass[variant]} onClick={() => dialog.current?.showModal()}>{label}</button>
-          <dialog ref={dialog} aria-label={confirm.title} className="m-auto w-[min(34rem,calc(100%-2rem))] rounded-lg border border-border bg-surface p-6 text-text backdrop:bg-scrim/50">
+          <dialog ref={dialog} aria-label={confirm.title} className="m-auto w-[min(34rem,calc(100%-2rem))] rounded-lg border border-border bg-surface p-6 text-text backdrop:bg-scrim">
             <form ref={form} action={submit} className="grid gap-4">
-              <h2 className="text-h2">{confirm.title}</h2>
+              <h2 className="text-section-title">{confirm.title}</h2>
               <p>{confirm.body}</p>
               {inputs}
               {children}
@@ -78,6 +78,14 @@ export function ActionForm({
           <p>URL: <Code>{result.secret.webhook_url}</Code></p>
           <p>Secreto: <Code>{result.secret.webhook_secret}</Code></p>
           <div><button type="button" className={buttonClass.secondary} onClick={() => window.location.reload()}>Ya lo he copiado</button></div>
+        </div>
+      )}
+      {result?.invitation && (
+        <div className="grid gap-2 rounded-md bg-accent p-4 text-on-accent">
+          <p className="font-semibold">Envía este enlace a {result.invitation.email}. No se vuelve a mostrar.</p>
+          <p className="break-all"><Code>{result.invitation.url}</Code></p>
+          <p className="text-secondary">Sirve una vez, durante 72 horas. Para entrar hará falta además el enlace de acceso que llegará a ese email.</p>
+          <div><button type="button" className={buttonClass.secondary} onClick={() => window.location.reload()}>Ya lo he enviado</button></div>
         </div>
       )}
     </div>

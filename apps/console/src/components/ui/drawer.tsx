@@ -1,6 +1,6 @@
 'use client';
 
-import { X } from 'lucide-react';
+import { Icon } from './icon';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { buttonClass } from './index';
@@ -18,12 +18,12 @@ export function Drawer({ title, closeHref, children }: { title: string; closeHre
       aria-label={title}
       onClose={() => router.push(closeHref, { scroll: false })}
       onClick={(e) => e.target === ref.current && ref.current?.close()}
-      className="my-0 ml-auto mr-0 h-dvh max-h-none w-[min(35rem,100%)] max-w-none overflow-y-auto border-l border-border bg-surface p-6 text-text shadow-lg backdrop:bg-scrim/50"
+      className="my-0 ml-auto mr-0 h-dvh max-h-none w-[min(35rem,100%)] max-w-none overflow-y-auto border-l border-border bg-surface p-6 text-text shadow-drawer backdrop:bg-scrim"
     >
       <div className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="min-w-0 break-words text-h2">{title}</h2>
+        <h2 className="min-w-0 break-words text-section-title">{title}</h2>
         <button type="button" className={buttonClass.secondary} onClick={() => ref.current?.close()}>
-          <X aria-hidden size={16} /> Cerrar
+          <Icon name="cerrar" size={16} /> Cerrar
         </button>
       </div>
       {children}

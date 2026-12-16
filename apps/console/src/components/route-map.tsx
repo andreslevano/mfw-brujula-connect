@@ -13,11 +13,11 @@ export function RouteMap({ tenants }: { tenants: TenantRow[] }) {
           <Link href={`/clientes/${t.id}`} className="font-semibold underline-offset-4 hover:underline">{t.name}</Link>
           <div className="flex flex-wrap gap-2">
             {t.provisioning.map((p) => (
-              <span key={p.product} className={clsx('rounded-full border px-3 py-0.5 text-caption', p.state === 'activo' ? 'border-transparent bg-accent text-on-accent' : ['error', 'fallido', 'reintentando'].includes(p.state) ? 'border-danger-text text-danger-text' : 'border-border-strong text-text-muted')}>
+              <span key={p.product} className={clsx('rounded-pill border px-3 py-0.5 text-secondary', p.state === 'activo' ? 'border-transparent bg-accent text-on-accent' : ['error', 'fallido', 'reintentando'].includes(p.state) ? 'border-danger-text text-danger-text' : 'border-border-strong text-text-muted')}>
                 <strong>{PRODUCT_LABEL[p.product]}</strong> · {provisionLabel(p.state)}
               </span>
             ))}
-            {!t.provisioning.length && <span className="text-caption text-text-muted">Sin productos contratados</span>}
+            {!t.provisioning.length && <span className="text-secondary text-text-muted">Sin productos contratados</span>}
           </div>
         </li>
       ))}

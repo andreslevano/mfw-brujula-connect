@@ -48,8 +48,8 @@ export const TENANT_STATUSES = [
 export const tenantStatusSchema = z.enum(TENANT_STATUSES);
 export type TenantStatus = z.infer<typeof tenantStatusSchema>;
 
-/** `pending`: cuenta creada desde la web con el código de invitación; no ve nada hasta que un admin la activa. */
-export const ROLES = ['mfw_admin', 'mfw_operator', 'mfw_viewer', 'client_admin', 'pending'] as const;
+/** Las cuentas del equipo llegan por invitación y las del cliente por la provisión (ADR 0025): no hay rol sin acceso. */
+export const ROLES = ['mfw_admin', 'mfw_operator', 'mfw_viewer', 'client_admin'] as const;
 export const roleSchema = z.enum(ROLES);
 export type Role = z.infer<typeof roleSchema>;
 
@@ -73,5 +73,4 @@ export type AlertLabel =
   | 'parked_expired'
   | 'erp_key_expiring'
   | 'erp_connection_error'
-  | 'security_event'
-  | 'signup_limited';
+  | 'security_event';

@@ -33,7 +33,6 @@ locals {
     ingress      = ["odoo-mfw-webhook-hmac", "product-norte-webhook-hmac"]
     orchestrator = ["odoo-mfw-api-key", "oauth-client-avocat", "oauth-client-norte"]
     pipeline     = ["oauth-client-avocat", "oauth-client-norte"]
-    console      = ["signup-invite-code"]
   }
   erp_secrets = "projects/${var.project_number}/secrets/erp-"
 }

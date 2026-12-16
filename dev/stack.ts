@@ -39,7 +39,6 @@ export async function writeFakeSecrets(env: NodeJS.ProcessEnv): Promise<void> {
   await secrets.set(secretNames.productWebhook('norte'), FAKE.norteHmac);
   await secrets.set(secretNames.oauthClient('avocat'), JSON.stringify(FAKE.avocat));
   await secrets.set(secretNames.oauthClient('norte'), JSON.stringify(FAKE.norte));
-  await secrets.set(secretNames.signupInviteCode, FAKE.signupCode);
 }
 
 export async function resetLocalDir(dir: string): Promise<void> {

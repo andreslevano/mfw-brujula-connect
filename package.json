@@ -18,6 +18,7 @@
     "lint": "eslint .",
     "lint:tokens": "node scripts/build-tokens.mjs --check && node scripts/check-design-tokens.mjs",
     "tokens": "node scripts/build-tokens.mjs",
+    "screenshots": "node scripts/screenshots.mjs",
     "type-check": "tsc --noEmit -p tsconfig.json && npm run type-check -w @brujula/console",
     "test": "vitest run --project unit",
     "test:integration": "node scripts/with-emulators.mjs \"vitest run --project integration\"",
@@ -27,6 +28,8 @@
     "deps:lock": "npx -y npm@11 install --package-lock-only"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "playwright": "^1.66.0",
     "@eslint/js": "^9.39.5",
     "@types/node": "^20.19.0",
     "esbuild": "^0.28.2",
