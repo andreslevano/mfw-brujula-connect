@@ -3,8 +3,8 @@
 //
 //   terraform show -json prd.tfplan | node scripts/plan-summary.mjs [--expect <huella>] [--allow-destroy]
 //
-// Escribe en la salida solo los recuentos (añadir, cambiar, destruir, reemplazar) y una huella SHA-256 de los
-// cambios. Con --expect falla si la huella no coincide: así `apply` aplica exactamente lo que se aprobó, sin
+// Escribe en la salida solo los recuentos (añadir, cambiar, destruir, reemplazar), las direcciones de lo que se
+// destruye o reemplaza (sin valores) y una huella SHA-256 de los cambios. Con --expect falla si la huella no coincide: así `apply` aplica exactamente lo que se aprobó, sin
 // subir el fichero del plan como artefacto. Sin --allow-destroy falla si el plan destruye o reemplaza algo.
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -35,9 +35,18 @@ const fingerprint = createHash('sha256')
   .digest('hex');
 
 const line = `Plan: ${counts.añadir} para añadir, ${counts.cambiar} para cambiar, ${counts.destruir} para destruir, ${counts.reemplazar} para reemplazar.`;
+// Solo la dirección del recurso (tipo, módulo y clave), que está en el código; nunca sus atributos.
+const destroyed = changes
+  .filter((r) => r.change.actions.includes('delete'))
+  .map((r) => `${r.change.actions.includes('create') ? 'reemplazar' : 'destruir'}: ${r.address}`)
+  .sort();
 console.log(line);
+for (const d of destroyed) console.log(`  ${d}`);
 console.log(`Huella: ${fingerprint}`);
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Plan de Terraform\n\n${line}\n\nHuella \`${fingerprint.slice(0, 16)}\`\n`);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const list = destroyed.length ? `\n\n${destroyed.map((d) => `- \`${d}\``).join('\n')}` : '';
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Plan de Terraform\n\n${line}${list}\n\nHuella \`${fingerprint.slice(0, 16)}\`\n`);
+}
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `fingerprint=${fingerprint}\nchanges=${changes.length}\n`);
 
 if (args.expect && args.expect !== fingerprint) {

@@ -115,7 +115,7 @@ Variables del repositorio (todas públicas; ningún secreto):
 
 1. El repositorio es público, así que los registros de Actions solo enseñan recuentos: ni el plan, ni emails, ni URLs, ni hostnames internos. El fichero del plan no se sube como artefacto.
 2. Lanzar el workflow `deploy` desde `main`. Construye las imágenes y hace el plan sin pedir nada; el job `apply` (entorno `prd`) se detiene hasta que lo apruebas.
-   - El resumen del job `plan` da solo los recuentos (añadir, cambiar, destruir, reemplazar) y una huella.
+   - El resumen del job `plan` da solo los recuentos (añadir, cambiar, destruir, reemplazar), la dirección de cada recurso que se destruye o reemplaza (sin valores) y una huella.
    - Para ver el detalle, planifica en local, en solo lectura: `terraform -chdir=infra/terraform/envs/prd plan` con tus credenciales.
    - Al aprobar, `apply` vuelve a planificar y solo aplica si la huella es la misma.
    - Si el plan destruye o reemplaza algo, se detiene, salvo que lances el workflow con `permitir_destruir`.
