@@ -40,6 +40,7 @@ Cada una tiene su ADR en `docs/adr/`.
 | Misma versión y contenido distinto: se procesa | 0015 |
 | La IA solo propone mappings, nunca correcciones de datos | 0016 |
 | La consola entra por Hosting; los webhooks, por el balanceador | 0018 |
+| El equipo de MFW entra solo por invitación; no hay registro en la web | 0025 |
 
 ---
 
@@ -121,6 +122,7 @@ tenants/{tenantId}
 quarantine/{id}  parked/{id}  mappings/{tenant}_{objeto}_{producto}  tasks/{id}
 record_state/{id}  writeback_state/{id}                  técnicas (ADR 0017)
 processed_events/{consumidor}__{evento}  nonces/{id}     con TTL
+staff_invitations/{sha256 del token}                    invitaciones del equipo, con TTL (ADR 0025)
 ```
 
 `firestore.rules` deniega todo acceso desde el navegador.

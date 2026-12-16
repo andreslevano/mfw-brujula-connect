@@ -1,12 +1,12 @@
 /**
- * Textos de la web comercial, del registro y de la cuenta pendiente, en español e inglés.
+ * Textos de la web comercial y del acceso, en español e inglés. El acceso es solo por invitación (ADR 0025).
  * Lo que se afirma sale de docs/definicion/BRUJULA-DEFINICION.md: nada de precios, clientes ni plazos inventados.
  */
 export type Lang = 'es' | 'en';
 
-export const SITE_PATH: Record<Lang, { home: string; signup: string; login: string }> = {
-  es: { home: '/', signup: '/registro', login: '/login' },
-  en: { home: '/en', signup: '/en/registro', login: '/login?lang=en' },
+export const SITE_PATH: Record<Lang, { home: string; access: string; login: string }> = {
+  es: { home: '/', access: '/#start', login: '/login' },
+  en: { home: '/en', access: '/en#start', login: '/login?lang=en' },
 };
 
 export const COPY = {
@@ -15,14 +15,14 @@ export const COPY = {
       title: 'Brújula Connect · Tu Odoo conectado con las soluciones de MFW',
       description: 'Hub de integración de MobilityForWork: conecta tu Odoo con Avocat, Norte, Sur, WM Suite y Manglai, valida cada registro y deja rastro de todo.',
     },
-    nav: { what: 'Qué hace', offer: 'Qué incluye', scope: 'Alcance', security: 'Seguridad', login: 'Entrar', signup: 'Crear cuenta', other: 'English', skip: 'Saltar al contenido', menu: 'Secciones' },
+    nav: { what: 'Qué hace', offer: 'Qué incluye', scope: 'Alcance', security: 'Seguridad', login: 'Entrar', access: 'Cómo acceder', other: 'English', skip: 'Saltar al contenido', menu: 'Secciones' },
     hero: {
       eyebrow: 'Hub de integración de MobilityForWork',
       title: 'Tu Odoo, conectado con cada solución que contratas',
       lead: 'Brújula Connect lleva los datos de tu ERP a Avocat, Norte, Sur, WM Suite y Manglai, los valida antes de entregarlos, devuelve a tu Odoo los resultados y deja rastro de cada movimiento.',
-      primary: 'Crear cuenta con tu código',
+      primary: 'Cómo conseguir acceso',
       secondary: 'Entrar',
-      note: 'El acceso es por invitación: MFW te da un código de 4 cifras.',
+      note: 'El acceso es solo por invitación de MFW: nadie puede crear una cuenta por su cuenta.',
     },
     what: {
       title: 'Qué hace',
@@ -75,36 +75,16 @@ export const COPY = {
     },
     start: {
       title: 'Cómo empezar',
-      steps: ['MFW te da un código de invitación de 4 cifras.', 'Creas tu cuenta con tu email y ese código.', 'MFW activa tu acceso y ya puedes entrar.'],
-      cta: 'Crear cuenta',
+      steps: ['MFW te invita: te llega un enlace personal, para tu email.', 'Al abrirlo, recibes en ese email un enlace de acceso de un solo uso.', 'Entras con él, sin contraseña. Si no tienes invitación, pídela a tu contacto en MFW.'],
+      cta: 'Entrar',
     },
     footer: 'Brújula Connect es el hub de integración de MobilityForWork (MFW), operado por MAD Cloud.',
-    signup: {
-      title: 'Crea tu cuenta',
-      intro: 'Necesitas el código de invitación de 4 cifras que te ha dado MFW. Tu cuenta quedará pendiente hasta que MFW la active.',
-      email: 'Email',
-      code: 'Código de invitación',
-      codeHint: '4 cifras.',
-      submit: 'Crear cuenta',
-      busy: 'Un momento…',
-      sent: 'Listo. Te hemos enviado un enlace para entrar: ábrelo en este navegador. Verás tu cuenta como pendiente hasta que MFW la active.',
-      local: 'Cuenta creada. En el entorno local no se envían emails: entra desde la página de acceso eligiendo tu usuario.',
-      errors: {
-        invalid_code: 'El código no es correcto.',
-        invalid: 'Revisa el email y el código: el código son 4 cifras.',
-        too_many: 'Demasiados intentos. Vuelve a probar dentro de una hora.',
-        closed: 'El registro no está abierto ahora. Pide a MFW que lo active.',
-        other: 'No se ha podido crear la cuenta. Inténtalo de nuevo en unos minutos.',
-      },
-      haveAccount: '¿Ya tienes cuenta?',
-      login: 'Entrar',
-      back: 'Volver al inicio',
-    },
+
     login: {
       console: 'Entra en Brújula',
       portal: 'Entra en tu portal',
       noAccount: '¿No tienes cuenta?',
-      signup: 'Créala con tu código de invitación',
+      access: 'El acceso es por invitación de MFW',
       error: 'No se ha podido abrir la sesión. Pide un enlace nuevo.',
       form: {
         email: 'Email',
@@ -123,14 +103,14 @@ export const COPY = {
       title: 'Brújula Connect · Your Odoo connected to the MFW solutions',
       description: 'MobilityForWork’s integration hub: connects your Odoo to Avocat, Norte, Sur, WM Suite and Manglai, validates every record and keeps a full trail.',
     },
-    nav: { what: 'What it does', offer: 'What’s included', scope: 'Scope', security: 'Security', login: 'Sign in', signup: 'Create account', other: 'Español', skip: 'Skip to content', menu: 'Sections' },
+    nav: { what: 'What it does', offer: 'What’s included', scope: 'Scope', security: 'Security', login: 'Sign in', access: 'How to get access', other: 'Español', skip: 'Skip to content', menu: 'Sections' },
     hero: {
       eyebrow: 'MobilityForWork integration hub',
       title: 'Your Odoo, connected to every solution you subscribe to',
       lead: 'Brújula Connect takes the data in your ERP to Avocat, Norte, Sur, WM Suite and Manglai, validates it before delivery, brings the results back to your Odoo and keeps a trail of every move.',
-      primary: 'Create an account with your code',
+      primary: 'How to get access',
       secondary: 'Sign in',
-      note: 'Access is by invitation: MFW gives you a 4-digit code.',
+      note: 'Access is by MFW invitation only: nobody can create an account on their own.',
     },
     what: {
       title: 'What it does',
@@ -183,36 +163,16 @@ export const COPY = {
     },
     start: {
       title: 'How to get started',
-      steps: ['MFW gives you a 4-digit invitation code.', 'You create your account with your email and that code.', 'MFW activates your access and you can sign in.'],
-      cta: 'Create account',
+      steps: ['MFW invites you: you get a personal link, for your email.', 'When you open it, a one-time sign-in link is sent to that email.', 'You sign in with it, no password. No invitation? Ask your MFW contact.'],
+      cta: 'Sign in',
     },
     footer: 'Brújula Connect is MobilityForWork’s (MFW) integration hub, operated by MAD Cloud.',
-    signup: {
-      title: 'Create your account',
-      intro: 'You need the 4-digit invitation code MFW gave you. Your account stays pending until MFW activates it.',
-      email: 'Email',
-      code: 'Invitation code',
-      codeHint: '4 digits.',
-      submit: 'Create account',
-      busy: 'One moment…',
-      sent: 'Done. We’ve sent you a sign-in link: open it in this browser. Your account will show as pending until MFW activates it.',
-      local: 'Account created. The local environment doesn’t send emails: sign in from the sign-in page by picking your user.',
-      errors: {
-        invalid_code: 'That code isn’t right.',
-        invalid: 'Check the email and the code: the code is 4 digits.',
-        too_many: 'Too many attempts. Try again in an hour.',
-        closed: 'Sign-up isn’t open right now. Ask MFW to open it.',
-        other: 'We couldn’t create the account. Try again in a few minutes.',
-      },
-      haveAccount: 'Already have an account?',
-      login: 'Sign in',
-      back: 'Back to home',
-    },
+
     login: {
       console: 'Sign in to Brújula',
       portal: 'Sign in to your portal',
       noAccount: 'No account yet?',
-      signup: 'Create one with your invitation code',
+      access: 'Access is by MFW invitation',
       error: 'We couldn’t open your session. Ask for a new link.',
       form: {
         email: 'Email',

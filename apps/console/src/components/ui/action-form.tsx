@@ -80,6 +80,14 @@ export function ActionForm({
           <div><button type="button" className={buttonClass.secondary} onClick={() => window.location.reload()}>Ya lo he copiado</button></div>
         </div>
       )}
+      {result?.invitation && (
+        <div className="grid gap-2 rounded-md bg-accent p-4 text-on-accent">
+          <p className="font-semibold">Envía este enlace a {result.invitation.email}. No se vuelve a mostrar.</p>
+          <p className="break-all"><Code>{result.invitation.url}</Code></p>
+          <p className="text-secondary">Sirve una vez, durante 72 horas. Para entrar hará falta además el enlace de acceso que llegará a ese email.</p>
+          <div><button type="button" className={buttonClass.secondary} onClick={() => window.location.reload()}>Ya lo he enviado</button></div>
+        </div>
+      )}
     </div>
   );
 }

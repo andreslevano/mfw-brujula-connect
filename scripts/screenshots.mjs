@@ -26,7 +26,7 @@ const WIDTHS = [
   { name: 'escritorio', width: 1280, height: 850 },
   { name: 'movil', width: 390, height: 844 },
 ];
-const PUBLIC = { web: '/', web_en: '/en', registro: '/registro', registro_en: '/en/registro', login: '/login', login_en: '/login?lang=en' };
+const PUBLIC = { web: '/', web_en: '/en', invitacion: '/invitacion', login: '/login', login_en: '/login?lang=en' };
 const STAFF_PAGES = {
   resumen: '/resumen', clientes: '/clientes', flujos: '/flujos', cuarentena: '/cuarentena', modelo: '/modelo', contratos: '/contratos',
   seguridad: '/seguridad', tareas: '/tareas', auditoria: '/auditoria', configuracion: '/configuracion', alta: '/alta',

@@ -1,9 +1,11 @@
 'use server';
 
 import { BrujulaError, isBrujulaError } from '@brujula/shared';
-import { PRODUCTS, tenantIdSchema } from '@brujula/shared/domain';
+import { PRODUCTS, roleSchema, tenantIdSchema } from '@brujula/shared/domain';
+import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { z, ZodError } from 'zod';
+import { INVITABLE_ROLES, Invitations } from './invitations';
 import type { Permission } from './permissions';
 import { isDemo, services } from './server';
 import { authorize, ForbiddenError, type Session } from './session';
@@ -13,6 +15,8 @@ export interface ActionResult {
   message: string;
   /** Secreto del webhook. Se devuelve una sola vez, al registrar el ERP. */
   secret?: { webhook_url: string; webhook_secret: string };
+  /** Enlace de invitación. Se devuelve una sola vez, al crearla: el token no se guarda. */
+  invitation?: { email: string; url: string };
 }
 
 const any = z.looseObject({});
@@ -25,7 +29,7 @@ async function run(permission: Permission, fn: (s: Session) => Promise<Omit<Acti
     const session = await authorize(permission);
     const result = await fn(session);
     // Con un secreto en pantalla no se refresca: el formulario desaparecería y no se puede volver a mostrar.
-    if (!result.secret) revalidatePath('/', 'layout');
+    if (!result.secret && !result.invitation) revalidatePath('/', 'layout');
     return { ok: true, ...result };
   } catch (err) {
     if (err instanceof ForbiddenError) return { ok: false, message: err.message };
@@ -209,35 +213,41 @@ export async function simulateClient(_: unknown, form: FormData): Promise<Action
   });
 }
 
-/** Solo cuentas `pending` y solo a nivel de proyecto: así esta acción no puede cambiar el rol de nadie más. */
-async function pendingUser(uid: unknown) {
-  const { auth } = services();
-  const user = await auth.getUser(z.string().min(1).max(128).parse(uid));
-  if (user.tenantId || user.customClaims?.role !== 'pending') {
-    throw new BrujulaError('not_pending', 'Esa cuenta no está pendiente de activación', { status: 409 });
-  }
-  return user;
-}
-
-export async function activateAccount(_: unknown, form: FormData): Promise<ActionResult> {
+/**
+ * Invita a alguien del equipo de MFW (ADR 0025). Solo auditor u operador: un admin no se crea por invitación.
+ * No se invita a quien ya tiene rol: una invitación nunca cambia el rol de una cuenta.
+ */
+export async function inviteStaff(_: unknown, form: FormData): Promise<ActionResult> {
   return run('cuentas.gestionar', async (s) => {
-    const user = await pendingUser(form.get('uid'));
-    const role = z.enum(['mfw_viewer', 'mfw_operator']).parse(form.get('role'));
-    const { auth, logger } = services();
-    await auth.setCustomUserClaims(user.uid, { role });
-    // La sesión abierta lleva el rol viejo: al revocarla, entra de nuevo y ya con el nuevo.
-    await auth.revokeRefreshTokens(user.uid);
-    logger.info({ action: 'cuenta_activada', uid: user.uid, role, actor: s.uid }, 'cuenta activada');
-    return { message: 'Cuenta activada. La persona tendrá que entrar de nuevo.' };
+    const f = z.object({ email: z.email().max(254), role: z.enum(INVITABLE_ROLES) })
+      .parse({ email: String(form.get('email') ?? '').trim().toLowerCase(), role: form.get('role') });
+    const { auth, db, logger } = services();
+    const existing = await auth.getUserByEmail(f.email).catch((e: { code?: string }) => {
+      if (e.code === 'auth/user-not-found') return null;
+      throw e;
+    });
+    if (existing && roleSchema.safeParse(existing.customClaims?.role).success) {
+      throw new BrujulaError('ya_tiene_cuenta', 'Esa persona ya tiene cuenta. Para cambiar su rol, hazlo en Identity Platform.', { status: 409 });
+    }
+    const { id, token } = await new Invitations(db.fs).create({ email: f.email, role: f.role, actor: s.email });
+    logger.info({ action: 'invitacion_creada', invitation: id.slice(0, 12), role: f.role, actor: s.uid }, 'invitación creada');
+    const h = headers();
+    const origin = `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
+    return {
+      message: 'Invitación creada.',
+      invitation: { email: f.email, url: `${origin}/invitacion#${token}` },
+    };
   });
 }
 
-export async function rejectAccount(_: unknown, form: FormData): Promise<ActionResult> {
+export async function revokeInvitation(_: unknown, form: FormData): Promise<ActionResult> {
   return run('cuentas.gestionar', async (s) => {
-    const user = await pendingUser(form.get('uid'));
-    const { auth, logger } = services();
-    await auth.deleteUser(user.uid);
-    logger.info({ action: 'cuenta_rechazada', uid: user.uid, actor: s.uid }, 'cuenta rechazada');
-    return { message: 'Cuenta rechazada y borrada.' };
+    const id = z.string().regex(/^[0-9a-f]{64}$/).parse(form.get('id'));
+    const { db, logger } = services();
+    if (!(await new Invitations(db.fs).revoke(id, s.email))) {
+      throw new BrujulaError('no_pendiente', 'Esa invitación ya no está pendiente', { status: 409 });
+    }
+    logger.info({ action: 'invitacion_revocada', invitation: id.slice(0, 12), actor: s.uid }, 'invitación revocada');
+    return { message: 'Invitación revocada. El enlace ya no sirve.' };
   });
 }

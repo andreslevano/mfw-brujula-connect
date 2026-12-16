@@ -1,9 +1,9 @@
 import { RULES } from '@brujula/canonical-model';
 import type { Metadata } from 'next';
-import { Card, Facts, PageHead, Section, Table, Tag } from '@/components/ui';
+import { Card, Facts, Field, inputClass, PageHead, Pill, Section, Table, Tag, type Tone } from '@/components/ui';
 import { ActionForm } from '@/components/ui/action-form';
-import { activateAccount, rejectAccount } from '@/lib/actions';
-import { listPendingAccounts } from '@/lib/data';
+import { inviteStaff, revokeInvitation } from '@/lib/actions';
+import { INVITABLE_ROLES, Invitations, type InvitationState } from '@/lib/invitations';
 import { fmtDateTime } from '@/lib/format';
 import { can, PERMISSIONS, ROLE_LABEL, type Permission } from '@/lib/permissions';
 import { services } from '@/lib/server';
@@ -11,40 +11,57 @@ import { requireStaff } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Configuración' };
 
+const STATE: Record<InvitationState, [string, Tone]> = {
+  pendiente: ['Pendiente', 'info'], aceptada: ['Aceptada', 'success'], revocada: ['Revocada', 'neutral'], caducada: ['Caducada', 'warning'],
+};
+
 const PERMISSION_LABEL: Record<Permission, string> = {
   'consola.ver': 'Ver la consola', 'provision.reintentar': 'Reintentar altas', 'cuarentena.gestionar': 'Corregir y descartar registros',
   'cuarentena.reprocesar_lote': 'Reprocesar por lotes', 'tareas.cerrar': 'Cerrar tareas manuales', 'mappings.decidir': 'Aprobar mappings',
   'erp.probar': 'Probar el ERP y repetir la carga', 'erp.rotar': 'Rotar claves de ERP', 'demo.alta': 'Alta simulada (solo local)',
   'datos.sin_enmascarar': 'Ver datos sin enmascarar', 'portal.gestionar': 'Gestionar su conexión desde el portal',
-  'cuentas.gestionar': 'Activar o rechazar cuentas creadas desde la web',
+  'cuentas.gestionar': 'Invitar al equipo y revocar invitaciones',
 };
 
 export default async function Configuracion() {
   const session = await requireStaff();
-  const { rt } = services();
+  const { db, rt } = services();
   const manage = can(session.role, 'cuentas.gestionar');
-  const pending = manage ? await listPendingAccounts() : [];
+  const invitations = manage ? await new Invitations(db.fs).list() : [];
   return (
     <>
-      <PageHead title="Configuración" intro="Solo lectura, salvo las cuentas pendientes. El resto de cambios se hacen en el repositorio y pasan por revisión." />
+      <PageHead title="Configuración" intro="Solo lectura, salvo las invitaciones. El resto de cambios se hacen en el repositorio y pasan por revisión." />
       {manage && (
-        <Section title="Cuentas pendientes de activación" note="Se crearon desde la web con el código de invitación. Hasta que les das un rol, no ven nada.">
+        <Section title="Invitaciones" note="El acceso del equipo es solo por invitación: un enlace para un email y un rol, de un solo uso y durante 72 horas. Para entrar hace falta además el enlace que llega a ese email.">
+          <Card title="Invitar a alguien">
+            <ActionForm action={inviteStaff} label="Crear invitación" variant="primary">
+              <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+                <Field id="invite-email" label="Email">
+                  <input id="invite-email" name="email" type="email" autoComplete="off" required className={inputClass} />
+                </Field>
+                <Field id="invite-role" label="Rol">
+                  <select id="invite-role" name="role" defaultValue="mfw_viewer" className={inputClass}>
+                    {INVITABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                  </select>
+                </Field>
+              </div>
+            </ActionForm>
+          </Card>
           <Table
-            caption="Cuentas pendientes de activación"
-            rows={pending}
-            rowKey={(a) => a.uid}
-            empty="No hay cuentas pendientes."
+            caption="Invitaciones recientes"
+            rows={invitations}
+            rowKey={(i) => i.id}
+            empty="No hay invitaciones."
             columns={[
-              { head: 'Email', cell: (a) => <strong className="break-all">{a.email}</strong> },
-              { head: 'Creada', cell: (a) => <span className="tabular-nums">{fmtDateTime(new Date(a.created).toISOString())}</span> },
+              { head: 'Email', cell: (i) => <strong className="break-all">{i.email}</strong> },
+              { head: 'Rol', cell: (i) => ROLE_LABEL[i.role] },
+              { head: 'Estado', cell: (i) => <Pill tone={STATE[i.state][1]}>{STATE[i.state][0]}</Pill> },
+              { head: 'Caduca', cell: (i) => <span className="tabular-nums">{fmtDateTime(i.expires_at)}</span> },
+              { head: 'Invitó', cell: (i) => <span className="break-all">{i.created_by}</span> },
               {
-                head: 'Decisión',
-                cell: (a) => (
-                  <div className="flex flex-wrap gap-2">
-                    <ActionForm action={activateAccount} label="Activar como auditor" hidden={{ uid: a.uid, role: 'mfw_viewer' }} />
-                    <ActionForm action={activateAccount} label="Activar como operador" hidden={{ uid: a.uid, role: 'mfw_operator' }} confirm={{ title: 'Activar como operador', body: `${a.email} podrá reintentar altas, gestionar la cuarentena y cerrar tareas.` }} />
-                    <ActionForm action={rejectAccount} label="Rechazar" variant="danger" hidden={{ uid: a.uid }} confirm={{ title: 'Rechazar la cuenta', body: `Se borra la cuenta de ${a.email}. Podrá volver a pedirla con el código.` }} />
-                  </div>
+                head: 'Acción',
+                cell: (i) => i.state === 'pendiente' && (
+                  <ActionForm action={revokeInvitation} label="Revocar" variant="danger" hidden={{ id: i.id }} confirm={{ title: 'Revocar la invitación', body: `El enlace enviado a ${i.email} dejará de servir.` }} />
                 ),
               },
             ]}
