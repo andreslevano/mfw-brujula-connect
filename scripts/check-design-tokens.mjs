@@ -12,6 +12,12 @@ const ALLOW = new Set(['apps/console/src/lib/tokens.ts', 'apps/console/src/style
 const MODULE_COLOR_FILES = /components\/ui\/(?:prod|ai-proposal)\.tsx$/;
 /** Paleta de partida retirada (ADR 0022). Se busca en todo el código, no solo en la consola. */
 const OLD_PALETTE = /#(?:00463c|e6f5c8)\b/gi;
+/**
+ * Coral en crudo. El token `alert` del export sí se usa (acento de alerta, de fondo con `text-on-alert`);
+ * lo que no puede aparecer es su valor escrito a mano. Solo lo llevan el export y los ficheros generados.
+ */
+const RAW_CORAL = /#(?:ff6f59)\b/gi;
+const CORAL_SOURCES = /^(?:design-system\/v1\/claude-design\/|apps\/console\/src\/(?:lib\/tokens\.ts|styles\/globals\.css)$)/;
 const CODE_DIRS = ['apps/console/src', 'apps/console/public', 'packages', 'services', 'scripts', 'dev', 'design-system'];
 const PREFIX = '(?:bg|text|border|ring|fill|stroke|from|to|via|outline|divide|placeholder|accent|caret|decoration|shadow)';
 const RULES = [
@@ -33,6 +39,8 @@ const RULES = [
   ['coral-text', /\btext-alert\b/g, '`coral` nunca como texto: va de fondo con su cifra en `text-on-alert`'],
   ['module-color', /\b(?:bg|text|border)-(?:norte|sur|ia)(?:-subtle)?\b/g, '`norte`, `sur` e `ia` solo en identidad de módulo y propuestas de IA'],
   ['outline-none', /\boutline-none\b/g, 'No se puede quitar el foco visible'],
+  // `bg-alert` sin `text-on-alert` en la misma línea: el texto sobre coral tiene su par en el export.
+  ['alert-pair', /\bbg-alert\b(?![^\n]*\btext-on-alert\b)(?<![^\n]*\btext-on-alert\b[^\n]*)/g, '`bg-alert` siempre con `text-on-alert`'],
 ];
 
 const walk = (dir) =>
@@ -71,6 +79,11 @@ for (const file of code) {
       for (const m of line.matchAll(OLD_PALETTE)) {
         count++;
         console.error(`✖ ${relative(root, file)}:${i + 1} old-palette "${m[0]}": paleta de partida retirada (ADR 0022)`);
+      }
+      if (CORAL_SOURCES.test(relative(root, file))) return;
+      for (const m of line.matchAll(RAW_CORAL)) {
+        count++;
+        console.error(`✖ ${relative(root, file)}:${i + 1} raw-coral "${m[0]}": coral en crudo; usa el token \`alert\` (bg-alert con text-on-alert)`);
       }
     });
 }
