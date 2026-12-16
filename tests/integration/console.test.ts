@@ -7,6 +7,7 @@ import { startPlatform, waitFor, type Platform } from './harness.js';
 /** Cookies de la petición simulada: lo único de Next que se sustituye. Sesiones, servicios y Firestore son reales. */
 const jar = vi.hoisted(() => new Map<string, { value: string; options?: Record<string, unknown> }>());
 vi.mock('next/headers', () => ({
+  headers: () => new Headers({ host: 'consola.test' }),
   cookies: () => ({
     get: (n: string) => jar.get(n),
     set: (n: string, value: string, options: Record<string, unknown>) => jar.set(n, { value, options }),
@@ -154,112 +155,117 @@ describe('sesión', () => {
   });
 });
 
-describe('registro con código de invitación', () => {
-  let signup: typeof import('../../apps/console/src/app/api/signup/route.js')['POST'];
+describe('invitaciones del equipo (ADR 0025)', () => {
+  let accept: typeof import('../../apps/console/src/app/api/invitacion/route.js')['POST'];
   beforeAll(async () => {
-    ({ POST: signup } = await import('../../apps/console/src/app/api/signup/route.js'));
+    ({ POST: accept } = await import('../../apps/console/src/app/api/invitacion/route.js'));
   });
-  const request = (body: unknown, ip: string, origin = 'http://consola.test'): Request =>
-    new Request('http://consola.test/api/signup', {
+  const request = (token: unknown, origin = 'http://consola.test'): Request =>
+    new Request('http://consola.test/api/invitacion', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin, host: 'consola.test', 'x-forwarded-for': `${ip}, 10.0.0.1` },
-      body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', origin, host: 'consola.test' },
+      body: JSON.stringify({ token }),
     });
-  const email = (): string => `persona-${Date.now()}-${Math.random()}@cliente.example`;
+  const email = (): string => `test-only-invitada-${Date.now()}-${Math.random()}@mfw.example`;
   const roleOf = async (mail: string): Promise<unknown> => (await auth().getUserByEmail(mail)).customClaims?.role;
-
-  it('con el código correcto crea la cuenta como pendiente, sin acceso a nada', async () => {
-    const mail = email();
-    const res = await signup(request({ email: mail, code: '0000' }, '203.0.113.10'));
-    expect(res.status).toBe(200);
-    expect(await roleOf(mail)).toBe('pending');
-
-    const uid = (await auth().getUserByEmail(mail)).uid;
-    expect(await openSession(await idToken(uid, null), null)).toMatchObject({ role: 'pending', tenantId: null });
-    const f = form({ id: await taskId(), tenant: A, product: 'norte', uid, role: 'mfw_operator' });
-    for (const [name, action] of Object.entries(actions)) {
-      expect(await action(null, f), name).toEqual({ ok: false, message: 'No tienes permiso para hacer esto' });
-    }
-  });
-
-  it('con un código incorrecto no crea nada', async () => {
-    const mail = email();
-    const res = await signup(request({ email: mail, code: '1234' }, '203.0.113.11'));
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'invalid_code' });
-    await expect(auth().getUserByEmail(mail)).rejects.toMatchObject({ code: 'auth/user-not-found' });
-  });
-
-  it('no cambia el rol de una cuenta que ya existe', async () => {
-    const uid = await staff('mfw_admin');
-    const mail = (await auth().getUser(uid)).email as string;
-    expect((await signup(request({ email: mail, code: '0000' }, '203.0.113.12'))).status).toBe(200);
-    expect(await roleOf(mail)).toBe('mfw_admin');
-  });
-
-  it('tras 5 fallos desde la misma IP bloquea, aunque luego acierte', async () => {
-    const ip = '203.0.113.13';
-    for (let i = 0; i < 5; i++) expect((await signup(request({ email: email(), code: '9999' }, ip))).status).toBe(400);
-    const mail = email();
-    expect((await signup(request({ email: mail, code: '0000' }, ip))).status).toBe(429);
-    await expect(auth().getUserByEmail(mail)).rejects.toMatchObject({ code: 'auth/user-not-found' });
-    // Otra IP sigue pudiendo.
-    expect((await signup(request({ email: email(), code: '0000' }, '203.0.113.14'))).status).toBe(200);
-  });
-
-  it('rechaza otro origen, datos mal formados y un registro sin código configurado', async () => {
-    expect((await signup(request({ email: email(), code: '0000' }, '203.0.113.15', 'https://otro.example'))).status).toBe(403);
-    expect((await signup(request({ email: 'no-es-email', code: '0000' }, '203.0.113.15'))).status).toBe(400);
-    expect((await signup(request({ email: email(), code: '12345' }, '203.0.113.15'))).status).toBe(400);
-    await p.secrets.disable('signup-invite-code');
-    try {
-      expect((await signup(request({ email: email(), code: '0000' }, '203.0.113.15'))).status).toBe(503);
-    } finally {
-      await p.secrets.set('signup-invite-code', '0000');
-    }
-  });
-});
-
-describe('activación de cuentas pendientes', () => {
-  async function pending(): Promise<string> {
-    const a = auth();
-    const u = await a.createUser({ email: `pendiente-${Date.now()}-${Math.random()}@cliente.example` });
-    await a.setCustomUserClaims(u.uid, { role: 'pending' });
-    return u.uid;
+  async function invite(mail: string, role = 'mfw_viewer'): Promise<string> {
+    jar.clear();
+    await loginStaff('mfw_admin');
+    const res = await actions.inviteStaff(null, form({ email: mail, role }));
+    expect(res, res.message).toMatchObject({ ok: true });
+    const url = res.invitation?.url ?? '';
+    expect(url).toMatch(/^http:\/\/consola\.test\/invitacion#[\w-]{43}$/);
+    return url.split('#')[1] ?? '';
   }
 
-  it('un admin la activa como auditor y su sesión anterior deja de valer', async () => {
-    const uid = await pending();
-    await openSession(await idToken(uid, null), null);
-    const old = jar.get('__session')?.value;
-    jar.clear();
-    // La revocación de Firebase va por segundos: una sesión abierta en el mismo segundo seguiría valiendo.
-    await new Promise((r) => setTimeout(r, 1100));
-    await loginStaff('mfw_admin');
-    expect(await actions.activateAccount(null, form({ uid, role: 'mfw_viewer' }))).toMatchObject({ ok: true });
-    expect((await auth().getUser(uid)).customClaims?.role).toBe('mfw_viewer');
-    expect(await verifySession(old)).toBeNull();
+  it('aceptarla crea la cuenta con el rol de la invitación, y solo una vez', async () => {
+    const mail = email();
+    const token = await invite(mail, 'mfw_operator');
+    // Hasta aceptarla no hay cuenta.
+    await expect(auth().getUserByEmail(mail)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    const res = await accept(request(token));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, email: mail });
+    expect(await roleOf(mail)).toBe('mfw_operator');
+    expect((await accept(request(token))).status).toBe(410);
   });
 
-  it('no se puede dar el rol de administrador ni tocar una cuenta que no está pendiente', async () => {
-    await loginStaff('mfw_admin');
-    const uid = await pending();
-    expect((await actions.activateAccount(null, form({ uid, role: 'mfw_admin' }))).ok).toBe(false);
-    expect((await auth().getUser(uid)).customClaims?.role).toBe('pending');
-    const operator = await staff('mfw_operator');
-    expect(await actions.activateAccount(null, form({ uid: operator, role: 'mfw_viewer' }))).toMatchObject({ ok: false, message: 'Esa cuenta no está pendiente de activación' });
-    expect(await actions.rejectAccount(null, form({ uid: operator }))).toMatchObject({ ok: false });
-    expect((await auth().getUser(operator)).customClaims?.role).toBe('mfw_operator');
+  it('el token no se guarda: el documento solo tiene su hash', async () => {
+    const mail = email();
+    const token = await invite(mail);
+    const docs = (await p.db.fs.collection('staff_invitations').where('email', '==', mail).get()).docs;
+    expect(docs).toHaveLength(1);
+    expect(docs[0]?.id).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(docs[0]?.data())).not.toContain(token);
   });
 
-  it('un operador no puede activar ni rechazar; un admin rechaza y la cuenta desaparece', async () => {
-    const uid = await pending();
-    await loginStaff('mfw_operator');
-    expect((await actions.activateAccount(null, form({ uid, role: 'mfw_viewer' }))).ok).toBe(false);
-    expect((await actions.rejectAccount(null, form({ uid }))).ok).toBe(false);
-    jar.clear();
+  it('una revocada o caducada no sirve, y la respuesta es la misma que con un token inventado', async () => {
+    const revoked = email();
+    const token = await invite(revoked);
+    const id = (await p.db.fs.collection('staff_invitations').where('email', '==', revoked).get()).docs[0]?.id ?? '';
+    expect(await actions.revokeInvitation(null, form({ id }))).toMatchObject({ ok: true });
+    expect((await accept(request(token))).status).toBe(410);
+    expect(await actions.revokeInvitation(null, form({ id }))).toMatchObject({ ok: false });
+
+    const expired = email();
+    const old = await invite(expired);
+    const ref = (await p.db.fs.collection('staff_invitations').where('email', '==', expired).get()).docs[0]?.ref;
+    await ref?.update({ expires_at: new Date(Date.now() - 1000).toISOString() });
+    expect((await accept(request(old))).status).toBe(410);
+
+    const made_up = await accept(request('A'.repeat(43)));
+    expect(made_up.status).toBe(410);
+    expect((await accept(request('no-es-un-token'))).status).toBe(410);
+    for (const mail of [revoked, expired]) await expect(auth().getUserByEmail(mail)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+  });
+
+  it('rechaza otro origen', async () => {
+    const token = await invite(email());
+    expect((await accept(request(token, 'https://otro.example'))).status).toBe(403);
+    expect((await accept(request(token))).status).toBe(200);
+  });
+
+  it('no se invita a quien ya tiene rol, ni con rol de administrador', async () => {
+    const admin = (await auth().getUser(await staff('mfw_viewer'))).email as string;
     await loginStaff('mfw_admin');
-    expect((await actions.rejectAccount(null, form({ uid }))).ok).toBe(true);
-    await expect(auth().getUser(uid)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    expect(await actions.inviteStaff(null, form({ email: admin, role: 'mfw_operator' }))).toMatchObject({ ok: false });
+    expect(await roleOf(admin)).toBe('mfw_viewer');
+    expect((await actions.inviteStaff(null, form({ email: email(), role: 'mfw_admin' }))).ok).toBe(false);
+    expect((await actions.inviteStaff(null, form({ email: email(), role: 'client_admin' }))).ok).toBe(false);
+  });
+
+  it('aceptarla nunca cambia el rol de una cuenta que ya lo tiene', async () => {
+    const mail = email();
+    const token = await invite(mail, 'mfw_operator');
+    // La cuenta aparece con otro rol entre la invitación y la aceptación.
+    const u = await auth().createUser({ email: mail });
+    await auth().setCustomUserClaims(u.uid, { role: 'mfw_viewer' });
+    expect((await accept(request(token))).status).toBe(200);
+    expect(await roleOf(mail)).toBe('mfw_viewer');
+  });
+
+  it('una cuenta antigua del registro con código (pending) no abre sesión; con invitación recibe su rol', async () => {
+    const mail = email();
+    const u = await auth().createUser({ email: mail });
+    await auth().setCustomUserClaims(u.uid, { role: 'pending' });
+    expect(await openSession(await idToken(u.uid, null), null)).toBeNull();
+    const token = await invite(mail);
+    expect((await accept(request(token))).status).toBe(200);
+    expect(await roleOf(mail)).toBe('mfw_viewer');
+    expect(await openSession(await idToken(u.uid, null), null)).toMatchObject({ role: 'mfw_viewer' });
+  });
+
+  it('solo un admin invita y revoca', async () => {
+    for (const role of ['mfw_operator', 'mfw_viewer'] as const) {
+      jar.clear();
+      await loginStaff(role);
+      expect(await actions.inviteStaff(null, form({ email: email(), role: 'mfw_viewer' }))).toEqual({ ok: false, message: 'No tienes permiso para hacer esto' });
+      expect(await actions.revokeInvitation(null, form({ id: 'a'.repeat(64) }))).toEqual({ ok: false, message: 'No tienes permiso para hacer esto' });
+    }
+  });
+
+  it('ya no existe el registro con código', async () => {
+    const { existsSync } = await import('node:fs');
+    expect(existsSync('apps/console/src/app/api/signup')).toBe(false);
   });
 });

@@ -22,3 +22,4 @@ Los ADR 0001 a 0011 corresponden a las filas de la sección 17 de la definición
 - [0018: La consola entra por Firebase Hosting](0018-entrada-de-la-consola.md) — Aceptado, por revisar antes del primer despliegue
 - [0019: `ingress` hace algo más que publicar](0019-permisos-de-ingress.md) — Aceptado
 - [0020: Next.js 14](0020-next-14.md) — Aceptado, con riesgo
+- [0025: El equipo de MFW entra solo por invitación](0025-acceso-del-equipo-por-invitacion.md) — Aceptado

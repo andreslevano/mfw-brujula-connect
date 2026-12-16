@@ -66,7 +66,7 @@ export default async function Login({ searchParams }: { searchParams: { cliente?
       )}
       {!idp && (
         <p className="text-text-muted">
-          {t.noAccount} <Link href={SITE_PATH[lang].signup} className="font-semibold text-text underline">{t.signup}</Link>
+          {t.noAccount} <Link href={SITE_PATH[lang].access} className="font-semibold text-text underline">{t.access}</Link>
         </p>
       )}
     </main>

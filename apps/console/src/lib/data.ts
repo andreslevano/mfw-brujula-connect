@@ -120,17 +120,3 @@ export async function getTrace(traceId: string, hash: string | null): Promise<Li
     .filter((r) => !hash || (r.object_key !== null && keyHash(r.object_key) === hash) || r.object_key === null || r.component === 'ingress' || r.component === 'orchestrator' || (r.component === 'erp-connector' && r.action === 'lectura_erp' && /^\d+$/.test(r.object_key ?? '')))
     .reverse();
 }
-
-/** Cuentas creadas desde la web con el código de invitación, a la espera de que un admin les dé rol. */
-export async function listPendingAccounts(): Promise<{ uid: string; email: string; created: string }[]> {
-  const out: { uid: string; email: string; created: string }[] = [];
-  let page: string | undefined;
-  do {
-    const res = await services().auth.listUsers(1000, page);
-    for (const u of res.users) {
-      if (u.customClaims?.role === 'pending') out.push({ uid: u.uid, email: u.email ?? '', created: u.metadata.creationTime });
-    }
-    page = res.pageToken;
-  } while (page);
-  return out.sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
-}

@@ -26,5 +26,4 @@ export const ROLE_LABEL: Record<Role, string> = {
   mfw_operator: 'Operador MFW',
   mfw_viewer: 'Auditor MFW',
   client_admin: 'Administrador del cliente',
-  pending: 'Pendiente de activación',
 };

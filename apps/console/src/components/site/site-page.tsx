@@ -36,7 +36,7 @@ export function SitePage({ lang }: { lang: Lang }) {
             <h1 className="max-w-3xl font-heading text-display text-nav-active">{t.hero.title}</h1>
             <p className="max-w-2xl text-body">{t.hero.lead}</p>
             <div className="flex flex-wrap gap-3">
-              <Link href={paths.signup} className={`${buttonClass.primary} !border-nav-active !bg-nav-active !text-on-nav-active hover:opacity-90`}>{t.hero.primary}</Link>
+              <Link href={paths.access} className={`${buttonClass.primary} !border-nav-active !bg-nav-active !text-on-nav-active hover:opacity-90`}>{t.hero.primary}</Link>
               <Link href={paths.login} className={buttonClass.secondary}>{t.hero.secondary}</Link>
             </div>
             <p className="text-body text-nav-muted">{t.hero.note}</p>
@@ -108,7 +108,7 @@ export function SitePage({ lang }: { lang: Lang }) {
               </li>
             ))}
           </ol>
-          <Link href={paths.signup} className={`${buttonClass.primary} mt-6`}>{t.start.cta}</Link>
+          <Link href={paths.login} className={`${buttonClass.primary} mt-6`}>{t.start.cta}</Link>
         </Block>
       </main>
       <footer className="border-t border-border bg-surface">

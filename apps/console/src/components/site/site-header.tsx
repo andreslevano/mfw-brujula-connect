@@ -28,7 +28,7 @@ export function SiteHeader({ lang, sections = true }: { lang: Lang; sections?: b
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Link href={SITE_PATH[other].home} hrefLang={other} lang={other} className={buttonClass.secondary}>{t.other}</Link>
           <Link href={SITE_PATH[lang].login} className={buttonClass.secondary}>{t.login}</Link>
-          <Link href={SITE_PATH[lang].signup} className={`${buttonClass.primary} max-sm:hidden`}>{t.signup}</Link>
+          <Link href={SITE_PATH[lang].access} className={`${buttonClass.primary} max-sm:hidden`}>{t.access}</Link>
         </div>
       </div>
     </header>

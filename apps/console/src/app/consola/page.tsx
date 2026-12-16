@@ -8,6 +8,5 @@ export const dynamic = 'force-dynamic';
 export default async function Consola() {
   const s = await getSession();
   if (!s) redirect('/login');
-  if (s.role === 'pending') redirect('/pendiente');
   redirect(can(s.role, 'consola.ver') ? '/resumen' : '/portal');
 }
