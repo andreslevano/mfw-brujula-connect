@@ -49,7 +49,7 @@ Cada una tiene su ADR en `docs/adr/`.
 Fuente de verdad: el export de Claude Design en `design-system/v1/claude-design/` (ADR 0022). `npm run tokens` traduce su `tokens.json` a las clases de rol (tabla `ROLES` de `scripts/build-tokens.mjs`) y genera `tailwind.config.ts`, `src/styles/globals.css`, `src/lib/tokens.ts` y `src/components/ui/icons.ts`. También copia las fuentes a `public/fonts` y los logos a `public/brand`. No editar los generados ni las copias.
 
 - **Color:** sin colores en crudo ni paletas de Tailwind. Solo clases de rol: `bg-surface`, `text-text-muted`, `bg-action-primary text-on-action-primary`, `text-danger-text bg-danger-subtle`, `text-link`.
-  - `alert` (coral) nunca como texto.
+  - `alert` (coral) es el acento de alerta del export: solo de fondo, con `text-on-alert`. Nunca como texto ni su hex en crudo.
   - `norte`, `sur` e `ia` solo en identidad de módulo y propuestas de IA.
   - La paleta de partida (`#00463C`, `#E6F5C8`) está prohibida en todo el código.
 - **Tipografía:** Cinzel (`font-wordmark`) solo en el wordmark BRÚJULA. Títulos en Inter Tight (`font-heading`, `text-page-title`, `text-section-title`, `text-subsection`). Texto en Inter (`text-body`, `text-secondary`, `text-label`). Ids y código en JetBrains Mono.
