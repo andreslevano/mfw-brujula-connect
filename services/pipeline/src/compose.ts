@@ -1,7 +1,18 @@
 import { ContractDeliveryAdapter } from '@brujula/connectors';
 import {
-  createCallerVerifier, createDb, createLineageStore, createLogger, createPayloadStore, createSecretStore, loadRuntime,
-  OAuthTokenProvider, optionalUrl, ProcessedEvents, PubSubBus,
+  createCallerVerifier,
+  createDb,
+  createLineageStore,
+  createLogger,
+  createPayloadStore,
+  createSecretStore,
+  CustomerRegistry,
+  loadRuntime,
+  OAuthTokenProvider,
+  optionalUrl,
+  ProcessedEvents,
+  PubSubBus,
+  withCustomers,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -23,8 +34,9 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
   const c = config.parse(env);
   const logger = createLogger('pipeline');
   const db = createDb(rt);
+  const customers = new CustomerRegistry(db);
   const payloads = createPayloadStore(rt);
-  const lineage = createLineageStore(rt);
+  const lineage = withCustomers(createLineageStore(rt), customers);
   const urls = { avocat: c.AVOCAT_URL, norte: c.NORTE_URL };
   const mappings = new MappingService(
     db,
@@ -35,6 +47,7 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
     logger,
     verifier: createCallerVerifier(rt, env),
     processed: new ProcessedEvents(db.fs, 'pipeline'),
+    customers,
     payloads,
     db,
     mappings,

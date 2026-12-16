@@ -13,12 +13,12 @@ export const metadata: Metadata = { title: 'Flujos de datos' };
 const FILTERS = ['entregado', 'sin_cambios', 'cuarentena', 'aparcado', 'descartado', 'error'];
 
 export default async function Flujos({ searchParams }: { searchParams: { cliente?: string; resultado?: string; trace?: string; key?: string } }) {
-  const { role } = await requireStaff();
+  const { role, customerId } = await requireStaff();
   const tenantId = tenantIdSchema.safeParse(searchParams.cliente).data;
   const result = FILTERS.find((f) => f === searchParams.resultado);
   const trace = /^[0-9a-f]{32}$/.test(searchParams.trace ?? '') ? searchParams.trace : undefined;
   const key = /^[0-9a-f]{16}$/.test(searchParams.key ?? '') ? (searchParams.key as string) : null;
-  const [rows, tenants, steps] = await Promise.all([listFlows({ tenantId, result }), listTenants(), trace ? getTrace(trace, key) : null]);
+  const [rows, tenants, steps] = await Promise.all([listFlows(customerId, { tenantId, result }), listTenants(customerId), trace ? getTrace(customerId, trace, key) : null]);
   const names = new Map(tenants.map((t) => [t.id, t.name]));
   const base = new URLSearchParams({ ...(tenantId ? { cliente: tenantId } : {}), ...(result ? { resultado: result } : {}) });
   const link = (extra: Record<string, string> = {}): string => {

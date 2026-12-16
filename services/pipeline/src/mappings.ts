@@ -40,7 +40,7 @@ export class MappingService {
   }
 
   /** Crea el mapping por defecto que falte y añade propuestas para los campos `x_*` que aún no se han visto. */
-  async ensure(tenantId: string, entity: MasterEntity, samples: Record<string, unknown>, contracted: readonly string[]): Promise<void> {
+  async ensure(customerId: string, tenantId: string, entity: MasterEntity, samples: Record<string, unknown>, contracted: readonly string[]): Promise<void> {
     for (const product of API_PRODUCTS) {
       const allowed = contractFields(product, entity);
       if (!contracted.includes(product) || !allowed) continue;
@@ -59,6 +59,7 @@ export class MappingService {
       }
       if (current && !best.size) continue;
       await ref.set({
+        customer_id: customerId,
         tenant_id: tenantId,
         object: entity,
         product,

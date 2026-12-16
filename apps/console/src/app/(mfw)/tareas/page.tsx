@@ -11,8 +11,8 @@ import { requireStaff } from '@/lib/session';
 export const metadata: Metadata = { title: 'Tareas manuales' };
 
 export default async function Tareas() {
-  const { role } = await requireStaff();
-  const [tasks, tenants] = await Promise.all([listTasks(), listTenants()]);
+  const { role, customerId } = await requireStaff();
+  const [tasks, tenants] = await Promise.all([listTasks(customerId), listTenants(customerId)]);
   const names = new Map(tenants.map((t) => [t.id, t.name]));
   const open = tasks.filter((t) => t.status === 'abierta');
   return (

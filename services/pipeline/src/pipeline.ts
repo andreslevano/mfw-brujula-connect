@@ -273,6 +273,7 @@ export class Pipeline {
         }
         if (!ref) return;
         const next: RecordState = {
+          customer_id: event.customer_id,
           tenant_id: event.tenant_id,
           object: entity,
           object_key: item.src.key,
@@ -424,6 +425,7 @@ export class Pipeline {
     const same = cur && cur.event.event_id === event.event_id;
     const stored: Stored = { event, record: item.src, patch: null };
     await ref.set({
+      customer_id: event.customer_id,
       tenant_id: event.tenant_id,
       object: entity,
       document_key: item.src.key,
@@ -489,6 +491,8 @@ export class Pipeline {
     const stored: Stored = { event, record: src, patch: null };
     const payload_ref = await this.d.payloads.put(tenantId, `${event.event_id}-q-${hashObject([key, f.rule, opts.product]).slice(0, 12)}`, stored);
     await ref.set({
+      // La pareja ya se comprobó al entrar el evento: es el cliente de la credencial con la que llegó.
+      customer_id: event.customer_id,
       tenant_id: tenantId,
       object: entity,
       object_key: key,
@@ -593,7 +597,7 @@ export class Pipeline {
       const last = (await tx.get(ref)).data();
       if (last && last.event_id !== event.event_id && isStale({ version: event.version, sha }, { version: last.version, sha: last.content_sha })) return false;
       tx.set(ref, {
-        tenant_id: event.tenant_id, object: 'huella', object_key: event.object_key, version: event.version, event_id: event.event_id,
+        customer_id: event.customer_id, tenant_id: event.tenant_id, object: 'huella', object_key: event.object_key, version: event.version, event_id: event.event_id,
         content_sha: sha, source_id: null, quarantined: false, delivered: {}, updated_at: iso(),
       });
       return true;
@@ -612,7 +616,7 @@ export class Pipeline {
     await this.d.bus.publish(
       'data.writeback',
       buildEnvelope({
-        event_type: 'data.writeback.requested', tenant_id: event.tenant_id, object: 'huella', object_key: event.object_key,
+        event_type: 'data.writeback.requested', customer_id: event.customer_id, tenant_id: event.tenant_id, object: 'huella', object_key: event.object_key,
         version: event.version, origin: event.origin, occurred_at: event.occurred_at, received_at: event.received_at, trace_id: event.trace_id,
         payload: writebackPayloadSchema.parse({
           credential_tenant_id: event.tenant_id, model: target.model, key: event.object_key, source_id: material?.source_id ?? null, vals,

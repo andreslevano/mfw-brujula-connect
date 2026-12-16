@@ -26,7 +26,7 @@ type Tab = keyof typeof TABS;
 export default async function Ficha({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string } }) {
   const session = await requireStaff();
   const id = tenantIdSchema.safeParse(decodeURIComponent(params.id));
-  const tenant = id.success ? await getTenant(id.data) : null;
+  const tenant = id.success ? await getTenant(session.customerId, id.data) : null;
   if (!tenant) notFound();
   const tab: Tab = searchParams.tab && searchParams.tab in TABS ? (searchParams.tab as Tab) : 'provision';
   return (
@@ -97,7 +97,7 @@ function Provision({ tenant, session }: { tenant: TenantRow; session: Session })
 }
 
 async function Erp({ tenant, session }: { tenant: TenantRow; session: Session }) {
-  const erp = await getErpConnection(tenant.id);
+  const erp = await getErpConnection(session.customerId, tenant.id);
   if (!erp) return <Empty>El cliente aún no ha conectado su ERP. Lo hace su administrador desde el portal.</Empty>;
   const hidden = { tenant: tenant.id };
   return (
@@ -123,7 +123,7 @@ async function Erp({ tenant, session }: { tenant: TenantRow; session: Session })
 }
 
 async function Datos({ tenant, session }: { tenant: TenantRow; session: Session }) {
-  const quarantine = await openQuarantine(tenant.id);
+  const quarantine = await openQuarantine(session.customerId, tenant.id);
   return (
     <div className="grid gap-5">
       <Card title="Última carga inicial" tint>

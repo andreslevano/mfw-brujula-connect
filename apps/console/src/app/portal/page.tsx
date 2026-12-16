@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function Portal() {
   const session = await requireClient();
-  const [tenant, erp, quarantine] = await Promise.all([getTenant(session.tenantId), getErpConnection(session.tenantId), openQuarantine(session.tenantId)]);
+  const [tenant, erp, quarantine] = await Promise.all([getTenant(session.customerId, session.tenantId), getErpConnection(session.customerId, session.tenantId), openQuarantine(session.customerId, session.tenantId)]);
   if (!tenant) return null;
   const connected = erp && erp.status !== 'revocado';
   const keyInput = (id: string, required: boolean, hint: string) => (

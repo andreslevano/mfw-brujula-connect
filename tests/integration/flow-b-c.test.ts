@@ -97,7 +97,7 @@ describe('QAQC Q01–Q09 de punta a punta', () => {
     const rt = loadRuntime();
     const bus = new PubSubBus(rt.project, createPayloadStore(rt));
     await bus.publish('data.material', buildEnvelope({
-      event_type: 'data.material.changed', tenant_id: over.tenant, object: 'material', object_key: over.key, version: over.version, origin: 'erp',
+      event_type: 'data.material.changed', customer_id: 'cus_mobilityforwork', tenant_id: over.tenant, object: 'material', object_key: over.key, version: over.version, origin: 'erp',
       payload: { credential_tenant_id: over.credential, load: null, records: [{ source_id: 999, key: over.key, version: over.version, raw: over.raw ?? material(999, { default_code: over.key }) }] },
     }));
     await bus.close();

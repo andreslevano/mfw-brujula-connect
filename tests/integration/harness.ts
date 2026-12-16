@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { createDb, createLineageStore, createSecretStore, loadRuntime, type Db, type LineageStore, type Product, type SecretStore } from '@brujula/shared';
+import { createDb, createLineageStore, createSecretStore, loadRuntime, migrateToCustomers, type Db, type LineageStore, type Product, type SecretStore } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { compose as composeConnector } from '../../services/erp-connector/src/compose.js';
 import { compose as composeIngress } from '../../services/ingress/src/compose.js';
@@ -62,6 +62,7 @@ export async function startPlatform(env: Record<string, string> = {}): Promise<P
   for (const s of Object.keys(COMPOSE) as Service[]) await start(s);
   await setupPubSub(TEST_PORTS);
   const db = createDb(rt);
+  await migrateToCustomers(db);
 
   const platform: Platform = {
     ...fakes,

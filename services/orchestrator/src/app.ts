@@ -8,7 +8,7 @@ import {
   type CallerVerifier,
   type Logger,
   type PayloadStore,
-  type ProcessedEvents,
+  type ProcessedEvents, type CustomerRegistry,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -25,6 +25,7 @@ export function buildOrchestrator(deps: {
   logger: Logger;
   verifier: CallerVerifier;
   processed: ProcessedEvents;
+  customers: CustomerRegistry;
   payloads: PayloadStore;
   orchestrator: Orchestrator;
 }): FastifyInstance {
@@ -32,9 +33,10 @@ export function buildOrchestrator(deps: {
   const app = createServer(deps.logger);
   requireCaller(app, deps.verifier);
 
+  // El aviso de Odoo MFW llega con un `tenant_id` provisional (ADR 0013): es donde se crean clientes finales.
   registerPush(app, 'control.cliente', deps, async (event, payload) => {
     await o.handleClientEvent(event, notice.parse(payload).id);
-  });
+  }, { allowNewTenant: true });
 
   // Pasos de los workflows
   app.post('/internal/tenants/:tenantId/ensure-admin', async (req) => {

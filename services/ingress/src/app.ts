@@ -7,6 +7,7 @@ import {
   HEADER_NONCE,
   HEADER_SIGNATURE,
   HEADER_TIMESTAMP,
+  MFW_CUSTOMER_ID,
   newEventId,
   newTraceId,
   RESULT_PRODUCTS,
@@ -15,6 +16,7 @@ import {
   tenantIdSchema,
   verifySignature,
   type CachedSecretReader,
+  type CustomerRegistry,
   type Db,
   type EventBus,
   type LineageStore,
@@ -37,8 +39,10 @@ export interface IngressDeps {
   secrets: Pick<CachedSecretReader, 'get'>;
   nonces: NonceStore;
   lineage: LineageStore;
+  /** Registro cliente final → cliente: el `customer_id` del sobre sale de aquí, nunca del cuerpo (ADR 0026). */
+  customers: Pick<CustomerRegistry, 'customerOf'>;
   /** Cuarentena del intento con tenant ajeno (regla 4). */
-  quarantineForeignTenant: (input: { tenantId: string; traceId: string; objectKey: string; body: unknown }) => Promise<void>;
+  quarantineForeignTenant: (input: { customerId: string; tenantId: string; traceId: string; objectKey: string; body: unknown }) => Promise<void>;
   rateLimitPerMinute?: number;
   /** Proxies de confianza delante del servicio: 0 en local, 1 tras el load balancer. */
   trustedProxies?: number;
@@ -106,6 +110,8 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
       tenantId: string | null;
       schema: ZodType<T>;
       toEvent: (notice: T) => Accepted;
+      /** Cliente del aviso según el registro; `null` si su cliente final no existe o no puede usar esta ruta. */
+      customerOf: (event: Accepted) => Promise<string | null>;
     },
   ): Promise<FastifyReply> {
     const traceId = newTraceId();
@@ -139,9 +145,14 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
     const notice = route.schema.safeParse(json);
     if (!notice.success) return no(400, 'invalid_body');
 
+    const accepted = route.toEvent(notice.data);
+    const customerId = await route.customerOf(accepted);
+    if (!customerId) return no(400, 'unknown_tenant');
+
     const claimed = (notice.data as { tenant_id?: string }).tenant_id;
     if (route.tenantId && claimed !== undefined && claimed !== route.tenantId) {
       await deps.quarantineForeignTenant({
+        customerId,
         tenantId: route.tenantId,
         traceId,
         objectKey: String((json as { id?: unknown }).id ?? 'aviso'),
@@ -152,7 +163,7 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
 
     if (!(await deps.nonces.use(route.scope, check.nonce))) return no(409, 'nonce_reused');
 
-    const event = buildEnvelope({ ...route.toEvent(notice.data), event_id: newEventId(), trace_id: traceId });
+    const event = buildEnvelope({ ...accepted, customer_id: customerId, event_id: newEventId(), trace_id: traceId });
     try {
       await deps.bus.publish(route.topic, event);
     } catch (err) {
@@ -169,6 +180,7 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
           result: 'aceptado',
           trace_id: traceId,
           event_id: event.event_id,
+          customer_id: event.customer_id,
           tenant_id: event.tenant_id,
           object: event.object,
           object_key: event.object_key,
@@ -200,6 +212,8 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
         occurred_at: noticeDate(n),
         payload: n,
       }),
+      // Odoo MFW es el origen de control de MobilityForWork: sus avisos son siempre de ese cliente.
+      customerOf: async () => MFW_CUSTOMER_ID,
     }),
   );
 
@@ -225,6 +239,7 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
         occurred_at: noticeDate(n),
         payload: { ...n, tenant_id: tenantId },
       }),
+      customerOf: () => deps.customers.customerOf(tenantId),
     });
   });
 
@@ -249,6 +264,8 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
         occurred_at: n.occurred_at,
         payload: n.data,
       }),
+      // Los productos son de MobilityForWork (C9): un resultado para un cliente final de otro cliente no entra.
+      customerOf: async (e) => ((await deps.customers.customerOf(e.tenant_id)) === MFW_CUSTOMER_ID ? MFW_CUSTOMER_ID : null),
     });
   });
 
@@ -261,10 +278,11 @@ export function payloadName(body: unknown, traceId: string): string {
 
 /** Guarda el intento con tenant ajeno en la cuarentena del tenant cuya credencial se usó. */
 export function firestoreForeignTenantQuarantine(db: Db, payloads: PayloadStore): IngressDeps['quarantineForeignTenant'] {
-  return async ({ tenantId, traceId, objectKey, body }) => {
+  return async ({ customerId, tenantId, traceId, objectKey, body }) => {
     const now = new Date().toISOString();
     const payload_ref = await payloads.put(tenantId, payloadName(body, traceId), body);
     await db.quarantine.doc(`${tenantId}__seg__${traceId}`).set({
+      customer_id: customerId,
       tenant_id: tenantId,
       object: 'aviso',
       object_key: objectKey,

@@ -27,6 +27,7 @@ const base = {
   version: 42,
   origin: 'erp' as const,
   payload: { a: 1 },
+  customer_id: 'cus_mobilityforwork',
 };
 
 describe('sobre de evento', () => {

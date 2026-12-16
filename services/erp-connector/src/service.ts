@@ -79,6 +79,13 @@ export class ErpConnector {
   private stopping = false;
   constructor(private readonly d: ConnectorDeps) {}
 
+  /** Cliente de un cliente final, del registro. La carga inicial no llega con un evento del que tomarlo. */
+  private async customerOf(tenantId: string): Promise<string> {
+    const t = (await this.d.db.tenant(tenantId).get()).data();
+    if (!t) throw notFound('Cliente final desconocido');
+    return t.customer_id;
+  }
+
   private record(traceId: string, tenantId: string, row: Omit<LineageInput, 'component' | 'trace_id'>): Promise<void> {
     return this.d.lineage.record([{ component: 'erp-connector', trace_id: traceId, tenant_id: tenantId, ...row }]);
   }
@@ -273,6 +280,7 @@ export class ErpConnector {
       `data.${entity}` as Topic,
       buildEnvelope({
         event_type: `data.${entity}.changed`,
+        customer_id: event.customer_id,
         tenant_id: event.tenant_id,
         object: entity,
         object_key: record.key,
@@ -328,7 +336,7 @@ export class ErpConnector {
         return await this.d.lineage.record([{ ...base, result: 'descartado' }]);
       }
       // Se guarda antes de escribir: el eco puede llegar antes de que Odoo responda.
-      const state = { tenant_id: event.tenant_id, model: w.model, record_id: id, version: event.version, updated_at: iso() };
+      const state = { customer_id: event.customer_id, tenant_id: event.tenant_id, model: w.model, record_id: id, version: event.version, updated_at: iso() };
       await ref.set({ ...state, sha: '' });
       await odoo.write(w.model, id, { ...w.vals, [WRITEBACK_VERSION_FIELD]: event.version });
       await ref.set({ ...state, sha });
@@ -452,6 +460,7 @@ export class ErpConnector {
   }
 
   private async readAll(tenantId: string, runId: string, owner: string, run: InitialLoad): Promise<void> {
+    const customerId = await this.customerOf(tenantId);
     const c = await this.connection(tenantId);
     const reader = new MasterReader(await this.client(c));
     const cursor = structuredClone(run.cursor_by_object);
@@ -481,6 +490,7 @@ export class ErpConnector {
               // Mismo id si la página se repite tras un corte: el pipeline la reconoce como duplicada.
               event_id: `evt_${sha256Hex(`${tenantId}/${runId}/${id}/${records.length}`).slice(0, 32)}`,
               event_type: `data.${entity}.snapshot`,
+              customer_id: customerId,
               tenant_id: tenantId,
               object: entity,
               object_key: `${runId}/${id}`,

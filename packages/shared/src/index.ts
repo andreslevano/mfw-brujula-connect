@@ -1,6 +1,7 @@
 export * from './auth.js';
 export * from './blobs.js';
 export * from './bus.js';
+export * from './customers.js';
 export * from './db.js';
 export * from './domain.js';
 export * from './envelope.js';
