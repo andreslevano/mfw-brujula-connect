@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { LockupHorizontal } from '@/components/brand/lockup';
+import { Lockup } from '@/components/brand/lockup';
 import { buttonClass } from '@/components/ui';
 import { ROLE_LABEL } from '@/lib/permissions';
 import { isDemo, services } from '@/lib/server';
@@ -54,7 +54,7 @@ export default async function Login({ searchParams }: { searchParams: { cliente?
   return (
     <main lang={lang} className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-4 py-10">
       <Link href={SITE_PATH[lang].home} className="self-start rounded-md">
-        <LockupHorizontal />
+        <Lockup shield={40} />
       </Link>
       <h1 className="text-page-title">{portal ? t.portal : t.console}</h1>
       {searchParams.error && <p role="alert" className="text-danger-text">{t.error}</p>}
