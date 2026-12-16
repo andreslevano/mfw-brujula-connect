@@ -8,6 +8,7 @@
 - **Versión:** v1 construida en local, hitos H0 a H8. Detalle en `docs/PROGRESS.md` y `docs/REPORT.md`.
 - **En construcción:** plataforma multicliente (v1.4, `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, plan del §9).
 - **Producción:** proyecto `brujula-mfw`, desplegado desde `main` con el workflow `deploy` y aprobación en el entorno `prd`.
+- **URL oficial:** `https://brujula-mfw.web.app`, sin dominios propios por ahora. `connect-brujula` está preparado e inactivo; `hooks-brujula` necesita DNS antes de la primera conexión real de un ERP (`docs/REPORT.md`).
 - **Ramas:** se trabaja en `dev`; `main` solo recibe lo aprobado y es la única que despliega. Remoto en GitHub, público: nada de emails, URLs reales ni secretos en el código, los docs ni los registros.
 
 ---

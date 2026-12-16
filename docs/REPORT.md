@@ -98,7 +98,7 @@ El corte y la reanudación con 5.000 materiales se comprueban en `flow-e.test.ts
 | Despliegue (15 dic 2026) | Completo en el segundo intento (`de0dedf`): 165 recursos, 5 servicios de Cloud Run en marcha, Firestore (reglas e índices) y Hosting desplegados. El primer intento se quedó en 134 recursos: faltaban `roles/pubsub.admin` y `roles/bigquery.admin` en la cuenta de despliegue y los agentes de servicio de Pub/Sub y Workflows (ya en `scripts/bootstrap-gcp.sh`), y Cloud Scheduler no existe en `europe-southwest1` (pasa a `europe-west1`). Balanceador: `8.232.61.194` |
 | GitHub | Ramas `dev` y `main`; entornos `prd-plan` y `prd` (con aprobación) limitados a `main`; variables abajo |
 
-Variables del repositorio (todas públicas; ningún secreto):
+Variables del repositorio (públicas: el registro de Actions las muestra):
 
 | Variable | Valor |
 | --- | --- |
@@ -108,8 +108,15 @@ Variables del repositorio (todas públicas; ningún secreto):
 | `HOOKS_DOMAIN` | `hooks-brujula.madcloudconsulting.com` |
 | `CONSOLE_DOMAIN` | `connect-brujula.madcloudconsulting.com` |
 | `FIREBASE_WEB_API_KEY` | Clave web de la app "brujula console" (`firebase apps:sdkconfig WEB --project brujula-mfw`) |
-| `ALERT_EMAIL` | Email que recibe las alertas |
-| `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL` | Sin definir: GitHub no admite variables vacías y Terraform las toma como vacías. La conexión queda desactivada |
+
+Secretos del repositorio (GitHub los enmascara en el registro). Un email o una URL de un ERP o de un producto nunca van como variable:
+
+| Secreto | Valor |
+| --- | --- |
+| `ALERT_EMAIL` | Email que recibe las alertas. Obligatorio: sin él, el despliegue se detiene antes de Terraform |
+| `ODOO_MFW_URL`, `AVOCAT_URL`, `NORTE_URL` | Sin definir hasta tener la URL; Terraform los toma como vacíos y la conexión queda desactivada |
+
+Se crean con `gh secret set <NOMBRE> -R andreslevano/mfw-brujula-connect`, que pide el valor sin mostrarlo.
 
 ### Antes de lanzar `deploy`
 
@@ -120,21 +127,50 @@ Variables del repositorio (todas públicas; ningún secreto):
    - Al aprobar, `apply` vuelve a planificar y solo aplica si la huella es la misma.
    - Si el plan destruye o reemplaza algo, se detiene, salvo que lances el workflow con `permitir_destruir`.
 
-### DNS en `madcloudconsulting.com`
+### Dominios: `brujula-mfw.web.app` es la URL oficial
 
-Los dos registros van **después** del despliegue: la IP del balanceador no existe hasta el `apply`, y el dominio de Hosting se añade cuando el sitio ya está desplegado.
+Decidido el 16 dic 2026: **sin dominios propios por ahora**. La web, la consola, el portal, los enlaces de acceso y los de invitación funcionan en `https://brujula-mfw.web.app`:
 
-| Tipo | Nombre | Valor | Cuándo |
-| --- | --- | --- | --- |
-| A | `hooks-brujula` | IP del balanceador: `gcloud compute addresses describe brujula-entrada --global --project brujula-mfw --format='value(address)'` | Tras el `apply` |
-| TXT y A (los que indique Firebase) | `connect-brujula` | Firebase Hosting > Añadir dominio personalizado > `connect-brujula.madcloudconsulting.com`. Suele pedir un TXT `hosting-site=brujula-mfw` y un A hacia `199.36.158.100`; usar los valores exactos que muestre | Tras el `apply` (que despliega Hosting) |
+- **Enlaces de acceso:** se construyen en el navegador con `window.location.origin`.
+- **Invitaciones y portal:** se construyen con `x-forwarded-host`, que Hosting rellena con su dominio.
+- **Canonical y Open Graph:** salen del host de la petición, limitado a dominios conocidos.
+- **Dominios autorizados de Identity Platform:** `localhost`, `brujula-mfw.firebaseapp.com`, `brujula-mfw.web.app` y `connect-brujula.madcloudconsulting.com`.
 
-- Si el dominio tiene registros CAA, deben permitir `pki.goog` (balanceador) y `letsencrypt.org` (Hosting).
-- Para `connect-brujula`, borrar antes cualquier otro A, AAAA o CNAME con ese nombre.
-- **Certificado del balanceador (`hooks-brujula`).** Empieza cuando el A resuelve a la IP. Suele tardar de 15 a 60 minutos, y hasta 24 h. Estado:
-  `gcloud compute ssl-certificates list --global --project brujula-mfw --format="table(name,managed.status,managed.domainStatus)"`.
-  `PROVISIONING` es normal; `ACTIVE`, listo; `FAILED_NOT_VISIBLE`, el DNS aún no apunta a la IP.
-- **Certificado de Hosting (`connect-brujula`).** Lo muestra el propio panel de Hosting ("Necesita configuración", "Pendiente", "Conectado"). Suele tardar menos de una hora, y hasta 24 h.
+**`connect-brujula.madcloudconsulting.com`: preparado e inactivo.**
+- Ya está autorizado en Identity Platform.
+- Terraform solo lo usa con `console_entry = "load_balancer"`; hoy vale `hosting`.
+- Para activarlo con Hosting:
+  1. Firebase Hosting > Añadir dominio personalizado.
+  2. Crear los registros que indique: suele pedir un TXT `hosting-site=brujula-mfw` y un A hacia `199.36.158.100`. Hay que usar los valores exactos que muestre y borrar antes cualquier otro A, AAAA o CNAME con ese nombre.
+  3. Esperar a que el panel diga "Conectado": menos de una hora, como mucho 24 h.
+- Si se activa, hay que añadirlo a las restricciones de la clave del navegador (paso 2 de la sección siguiente).
+
+**`hooks-brujula.madcloudconsulting.com`: certificado sin emitir, a propósito.**
+- El certificado gestionado del balanceador se queda en `PROVISIONING` o `FAILED_NOT_VISIBLE` mientras no haya DNS.
+- **No genera alertas:** ninguna política mira el balanceador ni hay comprobaciones de disponibilidad. Una conexión TLS que falla en el balanceador no llega a Cloud Run, así que no cuenta como 5xx.
+- **No añade coste:** los certificados gestionados son gratuitos. Lo que sí se paga, con certificado o sin él, es el propio balanceador:
+  - dos reglas de reenvío globales (80 y 443), unos 18 USD al mes;
+  - la política de Cloud Armor con sus reglas, unos 16 USD al mes.
+  - La IP reservada no se cobra mientras la use una regla.
+- Comprobar el estado: `gcloud compute ssl-certificates list --global --project brujula-mfw --format="table(name,managed.status,managed.domainStatus)"`.
+
+**IPs fijas.** Las dos son públicas por naturaleza:
+
+| Nombre | IP | Para qué |
+| --- | --- | --- |
+| `brujula-entrada` | `8.232.61.194` | Entrada de los webhooks (balanceador con Cloud Armor). El A de `hooks-brujula` apunta aquí |
+| `brujula-salida` | `34.175.7.242` | **Salida fija de todos los servicios (Cloud NAT).** Es la IP que un cliente puede poner en la lista de IPs permitidas de su ERP o de su API |
+
+### Antes de la primera conexión real de un ERP
+
+1. **Crear el DNS de los webhooks:** A `hooks-brujula` → `8.232.61.194`, TTL 600.
+   - Es la URL (`HOOKS_PUBLIC_URL`) que la consola enseña al registrar un ERP; sin este registro no resuelve.
+   - Esperar a que el certificado pase a `ACTIVE` (de 15 a 60 minutos tras resolver, como mucho 24 h).
+   - Comprobar:
+     - `dig +short A hooks-brujula.madcloudconsulting.com @8.8.8.8` devuelve la IP;
+     - un `POST` sin firma a `https://hooks-brujula.madcloudconsulting.com/hooks/odoo-mfw` responde 401.
+   - Si el dominio tiene registros CAA, deben permitir `pki.goog`. Hoy no tiene.
+2. Dar al cliente la IP de salida `34.175.7.242` por si tiene que permitirla en su ERP.
 
 ### Después del despliegue
 
@@ -144,7 +180,7 @@ H=(-H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: brujula-mfw")
 IDP=https://identitytoolkit.googleapis.com
 ```
 
-1. **Dominio autorizado.** `connect-brujula.madcloudconsulting.com` ya está autorizado. Comprobarlo:
+1. **Dominios autorizados.** `brujula-mfw.web.app` (la URL oficial) y `connect-brujula.madcloudconsulting.com` (preparado) ya están autorizados. Comprobarlo:
    `curl -s "${H[@]}" $IDP/admin/v2/projects/brujula-mfw/config | jq .authorizedDomains`.
    Si faltara, en la consola: Firebase > Authentication > Configuración > Dominios autorizados > Añadir dominio. Por API, el `PATCH` sustituye la lista entera, así que hay que mandarla completa:
    `curl -s -X PATCH "${H[@]}" -H "content-type: application/json" "$IDP/admin/v2/projects/brujula-mfw/config?updateMask=authorizedDomains" -d '{"authorizedDomains":["localhost","brujula-mfw.firebaseapp.com","brujula-mfw.web.app","connect-brujula.madcloudconsulting.com"]}'`
@@ -157,7 +193,7 @@ IDP=https://identitytoolkit.googleapis.com
    gcloud services api-keys describe dae1590b-ace7-4735-8422-a333ed47ae40 --project brujula-mfw --format="yaml(restrictions)"
    ```
    En la consola: Google Cloud > APIs y servicios > Credenciales > esa clave. Restricción de aplicación: sitios web, con los cuatro orígenes. Restricción de API: Identity Toolkit API y Token Service API.
-   Se añade `brujula-mfw.firebaseapp.com` a los tres orígenes pedidos porque el enlace del email pasa por ese dominio antes de volver a la consola. Los cambios tardan unos minutos en aplicarse. Después, pedir un enlace en `https://connect-brujula.madcloudconsulting.com/login` y entrar con él.
+   Se añade `brujula-mfw.firebaseapp.com` a los tres orígenes pedidos porque el enlace del email pasa por ese dominio antes de volver a la consola. Los cambios tardan unos minutos en aplicarse. Después, pedir un enlace en `https://brujula-mfw.web.app/login` y entrar con él.
    La alternativa en Terraform está en `infra/terraform/propuestas/browser-key.tf`, sin aplicar: importa la clave y le pone esas restricciones. Puede que la cuenta de despliegue necesite además `roles/serviceusage.apiKeysAdmin`; el plan lo dirá.
 3. **Presupuesto de 50 EUR al mes** (la cuenta de facturación está en EUR). Avisa a los administradores de la cuenta de facturación:
    ```bash
@@ -170,7 +206,7 @@ IDP=https://identitytoolkit.googleapis.com
 5. **Tenants de cliente.** Tras el primer alta (empezar por `tn_mfw-demo`), comprobar que el tenant tiene el registro desactivado. El emulador no guarda ese campo, así que solo se puede ver en prd:
    `curl -s "${H[@]}" $IDP/v2/projects/brujula-mfw/tenants | jq '.tenants[] | {displayName, enableEmailLinkSignin, client}'`.
    Debe mostrar `"disabledUserSignup": true`.
-6. **Secretos.** Con el Odoo de MFW y los productos aún sin URL, no hace falta ninguno. Cuando lleguen, dar valor a cada secreto con `gcloud secrets versions add` y definir la variable de GitHub correspondiente:
+6. **Secretos.** Con el Odoo de MFW y los productos aún sin URL, no hace falta ninguno. Cuando lleguen, dar valor a cada secreto con `gcloud secrets versions add` y crear el secreto de GitHub correspondiente (`gh secret set <NOMBRE> -R andreslevano/mfw-brujula-connect`):
    - `odoo-mfw-webhook-hmac` y `odoo-mfw-api-key`, con `ODOO_MFW_URL`;
    - `oauth-client-avocat`, con `AVOCAT_URL`;
    - `oauth-client-norte` y `product-norte-webhook-hmac`, con `NORTE_URL`.
@@ -189,7 +225,7 @@ IDP=https://identitytoolkit.googleapis.com
 | Pendiente | Dónde |
 | --- | --- |
 | Encargo del tratamiento y plan de traspaso | ADR 0008 |
-| URL del Odoo de MFW (vacía: conexión desactivada) y versión | Variable `ODOO_MFW_URL` de GitHub, ADR 0001 |
+| URL del Odoo de MFW (vacía: conexión desactivada) y versión | Secreto `ODOO_MFW_URL` de GitHub, ADR 0001 |
 | ¿Dispara el alta `res.partner` o `sale.subscription`? | `services/orchestrator/src/partner.ts`, ADR 0002 |
 | Contratos y URL reales de Avocat y Norte (vacías: provisión en reintento) | `packages/connectors/src/provisioning.ts`, `envs/prd/variables.tf`, ADR 0003 |
 | Respuesta de un lote de entrega | `packages/connectors/src/delivery.ts` |
@@ -199,7 +235,7 @@ IDP=https://identitytoolkit.googleapis.com
 | Rotación de claves por API en el Odoo del piloto | `packages/connectors/src/odoo-client.ts` |
 | Países admitidos y formato de su identificador fiscal | `packages/canonical-model/src/tax-id.ts` |
 | Región y modelo de Gemini | `services/pipeline/src/mapper.ts`, `envs/prd/variables.tf`, ADR 0012 |
-| Buzón del equipo para las alertas (hoy, un email personal) | Variable `ALERT_EMAIL` de GitHub |
+| Buzón del equipo para las alertas (hoy, un email personal) | Secreto `ALERT_EMAIL` de GitHub |
 | ¿Entra el equipo MFW con Google Workspace? | `apps/console/src/app/login/email-link-form.tsx` |
 | Email que recibe las alertas | `envs/prd/variables.tf` |
 | Objetivo de disponibilidad del 99,5 % | ADR 0006 |
