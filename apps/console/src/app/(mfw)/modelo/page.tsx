@@ -7,13 +7,13 @@ import { decideMapping } from '@/lib/actions';
 import { listMappings, listTenants } from '@/lib/data';
 import { fmtPercent } from '@/lib/format';
 import { can } from '@/lib/permissions';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Modelo canónico' };
 const STATUS = { propuesto: ['Propuesto', 'warning'], aprobado: ['Aprobado', 'success'], rechazado: ['Rechazado', 'neutral'] } as const;
 
 export default async function Modelo() {
-  const { role, customerId } = await requireStaff();
+  const { role, customerId } = await requireCustomer();
   const [mappings, tenants] = await Promise.all([listMappings(customerId), listTenants(customerId)]);
   const names = new Map(tenants.map((t) => [t.id, t.name]));
   const order = { propuesto: 0, rechazado: 1, aprobado: 2 };

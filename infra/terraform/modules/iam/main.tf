@@ -6,6 +6,10 @@ variable "bucket" { type = string }
 variable "dataset_id" { type = string }
 variable "table_id" { type = string }
 variable "secret_ids" { type = map(string) }
+variable "wif_pool" {
+  type    = string
+  default = "github"
+}
 
 locals {
   services = ["ingress", "orchestrator", "pipeline", "erp-connector", "console"]
@@ -19,7 +23,9 @@ locals {
       pipeline        = ["roles/datastore.user", "roles/aiplatform.user"]
       "erp-connector" = ["roles/datastore.user"]
       console         = ["roles/datastore.user", "roles/bigquery.jobUser", "roles/firebaseauth.admin"]
-      workflows       = ["roles/logging.logWriter"]
+      # Arranque de la plataforma (ADR 0032): tenants, TOTP y cuentas de Identity Platform, y la migración en Firestore.
+      bootstrap = ["roles/datastore.user", "roles/identityplatform.admin"]
+      workflows = ["roles/logging.logWriter"]
     } : { for r in roles : "${s}:${r}" => { who = s, role = r } }
   ]...)
 
@@ -38,7 +44,7 @@ locals {
 }
 
 resource "google_service_account" "this" {
-  for_each   = toset(concat(local.services, ["workflows", "invoker"]))
+  for_each   = toset(concat(local.services, ["workflows", "invoker", "bootstrap"]))
   project    = var.project
   account_id = "brujula-${each.key}"
 }
@@ -136,3 +142,11 @@ resource "google_project_iam_member" "ingress_erp_hmac" {
 }
 
 output "emails" { value = { for k, sa in google_service_account.this : k => sa.email } }
+
+# Solo un workflow de la rama main de este repositorio puede usar la cuenta del bootstrap. El proveedor de la federación
+# ya solo admite este repositorio (scripts/bootstrap-gcp.sh); aquí se limita además a la rama.
+resource "google_service_account_iam_member" "bootstrap_wif" {
+  service_account_id = google_service_account.this["bootstrap"].name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/projects/${var.project_number}/locations/global/workloadIdentityPools/${var.wif_pool}/attribute.ref/refs/heads/main"
+}

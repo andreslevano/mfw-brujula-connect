@@ -202,7 +202,7 @@ IDP=https://identitytoolkit.googleapis.com
      --display-name="brujula-mfw mensual" --budget-amount=50EUR --filter-projects=projects/brujula-mfw \
      --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0
    ```
-4. **Equipo MFW.** Crear sus cuentas a nivel de proyecto (fuera de cualquier tenant) y asignarles el claim `role` (`mfw_admin`, `mfw_operator` o `mfw_viewer`). La consola no tiene pantalla para esto.
+4. **Equipo MFW.** Desde el PR 2 entra por invitación en el tenant de MobilityForWork: ver «Despliegue del PR 2». Ya no se crean cuentas a mano.
 5. **Tenants de cliente.** Tras el primer alta (empezar por `tn_mfw-demo`), comprobar que el tenant tiene el registro desactivado. El emulador no guarda ese campo, así que solo se puede ver en prd:
    `curl -s "${H[@]}" $IDP/v2/projects/brujula-mfw/tenants | jq '.tenants[] | {displayName, enableEmailLinkSignin, client}'`.
    Debe mostrar `"disabledUserSignup": true`.
@@ -212,6 +212,29 @@ IDP=https://identitytoolkit.googleapis.com
    - `oauth-client-norte` y `product-norte-webhook-hmac`, con `NORTE_URL`.
 
    Los dos `oauth-client-*` son un JSON con `client_id` y `client_secret`. Después, volver a lanzar `deploy`.
+
+### Despliegue del PR 2: identidad y roles
+
+Tras desplegar el PR 2, las cuentas antiguas del nivel de proyecto (`mfw_*`) dejan de entrar. Nadie entra en la consola hasta el paso 3. Los servicios y los webhooks no dependen de esto. En este orden:
+
+1. **Secreto del propietario.** En GitHub > Settings > Environments > `prd` > Environment secrets, crear `PLATFORM_OWNER_EMAIL` con el email de MAD Cloud. Va en el entorno, no en el repositorio, y nunca como input: el registro es público.
+2. **Lanzar `bootstrap-plataforma`** desde `main`, sin marcar `borrar_cuentas_antiguas`, y aprobarlo. El registro debe decir:
+   - TOTP en el proyecto: activado;
+   - cliente MobilityForWork: ya existía, o creado; documentos completados: N;
+   - tenant de acceso de MobilityForWork: creado;
+   - cuenta platform_owner: creada;
+   - cuentas antiguas en el nivel de proyecto: las que haya hoy (tu cuenta de MFW y la de Félix, si sigue).
+
+   Si falla en `auth` con un permiso denegado, el `deploy` de este PR aún no ha creado la cuenta `brujula-bootstrap`.
+3. **Primer acceso del propietario (comprueba C12 en prd).** En `https://brujula-mfw.web.app/login`, con el email de MAD Cloud:
+   1. abrir el enlace en el mismo navegador;
+   2. la consola pide activar el segundo factor: añadir la clave en una app de autenticación y escribir el código;
+   3. pedir un enlace nuevo y entrar con él y con el código. Debe llevar a **Clientes** (`/plataforma`).
+
+   Si el enlace no admite TOTP, no hay sesión de plataforma: avisar antes de seguir. El plan B es Google Workspace con TOTP (ADR 0027).
+4. **Primer administrador de MobilityForWork.** En **Clientes**, invitar a tu email de MFW. Abrir el enlace de la invitación, aceptarla y entrar con el enlace que llega: debe llevar a **Resumen**, con «Administrador · MobilityForWork» arriba.
+5. **El resto del equipo.** Desde **Configuración**, como administrador de MobilityForWork, invitar a Félix con el rol que corresponda.
+6. **Borrar las cuentas antiguas.** Cuando los pasos 4 y 5 funcionen, volver a lanzar `bootstrap-plataforma` marcando `borrar_cuentas_antiguas`. Borrar no se puede deshacer. El registro debe decir que las ha borrado todas (el mismo número que en el paso 2).
 
 ### Pendiente fuera de GCP
 

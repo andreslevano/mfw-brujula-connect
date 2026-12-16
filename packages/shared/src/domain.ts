@@ -57,10 +57,27 @@ export const TENANT_STATUSES = [
 export const tenantStatusSchema = z.enum(TENANT_STATUSES);
 export type TenantStatus = z.infer<typeof tenantStatusSchema>;
 
-/** Las cuentas del equipo llegan por invitación y las del cliente por la provisión (ADR 0025): no hay rol sin acceso. */
-export const ROLES = ['mfw_admin', 'mfw_operator', 'mfw_viewer', 'client_admin'] as const;
+/**
+ * Roles por nivel de Identity Platform (ADR 0027 y 0028). Un rol solo vale con un token de su nivel:
+ * - plataforma: nivel de proyecto, con TOTP; las cuentas las crea el bootstrap;
+ * - cliente: el tenant de Identity Platform de cada cliente; las cuentas llegan por invitación;
+ * - portal: el tenant de cada cliente final; la cuenta la crea la provisión.
+ */
+export const PLATFORM_ROLES = ['platform_owner', 'platform_support'] as const;
+export const CUSTOMER_ROLES = ['customer_admin', 'customer_operator', 'customer_viewer'] as const;
+export const PORTAL_ROLES = ['end_client_admin'] as const;
+export const ROLES = [...PLATFORM_ROLES, ...CUSTOMER_ROLES, ...PORTAL_ROLES] as const;
 export const roleSchema = z.enum(ROLES);
 export type Role = z.infer<typeof roleSchema>;
+export type CustomerRole = (typeof CUSTOMER_ROLES)[number];
+export const customerRoleSchema = z.enum(CUSTOMER_ROLES);
+
+export const LEVELS = ['plataforma', 'cliente', 'portal'] as const;
+export type Level = (typeof LEVELS)[number];
+export function levelOf(role: Role): Level {
+  if ((PLATFORM_ROLES as readonly string[]).includes(role)) return 'plataforma';
+  return (CUSTOMER_ROLES as readonly string[]).includes(role) ? 'cliente' : 'portal';
+}
 
 export function slugify(name: string): string {
   const slug = name

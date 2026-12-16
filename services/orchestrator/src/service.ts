@@ -12,6 +12,7 @@ import {
   notFound,
   PRODUCT_LABEL,
   refreshTenantStatus,
+  reserveIdentity,
   RETRY_WINDOW_MS,
   retryDelayMs,
   slugify,
@@ -221,6 +222,14 @@ export class Orchestrator implements WorkflowSteps {
     if (!idp) {
       idp = await this.d.identity.createIdpTenant(tenantId);
       await this.d.db.tenant(tenantId).update({ idp_tenant_id: idp });
+    }
+    // Un email, una identidad (ADR 0028): si ese email ya entra en otro sitio, el portal se queda sin administrador
+    // y el alta sigue. Lo resuelve una persona; nunca se le da una segunda cuenta.
+    const place = { level: 'portal', customerId: t.customer_id, tenantId } as const;
+    if ((await reserveIdentity(this.d.db, t.admin_email, place)) === 'ocupada') {
+      this.d.logger.warn({ alert: 'security_event', code: 'identidad_ocupada', tenant_id: tenantId }, 'el email del administrador ya tiene acceso en otro sitio');
+      await this.record(traceId, tenantId, { action: 'administrador_portal', result: 'identidad_ocupada', target_system: 'idp' });
+      return;
     }
     await this.d.identity.ensureClientAdmin(idp, tenantId, t.admin_email);
     await this.record(traceId, tenantId, { action: 'administrador_portal', result: 'ok', target_system: 'idp' });

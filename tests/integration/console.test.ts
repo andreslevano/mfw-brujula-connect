@@ -1,8 +1,8 @@
-import type { Role } from '@brujula/shared';
+import { identityOf, IdpAdmin, MFW_CUSTOMER_ID, membersOf, reserveIdentity, tenantConfig, type CustomerRole, type Role } from '@brujula/shared';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startPlatform, waitFor, type Platform } from './harness.js';
+import { PLATFORM_OWNER, startPlatform, waitFor, type Platform } from './harness.js';
 
 /** Cookies de la petición simulada: lo único de Next que se sustituye. Sesiones, servicios y Firestore son reales. */
 const jar = vi.hoisted(() => new Map<string, { value: string; options?: Record<string, unknown> }>());
@@ -22,8 +22,10 @@ let p: Platform;
 let actions: typeof import('../../apps/console/src/lib/actions.js');
 let openSession: typeof import('../../apps/console/src/lib/session-cookie.js')['openSession'];
 let verifySession: typeof import('../../apps/console/src/lib/session.js')['verifySession'];
+let mfwIdp: string;
 const A = 'tn_bodega-uno';
 const B = 'tn_bodega-dos';
+const DENIED = 'No tienes permiso para hacer esto';
 
 const form = (o: Record<string, string>): FormData => {
   const f = new FormData();
@@ -31,6 +33,8 @@ const form = (o: Record<string, string>): FormData => {
   return f;
 };
 const auth = () => getAuth(initializeApp({ projectId: 'demo-brujula' }, `t-${Math.random()}`));
+const tenantAuth = (idp: string) => auth().tenantManager().authForTenant(idp);
+const mail = (who = 'persona'): string => `test-only-${who}-${Date.now()}-${Math.random().toString(36).slice(2)}@cliente.example`;
 
 async function idToken(uid: string, idp: string | null): Promise<string> {
   const a = auth();
@@ -41,24 +45,47 @@ async function idToken(uid: string, idp: string | null): Promise<string> {
   });
   return ((await res.json()) as { idToken: string }).idToken;
 }
-async function staff(role: Role | null): Promise<string> {
-  const a = auth();
-  const u = await a.createUser({ email: `${role ?? 'nadie'}-${Date.now()}-${Math.random()}@mfw.example` });
-  if (role) await a.setCustomUserClaims(u.uid, { role });
+
+/** Miembro de un cliente, como lo deja una invitación aceptada. */
+async function member(role: CustomerRole, customerId = MFW_CUSTOMER_ID, idp = mfwIdp): Promise<{ uid: string; email: string }> {
+  const email = mail(role);
+  const u = await tenantAuth(idp).createUser({ email });
+  await tenantAuth(idp).setCustomUserClaims(u.uid, { role, customer_id: customerId });
+  await reserveIdentity(p.db, email, { level: 'cliente', customerId });
+  const now = new Date().toISOString();
+  await membersOf(p.db, customerId).doc(u.uid).set({ email, role, via: 'invitacion', status: 'activo', joined_at: now, updated_at: now, updated_by: 'test' });
+  return { uid: u.uid, email };
+}
+async function login(role: CustomerRole): Promise<{ uid: string; email: string }> {
+  jar.clear();
+  const m = await member(role);
+  const r = await openSession(await idToken(m.uid, mfwIdp), mfwIdp);
+  expect(r.ok).toBe(true);
+  return m;
+}
+/** Cuenta en el nivel de proyecto con el claim que se quiera (para probar lo que no debe entrar). */
+async function projectUser(claims: Record<string, unknown> | null): Promise<string> {
+  const u = await auth().createUser({ email: mail('proyecto') });
+  if (claims) await auth().setCustomUserClaims(u.uid, claims);
   return u.uid;
+}
+async function loginOwner(): Promise<void> {
+  jar.clear();
+  const owner = await auth().getUserByEmail(PLATFORM_OWNER);
+  expect((await openSession(await idToken(owner.uid, null), null)).ok).toBe(true);
 }
 async function client(tenantId: string): Promise<{ uid: string; idp: string }> {
   const idp = (await p.db.tenant(tenantId).get()).data()?.idp_tenant_id as string;
-  const { users } = await auth().tenantManager().authForTenant(idp).listUsers(1);
+  const { users } = await tenantAuth(idp).listUsers(1);
   return { uid: users[0]?.uid as string, idp };
 }
-const loginStaff = async (role: Role): Promise<void> => void (await openSession(await idToken(await staff(role), null), null));
 
 beforeAll(async () => {
   p = await startPlatform();
   actions = await import('../../apps/console/src/lib/actions.js');
   ({ openSession } = await import('../../apps/console/src/lib/session-cookie.js'));
   ({ verifySession } = await import('../../apps/console/src/lib/session.js'));
+  mfwIdp = (await p.db.customer(MFW_CUSTOMER_ID).get()).data()?.idp_tenant_id as string;
   await p.saveClient({ id: 1, name: 'Bodega Uno', solutions: ['norte', 'manglai'] });
   await p.saveClient({ id: 2, name: 'Bodega Dos', solutions: ['norte'] });
   for (const t of [A, B]) {
@@ -71,29 +98,67 @@ beforeEach(() => jar.clear());
 
 const taskId = async (): Promise<string> => (await p.db.tasks.where('tenant_id', '==', A).get()).docs[0]?.id as string;
 
-describe('roles en la consola', () => {
-  const DENIED = 'No tienes permiso para hacer esto';
+describe('bootstrap de la plataforma', () => {
+  it('deja a MobilityForWork con su tenant de acceso y al propietario en el nivel de proyecto', async () => {
+    expect(mfwIdp).toBeTruthy();
+    const owner = await auth().getUserByEmail(PLATFORM_OWNER);
+    expect(owner.customClaims?.role).toBe('platform_owner');
+    expect(owner.tenantId ?? null).toBeNull();
+    expect(await identityOf(p.db, PLATFORM_OWNER)).toMatchObject({ level: 'plataforma', customer_id: null });
+  });
 
-  it('un mfw_viewer no puede ejecutar ninguna acción', async () => {
-    await loginStaff('mfw_viewer');
-    const f = form({ id: await taskId(), tenant: A, product: 'norte', cause: 'x', source: 'x', decision: 'aprobado' });
+  it('es idempotente y solo borra cuentas antiguas con la marca', async () => {
+    const { bootstrapPlatform } = await import('../../scripts/lib/platform-bootstrap.js');
+    const legacy = await projectUser({ role: 'mfw_admin' });
+    const lines: string[] = [];
+    const run = (deleteLegacy: boolean) =>
+      bootstrapPlatform(p.db, auth(), new IdpAdmin('demo-brujula'), { ownerEmail: PLATFORM_OWNER, deleteLegacy, log: (l) => lines.push(l) });
+
+    const again = await run(false);
+    expect(again).toMatchObject({ customer: 'ya_existia', backfilled: 0, customerTenant: 'ya_existia', owner: 'ya_existia', legacyDeleted: 0 });
+    expect(again.legacy).toBeGreaterThan(0);
+    expect((await auth().getUser(legacy)).uid).toBe(legacy);
+    expect((await p.db.customer(MFW_CUSTOMER_ID).get()).data()?.idp_tenant_id).toBe(mfwIdp);
+    // El registro no lleva emails.
+    expect(lines.join('\n')).not.toMatch(/@/);
+
+    const purge = await run(true);
+    expect(purge.legacyDeleted).toBe(purge.legacy);
+    await expect(auth().getUser(legacy)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    expect((await auth().getUserByEmail(PLATFORM_OWNER)).customClaims?.role).toBe('platform_owner');
+  });
+
+  it('no convierte en propietario a quien ya tiene acceso como cliente', async () => {
+    const { bootstrapPlatform } = await import('../../scripts/lib/platform-bootstrap.js');
+    const m = await member('customer_viewer');
+    await expect(bootstrapPlatform(p.db, auth(), new IdpAdmin('demo-brujula'), { ownerEmail: m.email, deleteLegacy: false, log: () => undefined }))
+      .rejects.toThrow(/una identidad/);
+    await expect(auth().getUserByEmail(m.email)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+  });
+});
+
+describe('roles en la consola', () => {
+  it('un customer_viewer no puede ejecutar ninguna acción', async () => {
+    await login('customer_viewer');
+    const f = form({ id: await taskId(), tenant: A, product: 'norte', cause: 'x', source: 'x', decision: 'aprobado', uid: 'x', role: 'customer_admin', email: mail(), customer: MFW_CUSTOMER_ID });
     const all = Object.entries(actions);
-    expect(all.length).toBeGreaterThan(12);
+    expect(all.length).toBeGreaterThan(15);
     for (const [name, action] of all) expect(await action(null, f), name).toEqual({ ok: false, message: DENIED });
     expect((await p.db.tasks.doc(await taskId()).get()).data()?.status).toBe('abierta');
   });
   it('sin sesión tampoco', async () => {
     for (const [name, action] of Object.entries(actions)) expect(await action(null, form({})), name).toEqual({ ok: false, message: DENIED });
   });
-  it('un operador cierra tareas, pero no rota claves ni reprocesa en lote', async () => {
-    await loginStaff('mfw_operator');
+  it('un operador cierra tareas, pero no rota claves, ni reprocesa en lote, ni gestiona cuentas', async () => {
+    await login('customer_operator');
     expect((await actions.completeTask(null, form({ id: await taskId() }))).ok).toBe(true);
     expect((await p.db.provisioning(A).doc('manglai').get()).data()?.state).toBe('activo');
     expect((await actions.rotateErp(null, form({ tenant: A }))).message).toBe(DENIED);
     expect((await actions.reprocessGroup(null, form({ cause: 'x' }))).message).toBe(DENIED);
+    expect((await actions.inviteMember(null, form({ email: mail(), role: 'customer_viewer' }))).message).toBe(DENIED);
   });
   it('el alta simulada no existe sin BRUJULA_DEMO, ni para un administrador', async () => {
-    await loginStaff('mfw_admin');
+    await login('customer_admin');
     expect((await actions.simulateClient(null, form({}))).ok).toBe(false);
   });
 });
@@ -118,20 +183,20 @@ describe('aislamiento entre clientes en la consola', () => {
     });
   });
 
-  it('el personal de MFW no ve clientes finales ni tareas de otro cliente', async () => {
-    await loginStaff('mfw_admin');
+  it('un admin de MobilityForWork no ve clientes finales ni tareas de otro cliente', async () => {
+    await login('customer_admin');
     const s = await verifySession(jar.get('__session')?.value);
-    expect(s?.customerId).toBe('cus_mobilityforwork');
-    const tenants = await data.listTenants('cus_mobilityforwork');
+    expect(s).toMatchObject({ customerId: MFW_CUSTOMER_ID, level: 'cliente', customerName: 'MobilityForWork' });
+    const tenants = await data.listTenants(MFW_CUSTOMER_ID);
     expect(tenants.map((t) => t.id)).toEqual(expect.arrayContaining([A, B]));
     expect(tenants.some((t) => t.id === FOREIGN)).toBe(false);
-    expect(await data.getTenant('cus_mobilityforwork', FOREIGN)).toBeNull();
-    expect((await data.listTasks('cus_mobilityforwork')).some((t) => t.tenant_id === FOREIGN)).toBe(false);
+    expect(await data.getTenant(MFW_CUSTOMER_ID, FOREIGN)).toBeNull();
+    expect((await data.listTasks(MFW_CUSTOMER_ID)).some((t) => t.tenant_id === FOREIGN)).toBe(false);
     expect((await data.counts(OTHER)).tasks).toBe(1);
   });
 
   it('una acción sobre algo de otro cliente responde como si no existiera, y no toca nada', async () => {
-    await loginStaff('mfw_admin');
+    await login('customer_admin');
     expect(await actions.completeTask(null, form({ id: 'test-only-tarea-ajena' }))).toEqual({ ok: false, message: NOT_FOUND });
     expect(await actions.retryProvision(null, form({ tenant: FOREIGN, product: 'manglai' }))).toEqual({ ok: false, message: NOT_FOUND });
     expect(await actions.rotateErp(null, form({ tenant: FOREIGN }))).toEqual({ ok: false, message: NOT_FOUND });
@@ -142,10 +207,10 @@ describe('aislamiento entre clientes en la consola', () => {
 describe('portal', () => {
   const erp = (over = {}): FormData => form({ odoo_url: 'http://127.0.0.1:5201/uno', service_user: 'brujula', api_key: 'test-only-erp-uno', ...over });
 
-  it('un client_admin solo actúa sobre su cliente, aunque el formulario nombre a otro', async () => {
+  it('un end_client_admin solo actúa sobre su cliente final, aunque el formulario nombre a otro', async () => {
     p.odoo.createDb('uno', 'test-only-erp-uno');
     const { uid, idp } = await client(A);
-    expect(await openSession(await idToken(uid, idp), idp)).toMatchObject({ role: 'client_admin', tenantId: A });
+    expect(await openSession(await idToken(uid, idp), idp)).toMatchObject({ ok: true, session: { role: 'end_client_admin', level: 'portal', tenantId: A } });
     const bad = await actions.portalRegisterErp(null, erp({ tenant: B, api_key: 'test-only-incorrecta' }));
     expect(bad).toMatchObject({ ok: false, message: expect.stringContaining('Odoo rechaza la credencial') as string });
 
@@ -157,46 +222,128 @@ describe('portal', () => {
     expect((await actions.portalRevokeErp(null, form({ tenant: B }))).ok).toBe(true);
     expect((await p.db.erpConnection(A).get()).data()?.status).toBe('revocado');
   });
-  it('un client_admin no puede usar las acciones de la consola', async () => {
+  it('un end_client_admin no puede usar las acciones de la consola', async () => {
     const { uid, idp } = await client(A);
     await openSession(await idToken(uid, idp), idp);
-    for (const name of ['completeTask', 'retryProvision', 'testErp', 'rotateErp', 'decideMapping', 'discardQuarantine'] as const) {
+    for (const name of ['completeTask', 'retryProvision', 'testErp', 'rotateErp', 'decideMapping', 'discardQuarantine', 'inviteMember'] as const) {
       expect((await actions[name](null, form({ tenant: A, id: 'x' }))).ok, name).toBe(false);
     }
+  });
+  it('el email del administrador del portal queda reservado para ese portal', async () => {
+    const t = (await p.db.tenant(A).get()).data();
+    expect(await identityOf(p.db, t?.admin_email as string)).toMatchObject({ level: 'portal', tenant_id: A, customer_id: MFW_CUSTOMER_ID });
   });
 });
 
 describe('sesión', () => {
-  it('cookie httpOnly y sin sesión para un usuario sin rol', async () => {
-    await loginStaff('mfw_viewer');
-    expect(jar.get('__session')?.options).toMatchObject({ httpOnly: true, sameSite: 'lax' });
-    jar.clear();
-    expect(await openSession(await idToken(await staff(null), null), null)).toBeNull();
+  it('cookie httpOnly, de 4 horas en cliente y 1 en plataforma', async () => {
+    await login('customer_viewer');
+    expect(jar.get('__session')?.options).toMatchObject({ httpOnly: true, sameSite: 'lax', maxAge: 4 * 3600 });
+    await loginOwner();
+    expect(jar.get('__session')?.options).toMatchObject({ maxAge: 3600 });
+  });
+  it('sin rol, o con un rol antiguo, no hay sesión', async () => {
+    for (const claims of [null, { role: 'mfw_admin' }, { role: 'mfw_viewer' }, { role: 'pending' }, { role: 'client_admin' }]) {
+      expect(await openSession(await idToken(await projectUser(claims), null), null), JSON.stringify(claims)).toEqual({ ok: false, reason: 'rechazada' });
+    }
     expect(jar.size).toBe(0);
   });
-  it('el token de un cliente no abre sesión en otro', async () => {
+  it('un rol de cliente con un token de proyecto se rechaza, y un rol de plataforma con uno de cliente también', async () => {
+    const uid = await projectUser({ role: 'customer_admin', customer_id: MFW_CUSTOMER_ID });
+    expect((await openSession(await idToken(uid, null), null)).ok).toBe(false);
+    const u = await tenantAuth(mfwIdp).createUser({ email: mail('falso-propietario') });
+    await tenantAuth(mfwIdp).setCustomUserClaims(u.uid, { role: 'platform_owner' });
+    expect((await openSession(await idToken(u.uid, mfwIdp), mfwIdp)).ok).toBe(false);
+  });
+  it('un claim de otro cliente en el tenant de MobilityForWork no abre sesión', async () => {
+    const u = await tenantAuth(mfwIdp).createUser({ email: mail('claim-ajeno') });
+    await tenantAuth(mfwIdp).setCustomUserClaims(u.uid, { role: 'customer_admin', customer_id: 'cus_test-only-ajeno' });
+    expect((await openSession(await idToken(u.uid, mfwIdp), mfwIdp)).ok).toBe(false);
+  });
+  it('el token de un cliente final no abre sesión en otro, ni un claim de otro cliente final cambia el tenant', async () => {
     const a = await client(A);
     const b = await client(B);
-    expect(await openSession(await idToken(a.uid, a.idp), b.idp)).toBeNull();
-    expect(await openSession(await idToken(a.uid, a.idp), null)).toBeNull();
+    expect((await openSession(await idToken(a.uid, a.idp), b.idp)).ok).toBe(false);
+    expect((await openSession(await idToken(a.uid, a.idp), null)).ok).toBe(false);
+    await tenantAuth(b.idp).setCustomUserClaims(b.uid, { role: 'end_client_admin', brujula_tenant_id: A });
+    expect((await openSession(await idToken(b.uid, b.idp), b.idp)).ok).toBe(false);
+    await tenantAuth(b.idp).setCustomUserClaims(b.uid, { role: 'end_client_admin', brujula_tenant_id: B });
   });
-  it('un claim de otro cliente no cambia el tenant', async () => {
-    const b = await client(B);
-    await auth().tenantManager().authForTenant(b.idp).setCustomUserClaims(b.uid, { role: 'client_admin', brujula_tenant_id: A });
-    expect(await openSession(await idToken(b.uid, b.idp), b.idp)).toBeNull();
-  });
-  it('al dar de baja al cliente, su sesión abierta deja de valer', async () => {
-    const { uid, idp } = await client(A);
-    await openSession(await idToken(uid, idp), idp);
+  it('suspender al cliente corta sus sesiones en la siguiente petición', async () => {
+    await login('customer_viewer');
     const cookie = jar.get('__session')?.value;
     expect(await verifySession(cookie)).not.toBeNull();
-    await p.saveClient({ id: 1, name: 'Bodega Uno', solutions: [], isClient: false });
-    await waitFor('sesiones revocadas', async () => Boolean((await p.db.tenant(A).get()).data()?.sessions_revoked_at));
-    expect(await verifySession(cookie)).toBeNull();
+    await p.db.customer(MFW_CUSTOMER_ID).update({ status: 'suspendido' });
+    try {
+      expect(await verifySession(cookie)).toBeNull();
+    } finally {
+      await p.db.customer(MFW_CUSTOMER_ID).update({ status: 'activo' });
+    }
+    expect(await verifySession(cookie)).not.toBeNull();
   });
 });
 
-describe('invitaciones del equipo (ADR 0025)', () => {
+describe('plataforma', () => {
+  const NEW = 'cus_test-only-nuevo';
+  let newIdp: string;
+  let accept: typeof import('../../apps/console/src/app/api/invitacion/route.js')['POST'];
+
+  beforeAll(async () => {
+    ({ POST: accept } = await import('../../apps/console/src/app/api/invitacion/route.js'));
+    newIdp = await new IdpAdmin('demo-brujula').createTenant(tenantConfig('c', 'test-only-nuevo'));
+    const now = new Date().toISOString();
+    await p.db.customer(NEW).set({
+      name: 'Cliente Nuevo', slug: 'test-only-nuevo', status: 'activo', idp_tenant_id: newIdp, provisioning: false, invite_scope: 'cualquiera', created_at: now, updated_at: now,
+    });
+  });
+  const request = (token: string): Request =>
+    new Request('http://consola.test/api/invitacion', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://consola.test', host: 'consola.test' }, body: JSON.stringify({ token }),
+    });
+
+  it('el propietario no actúa dentro de ningún cliente', async () => {
+    await loginOwner();
+    const s = await verifySession(jar.get('__session')?.value);
+    expect(s).toMatchObject({ level: 'plataforma', customerId: null, role: 'platform_owner' });
+    for (const name of ['completeTask', 'retryProvision', 'rotateErp', 'inviteMember', 'removeMemberAction', 'portalRegisterErp'] as const) {
+      expect(await actions[name](null, form({ tenant: A, id: 'x', email: mail(), role: 'customer_viewer', uid: 'x' })), name).toEqual({ ok: false, message: DENIED });
+    }
+  });
+
+  it('invita al primer administrador de un cliente, que entra en su tenant y no ve nada de otro', async () => {
+    await loginOwner();
+    const email = mail('primer-admin');
+    const res = await actions.inviteFirstAdmin(null, form({ customer: NEW, email }));
+    expect(res, res.message).toMatchObject({ ok: true });
+    const fragment = (res.invitation?.url ?? '').split('#')[1] ?? '';
+    expect(fragment.startsWith(`${NEW}.`)).toBe(true);
+
+    const r = await accept(request(fragment));
+    expect(await r.json()).toEqual({ ok: true, email, idpTenantId: newIdp });
+    const u = await tenantAuth(newIdp).getUserByEmail(email);
+    expect(u.customClaims).toEqual({ role: 'customer_admin', customer_id: NEW });
+    await expect(tenantAuth(mfwIdp).getUserByEmail(email)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+
+    jar.clear();
+    expect(await openSession(await idToken(u.uid, newIdp), newIdp)).toMatchObject({ ok: true, session: { customerId: NEW, level: 'cliente' } });
+    expect(await actions.completeTask(null, form({ id: await taskId() }))).toEqual({ ok: false, message: 'No existe o no es de tu cuenta.' });
+
+    // Ya tiene administrador: la plataforma no invita a otro.
+    await loginOwner();
+    expect(await actions.inviteFirstAdmin(null, form({ customer: NEW, email: mail() }))).toMatchObject({ ok: false });
+  });
+
+  it('solo el propietario invita al primer administrador', async () => {
+    await login('customer_admin');
+    expect(await actions.inviteFirstAdmin(null, form({ customer: NEW, email: mail() }))).toEqual({ ok: false, message: DENIED });
+    const support = await projectUser({ role: 'platform_support' });
+    jar.clear();
+    await openSession(await idToken(support, null), null);
+    expect(await actions.inviteFirstAdmin(null, form({ customer: NEW, email: mail() }))).toEqual({ ok: false, message: DENIED });
+  });
+});
+
+describe('invitaciones de un cliente (ADR 0025 y 0028)', () => {
   let accept: typeof import('../../apps/console/src/app/api/invitacion/route.js')['POST'];
   beforeAll(async () => {
     ({ POST: accept } = await import('../../apps/console/src/app/api/invitacion/route.js'));
@@ -207,106 +354,181 @@ describe('invitaciones del equipo (ADR 0025)', () => {
       headers: { 'content-type': 'application/json', origin, host: 'consola.test' },
       body: JSON.stringify({ token }),
     });
-  const email = (): string => `test-only-invitada-${Date.now()}-${Math.random()}@mfw.example`;
-  const roleOf = async (mail: string): Promise<unknown> => (await auth().getUserByEmail(mail)).customClaims?.role;
-  async function invite(mail: string, role = 'mfw_viewer'): Promise<string> {
-    jar.clear();
-    await loginStaff('mfw_admin');
-    const res = await actions.inviteStaff(null, form({ email: mail, role }));
+  const invitations = () => p.db.fs.collection(`customers/${MFW_CUSTOMER_ID}/invitations`);
+  const roleOf = async (email: string): Promise<unknown> => (await tenantAuth(mfwIdp).getUserByEmail(email)).customClaims?.role;
+  async function invite(email: string, role: Role = 'customer_viewer'): Promise<string> {
+    await login('customer_admin');
+    const res = await actions.inviteMember(null, form({ email, role }));
     expect(res, res.message).toMatchObject({ ok: true });
     const url = res.invitation?.url ?? '';
-    expect(url).toMatch(/^http:\/\/consola\.test\/invitacion#[\w-]{43}$/);
+    expect(url).toMatch(/^http:\/\/consola\.test\/invitacion#cus_mobilityforwork\.[\w-]{43}$/);
     return url.split('#')[1] ?? '';
   }
 
-  it('aceptarla crea la cuenta con el rol de la invitación, y solo una vez', async () => {
-    const mail = email();
-    const token = await invite(mail, 'mfw_operator');
-    // Hasta aceptarla no hay cuenta.
-    await expect(auth().getUserByEmail(mail)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+  it('aceptarla crea la cuenta en el tenant del cliente, con su rol, y solo una vez', async () => {
+    const email = mail();
+    const token = await invite(email, 'customer_operator');
+    await expect(tenantAuth(mfwIdp).getUserByEmail(email)).rejects.toMatchObject({ code: 'auth/user-not-found' });
     const res = await accept(request(token));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, email: mail });
-    expect(await roleOf(mail)).toBe('mfw_operator');
+    expect(await res.json()).toEqual({ ok: true, email, idpTenantId: mfwIdp });
+    expect(await roleOf(email)).toBe('customer_operator');
+    await expect(auth().getUserByEmail(email)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    expect(await identityOf(p.db, email)).toMatchObject({ level: 'cliente', customer_id: MFW_CUSTOMER_ID });
     expect((await accept(request(token))).status).toBe(410);
   });
 
   it('el token no se guarda: el documento solo tiene su hash', async () => {
-    const mail = email();
-    const token = await invite(mail);
-    const docs = (await p.db.fs.collection('staff_invitations').where('email', '==', mail).get()).docs;
+    const email = mail();
+    const token = await invite(email);
+    const docs = (await invitations().where('email', '==', email).get()).docs;
     expect(docs).toHaveLength(1);
     expect(docs[0]?.id).toMatch(/^[0-9a-f]{64}$/);
-    expect(JSON.stringify(docs[0]?.data())).not.toContain(token);
+    expect(JSON.stringify(docs[0]?.data())).not.toContain(token.split('.')[1]);
   });
 
-  it('una revocada o caducada no sirve, y la respuesta es la misma que con un token inventado', async () => {
-    const revoked = email();
+  it('una revocada, caducada, inventada o de otro cliente no sirve, con la misma respuesta', async () => {
+    const revoked = mail();
     const token = await invite(revoked);
-    const id = (await p.db.fs.collection('staff_invitations').where('email', '==', revoked).get()).docs[0]?.id ?? '';
+    const id = (await invitations().where('email', '==', revoked).get()).docs[0]?.id ?? '';
     expect(await actions.revokeInvitation(null, form({ id }))).toMatchObject({ ok: true });
     expect((await accept(request(token))).status).toBe(410);
     expect(await actions.revokeInvitation(null, form({ id }))).toMatchObject({ ok: false });
 
-    const expired = email();
+    const expired = mail();
     const old = await invite(expired);
-    const ref = (await p.db.fs.collection('staff_invitations').where('email', '==', expired).get()).docs[0]?.ref;
-    await ref?.update({ expires_at: new Date(Date.now() - 1000).toISOString() });
+    await (await invitations().where('email', '==', expired).get()).docs[0]?.ref.update({ expires_at: new Date(Date.now() - 1000).toISOString() });
     expect((await accept(request(old))).status).toBe(410);
 
-    const made_up = await accept(request('A'.repeat(43)));
-    expect(made_up.status).toBe(410);
+    const other = await invite(mail());
+    expect((await accept(request(other.replace(MFW_CUSTOMER_ID, 'cus_test-only-ajeno')))).status).toBe(410);
+    expect((await accept(request(`${MFW_CUSTOMER_ID}.${'A'.repeat(43)}`))).status).toBe(410);
     expect((await accept(request('no-es-un-token'))).status).toBe(410);
-    for (const mail of [revoked, expired]) await expect(auth().getUserByEmail(mail)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    for (const email of [revoked, expired]) await expect(tenantAuth(mfwIdp).getUserByEmail(email)).rejects.toMatchObject({ code: 'auth/user-not-found' });
   });
 
   it('rechaza otro origen', async () => {
-    const token = await invite(email());
+    const token = await invite(mail());
     expect((await accept(request(token, 'https://otro.example'))).status).toBe(403);
     expect((await accept(request(token))).status).toBe(200);
   });
 
-  it('no se invita a quien ya tiene rol, ni con rol de administrador', async () => {
-    const admin = (await auth().getUser(await staff('mfw_viewer'))).email as string;
-    await loginStaff('mfw_admin');
-    expect(await actions.inviteStaff(null, form({ email: admin, role: 'mfw_operator' }))).toMatchObject({ ok: false });
-    expect(await roleOf(admin)).toBe('mfw_viewer');
-    expect((await actions.inviteStaff(null, form({ email: email(), role: 'mfw_admin' }))).ok).toBe(false);
-    expect((await actions.inviteStaff(null, form({ email: email(), role: 'client_admin' }))).ok).toBe(false);
+  it('un email, una identidad: no se invita a quien ya entra en otro sitio', async () => {
+    await login('customer_admin');
+    const portal = (await p.db.tenant(A).get()).data()?.admin_email as string;
+    for (const email of [PLATFORM_OWNER, portal]) {
+      expect(await actions.inviteMember(null, form({ email, role: 'customer_viewer' })), email).toMatchObject({ ok: false });
+    }
+    const m = await member('customer_viewer');
+    await login('customer_admin');
+    expect(await actions.inviteMember(null, form({ email: m.email, role: 'customer_admin' }))).toMatchObject({ ok: false });
+    expect(await roleOf(m.email)).toBe('customer_viewer');
   });
 
-  it('aceptarla nunca cambia el rol de una cuenta que ya lo tiene', async () => {
-    const mail = email();
-    const token = await invite(mail, 'mfw_operator');
-    // La cuenta aparece con otro rol entre la invitación y la aceptación.
-    const u = await auth().createUser({ email: mail });
-    await auth().setCustomUserClaims(u.uid, { role: 'mfw_viewer' });
-    expect((await accept(request(token))).status).toBe(200);
-    expect(await roleOf(mail)).toBe('mfw_viewer');
-  });
-
-  it('una cuenta antigua del registro con código (pending) no abre sesión; con invitación recibe su rol', async () => {
-    const mail = email();
-    const u = await auth().createUser({ email: mail });
-    await auth().setCustomUserClaims(u.uid, { role: 'pending' });
-    expect(await openSession(await idToken(u.uid, null), null)).toBeNull();
-    const token = await invite(mail);
-    expect((await accept(request(token))).status).toBe(200);
-    expect(await roleOf(mail)).toBe('mfw_viewer');
-    expect(await openSession(await idToken(u.uid, null), null)).toMatchObject({ role: 'mfw_viewer' });
+  it('si el email aparece en otro sitio antes de aceptarla, no se crea nada y la invitación sigue pendiente', async () => {
+    const email = mail();
+    const token = await invite(email);
+    await reserveIdentity(p.db, email, { level: 'portal', customerId: MFW_CUSTOMER_ID, tenantId: B });
+    expect((await accept(request(token))).status).toBe(409);
+    await expect(tenantAuth(mfwIdp).getUserByEmail(email)).rejects.toMatchObject({ code: 'auth/user-not-found' });
+    expect((await invitations().where('email', '==', email).get()).docs[0]?.data().used_at).toBeNull();
   });
 
   it('solo un admin invita y revoca', async () => {
-    for (const role of ['mfw_operator', 'mfw_viewer'] as const) {
-      jar.clear();
-      await loginStaff(role);
-      expect(await actions.inviteStaff(null, form({ email: email(), role: 'mfw_viewer' }))).toEqual({ ok: false, message: 'No tienes permiso para hacer esto' });
-      expect(await actions.revokeInvitation(null, form({ id: 'a'.repeat(64) }))).toEqual({ ok: false, message: 'No tienes permiso para hacer esto' });
+    for (const role of ['customer_operator', 'customer_viewer'] as const) {
+      await login(role);
+      expect(await actions.inviteMember(null, form({ email: mail(), role: 'customer_viewer' }))).toEqual({ ok: false, message: DENIED });
+      expect(await actions.revokeInvitation(null, form({ id: 'a'.repeat(64) }))).toEqual({ ok: false, message: DENIED });
     }
   });
 
   it('ya no existe el registro con código', async () => {
     const { existsSync } = await import('node:fs');
     expect(existsSync('apps/console/src/app/api/signup')).toBe(false);
+  });
+});
+
+describe('miembros', () => {
+  it('cambiar el rol cierra las sesiones de esa persona', async () => {
+    const op = await member('customer_operator');
+    await openSession(await idToken(op.uid, mfwIdp), mfwIdp);
+    const cookie = jar.get('__session')?.value;
+    expect(await verifySession(cookie)).toMatchObject({ role: 'customer_operator' });
+    // La revocación vale para lo emitido antes de su segundo: en la vida real la sesión no se abre en el mismo.
+    await new Promise((r) => setTimeout(r, 1100));
+
+    await login('customer_admin');
+    expect(await actions.changeMemberRole(null, form({ uid: op.uid, role: 'customer_viewer' }))).toMatchObject({ ok: true });
+    expect((await tenantAuth(mfwIdp).getUser(op.uid)).customClaims).toEqual({ role: 'customer_viewer', customer_id: MFW_CUSTOMER_ID });
+    expect(await verifySession(cookie)).toBeNull();
+  });
+
+  it('retirar el acceso desactiva la cuenta y cierra sus sesiones', async () => {
+    const v = await member('customer_viewer');
+    await openSession(await idToken(v.uid, mfwIdp), mfwIdp);
+    const cookie = jar.get('__session')?.value;
+    await login('customer_admin');
+    expect(await actions.removeMemberAction(null, form({ uid: v.uid }))).toMatchObject({ ok: true });
+    expect((await tenantAuth(mfwIdp).getUser(v.uid)).disabled).toBe(true);
+    expect(await verifySession(cookie)).toBeNull();
+    expect((await membersOf(p.db, MFW_CUSTOMER_ID).doc(v.uid).get()).data()?.status).toBe('retirado');
+  });
+
+  it('nadie se cambia a sí mismo, ni se toca a alguien de otro cliente', async () => {
+    const me = await login('customer_admin');
+    expect(await actions.removeMemberAction(null, form({ uid: me.uid }))).toMatchObject({ ok: false });
+    expect(await actions.changeMemberRole(null, form({ uid: me.uid, role: 'customer_viewer' }))).toMatchObject({ ok: false });
+    const foreign = await projectUser({ role: 'customer_admin' });
+    expect(await actions.removeMemberAction(null, form({ uid: foreign }))).toMatchObject({ ok: false, message: 'No existe o no es de tu cuenta.' });
+  });
+
+  it('siempre queda al menos un administrador activo', async () => {
+    await login('customer_admin');
+    const other = await member('customer_admin');
+    // Solo `other` queda activo como administrador en Firestore; la sesión de quien actúa sigue valiendo.
+    for (const d of (await membersOf(p.db, MFW_CUSTOMER_ID).where('role', '==', 'customer_admin').get()).docs) {
+      if (d.id !== other.uid) await d.ref.update({ status: 'retirado' });
+    }
+    expect(await actions.changeMemberRole(null, form({ uid: other.uid, role: 'customer_viewer' }))).toMatchObject({ ok: false, message: expect.stringContaining('único administrador') as string });
+    expect(await actions.removeMemberAction(null, form({ uid: other.uid }))).toMatchObject({ ok: false });
+    expect((await tenantAuth(mfwIdp).getUser(other.uid)).customClaims?.role).toBe('customer_admin');
+  });
+});
+
+describe('acceso por email (/api/acceso)', () => {
+  let post: typeof import('../../apps/console/src/app/api/acceso/route.js')['POST'];
+  beforeAll(async () => {
+    ({ POST: post } = await import('../../apps/console/src/app/api/acceso/route.js'));
+  });
+  const request = (email: string, origin = 'http://consola.test'): Request =>
+    new Request('http://consola.test/api/acceso', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin, host: 'consola.test' }, body: JSON.stringify({ email }),
+    });
+  /** El emulador guarda los códigos de cada tenant aparte: se miran el proyecto y el tenant de MobilityForWork. */
+  async function codesFor(email: string): Promise<{ oobLink: string }[]> {
+    const lists = await Promise.all(['', `/tenants/${mfwIdp}`].map(async (scope) => {
+      const res = await fetch(`http://127.0.0.1:9099/emulator/v1/projects/demo-brujula${scope}/oobCodes`);
+      return ((await res.json()) as { oobCodes: { email: string; oobLink: string; requestType: string }[] }).oobCodes;
+    }));
+    return lists.flat().filter((c) => c.email === email && c.requestType === 'EMAIL_SIGNIN');
+  }
+
+  it('misma respuesta exista o no la cuenta; el enlace va al tenant de su cliente', async () => {
+    const m = await member('customer_viewer');
+    const unknown = mail('sin-cuenta');
+    for (const email of [m.email, unknown]) {
+      const res = await post(request(email));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+    }
+    expect(await codesFor(unknown)).toHaveLength(0);
+    const [code] = await codesFor(m.email);
+    expect(decodeURIComponent(code?.oobLink ?? '')).toContain(`/login?t=${mfwIdp}`);
+  });
+
+  it('rechaza otro origen y no envía nada', async () => {
+    const m = await member('customer_viewer');
+    expect((await post(request(m.email, 'https://otro.example'))).status).toBe(403);
+    expect(await codesFor(m.email)).toHaveLength(0);
   });
 });

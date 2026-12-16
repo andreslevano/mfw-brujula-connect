@@ -16,7 +16,7 @@ import { getErpConnection, getTenant, listUsers, openQuarantine, type TenantRow 
 import { fmtDateTime, fmtNumber, maskEmail } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { services } from '@/lib/server';
-import { requireStaff, type Session } from '@/lib/session';
+import { requireCustomer, type CustomerSession } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Ficha de cliente' };
 
@@ -24,7 +24,7 @@ const TABS = { provision: 'Provisión', erp: 'Conexión ERP', datos: 'Datos y ca
 type Tab = keyof typeof TABS;
 
 export default async function Ficha({ params, searchParams }: { params: { id: string }; searchParams: { tab?: string } }) {
-  const session = await requireStaff();
+  const session = await requireCustomer();
   const id = tenantIdSchema.safeParse(decodeURIComponent(params.id));
   const tenant = id.success ? await getTenant(session.customerId, id.data) : null;
   if (!tenant) notFound();
@@ -45,7 +45,7 @@ export default async function Ficha({ params, searchParams }: { params: { id: st
   );
 }
 
-async function Panel({ tab, tenant, session }: { tab: Tab; tenant: TenantRow; session: Session }) {
+async function Panel({ tab, tenant, session }: { tab: Tab; tenant: TenantRow; session: CustomerSession }) {
   if (tab === 'erp') return <Erp tenant={tenant} session={session} />;
   if (tab === 'datos') return <Datos tenant={tenant} session={session} />;
   if (tab === 'usuarios') return <Usuarios tenant={tenant} session={session} />;
@@ -56,7 +56,7 @@ async function Panel({ tab, tenant, session }: { tab: Tab; tenant: TenantRow; se
   return <Provision tenant={tenant} session={session} />;
 }
 
-function Provision({ tenant, session }: { tenant: TenantRow; session: Session }) {
+function Provision({ tenant, session }: { tenant: TenantRow; session: CustomerSession }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <Card title="Productos contratados">
@@ -96,7 +96,7 @@ function Provision({ tenant, session }: { tenant: TenantRow; session: Session })
   );
 }
 
-async function Erp({ tenant, session }: { tenant: TenantRow; session: Session }) {
+async function Erp({ tenant, session }: { tenant: TenantRow; session: CustomerSession }) {
   const erp = await getErpConnection(session.customerId, tenant.id);
   if (!erp) return <Empty>El cliente aún no ha conectado su ERP. Lo hace su administrador desde el portal.</Empty>;
   const hidden = { tenant: tenant.id };
@@ -122,7 +122,7 @@ async function Erp({ tenant, session }: { tenant: TenantRow; session: Session })
   );
 }
 
-async function Datos({ tenant, session }: { tenant: TenantRow; session: Session }) {
+async function Datos({ tenant, session }: { tenant: TenantRow; session: CustomerSession }) {
   const quarantine = await openQuarantine(session.customerId, tenant.id);
   return (
     <div className="grid gap-5">
@@ -134,7 +134,7 @@ async function Datos({ tenant, session }: { tenant: TenantRow; session: Session 
   );
 }
 
-async function Usuarios({ tenant, session }: { tenant: TenantRow; session: Session }) {
+async function Usuarios({ tenant, session }: { tenant: TenantRow; session: CustomerSession }) {
   const h = headers();
   const origin = `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
   return (

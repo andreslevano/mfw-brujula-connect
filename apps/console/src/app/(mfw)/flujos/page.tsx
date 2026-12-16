@@ -7,13 +7,13 @@ import { buttonClass, Code, Field, inputClass, PageHead, Table } from '@/compone
 import { RESULT, ResultPill } from '@/components/ui/status';
 import { getTrace, keyHash, listFlows, listTenants } from '@/lib/data';
 import { fmtDateTime, fmtMs, maskKey, tenantName } from '@/lib/format';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Flujos de datos' };
 const FILTERS = ['entregado', 'sin_cambios', 'cuarentena', 'aparcado', 'descartado', 'error'];
 
 export default async function Flujos({ searchParams }: { searchParams: { cliente?: string; resultado?: string; trace?: string; key?: string } }) {
-  const { role, customerId } = await requireStaff();
+  const { role, customerId } = await requireCustomer();
   const tenantId = tenantIdSchema.safeParse(searchParams.cliente).data;
   const result = FILTERS.find((f) => f === searchParams.resultado);
   const trace = /^[0-9a-f]{32}$/.test(searchParams.trace ?? '') ? searchParams.trace : undefined;

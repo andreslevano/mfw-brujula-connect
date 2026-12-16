@@ -8,6 +8,8 @@ export * from './envelope.js';
 export * from './errors.js';
 export * from './hmac.js';
 export * from './idempotency.js';
+export * from './idp.js';
+export * from './identities.js';
 export * from './ids.js';
 export * from './lineage.js';
 export * from './logger.js';

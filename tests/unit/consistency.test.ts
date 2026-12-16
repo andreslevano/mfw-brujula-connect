@@ -71,8 +71,8 @@ describe('contraste WCAG 2.2 AA de los tokens del export (design-system/v1/claud
   });
 });
 
-it('solo mfw_admin ve datos sin enmascarar, y mfw_viewer no tiene ninguna acción', () => {
-  expect(PERMISSIONS['datos.sin_enmascarar']).toEqual(['mfw_admin']);
-  const viewer = Object.entries(PERMISSIONS).filter(([, roles]) => (roles as readonly string[]).includes('mfw_viewer')).map(([p]) => p);
+it('solo customer_admin ve datos sin enmascarar, y customer_viewer no tiene ninguna acción', () => {
+  expect(PERMISSIONS['datos.sin_enmascarar']).toEqual(['customer_admin']);
+  const viewer = Object.entries(PERMISSIONS).filter(([, roles]) => (roles as readonly string[]).includes('customer_viewer')).map(([p]) => p);
   expect(viewer).toEqual(['consola.ver']);
 });

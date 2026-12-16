@@ -18,6 +18,6 @@ export async function POST(req: Request): Promise<Response> {
     { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: customToken, returnSecureToken: true, ...(idp ? { tenantId: idp } : {}) }) },
   );
   const { idToken } = z.object({ idToken: z.string() }).parse(await res.json());
-  const session = await openSession(idToken, idp);
-  return new Response(null, { status: 303, headers: { location: session ? '/consola' : '/login?error=1' } });
+  const r = await openSession(idToken, idp);
+  return new Response(null, { status: 303, headers: { location: r.ok ? '/consola' : '/login?error=1' } });
 }

@@ -26,3 +26,10 @@
 
 - La regla 6 de seguridad cambia: `customer_admin` ve sin enmascarar solo lo suyo.
 - Falta comprobar que el enlace de email admite TOTP como segundo factor (C12). Si no, la plataforma entra con Google Workspace y TOTP.
+
+## Implementación (PR 2, 16 dic 2026)
+
+- **Prueba C12:** el emulador de Auth no admite TOTP (la configuración del proyecto responde 404 y el alta del factor pide un teléfono). La documentación de Identity Platform admite MFA con todos los proveedores salvo teléfono, anónimo y Game Center, así que el enlace de email vale como primer factor. Se prueba con tokens simulados (`tests/unit/admission.test.ts`) y queda pendiente una comprobación en prd: el primer acceso del `platform_owner`.
+- **Dónde se exige TOTP:** al abrir la sesión (`openSession`), con el claim `firebase.sign_in_second_factor` del ID token. La cookie solo la emite ese paso. En local no se exige, porque el emulador no lo admite.
+- **Primera entrada sin TOTP:** la consola responde `segundo_factor` y el navegador registra el factor (clave para la app de autenticación). Después hay que volver a entrar con el enlace y el código.
+- **Los roles antiguos no se convierten en el token:** una cuenta con `mfw_*` o `client_admin` deja de entrar. Las personas vuelven por invitación en el tenant de su cliente (ADR 0028).

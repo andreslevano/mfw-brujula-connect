@@ -103,7 +103,7 @@ async function main(): Promise<void> {
   }
   console.log(`
 Brújula Connect en local
-  Consola y portal   ${local(DEV_PORTS.console)}   (${STAFF.map((s) => s.role).join(', ')} y client_admin, sin contraseña)
+  Consola y portal   ${local(DEV_PORTS.console)}   (platform_owner, ${STAFF.map((s) => s.role).join(', ')} y end_client_admin, sin contraseña)
   Emuladores         http://127.0.0.1:4000
   Logs               .local/dev/services.log
   Ctrl+C para cerrar todo

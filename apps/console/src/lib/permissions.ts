@@ -1,19 +1,28 @@
 import type { Role } from '@brujula/shared/domain';
 
-/** Permisos de la sección 2. Se comprueban siempre en el servidor; la interfaz solo oculta lo que no aplica. */
+const ADMIN = ['customer_admin'] as const;
+const OPERATE = ['customer_admin', 'customer_operator'] as const;
+
+/**
+ * Permisos de la sección 3 del diseño multicliente (ADR 0027 y 0031). Se comprueban siempre en el servidor; la interfaz
+ * solo oculta lo que no aplica. `customer_viewer` no tiene ninguna acción: solo ve. Los roles de plataforma no
+ * actúan dentro de un cliente (C20): solo ven la lista de clientes e invitan a su primer administrador.
+ */
 export const PERMISSIONS = {
-  'consola.ver': ['mfw_admin', 'mfw_operator', 'mfw_viewer'],
-  'provision.reintentar': ['mfw_admin', 'mfw_operator'],
-  'cuarentena.gestionar': ['mfw_admin', 'mfw_operator'],
-  'cuarentena.reprocesar_lote': ['mfw_admin'],
-  'tareas.cerrar': ['mfw_admin', 'mfw_operator'],
-  'mappings.decidir': ['mfw_admin', 'mfw_operator'],
-  'erp.probar': ['mfw_admin', 'mfw_operator'],
-  'erp.rotar': ['mfw_admin'],
-  'demo.alta': ['mfw_admin', 'mfw_operator'],
-  'datos.sin_enmascarar': ['mfw_admin'],
-  'portal.gestionar': ['client_admin'],
-  'cuentas.gestionar': ['mfw_admin'],
+  'consola.ver': ['customer_admin', 'customer_operator', 'customer_viewer'],
+  'provision.reintentar': OPERATE,
+  'cuarentena.gestionar': OPERATE,
+  'cuarentena.reprocesar_lote': ADMIN,
+  'tareas.cerrar': OPERATE,
+  'mappings.decidir': OPERATE,
+  'erp.probar': OPERATE,
+  'erp.rotar': ADMIN,
+  'demo.alta': OPERATE,
+  'datos.sin_enmascarar': ADMIN,
+  'cuentas.gestionar': ADMIN,
+  'portal.gestionar': ['end_client_admin'],
+  'plataforma.ver': ['platform_owner', 'platform_support'],
+  'plataforma.invitar_admin': ['platform_owner'],
 } as const satisfies Record<string, readonly Role[]>;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -22,8 +31,10 @@ export function can(role: Role, permission: Permission): boolean {
 }
 
 export const ROLE_LABEL: Record<Role, string> = {
-  mfw_admin: 'Administrador MFW',
-  mfw_operator: 'Operador MFW',
-  mfw_viewer: 'Auditor MFW',
-  client_admin: 'Administrador del cliente',
+  platform_owner: 'Propietario de la plataforma',
+  platform_support: 'Soporte de la plataforma',
+  customer_admin: 'Administrador',
+  customer_operator: 'Operador',
+  customer_viewer: 'Auditor',
+  end_client_admin: 'Administrador del cliente',
 };

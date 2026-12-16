@@ -9,6 +9,7 @@
     { "collectionGroup": "processed_events", "fieldPath": "expires_at", "ttl": true, "indexes": [] },
     { "collectionGroup": "nonces", "fieldPath": "expires_at", "ttl": true, "indexes": [] },
     { "collectionGroup": "signup_attempts", "fieldPath": "expires_at", "ttl": true, "indexes": [] },
-    { "collectionGroup": "staff_invitations", "fieldPath": "purge_at", "ttl": true, "indexes": [] }
+    { "collectionGroup": "staff_invitations", "fieldPath": "purge_at", "ttl": true, "indexes": [] },
+    { "collectionGroup": "invitations", "fieldPath": "purge_at", "ttl": true, "indexes": [] }
   ]
 }

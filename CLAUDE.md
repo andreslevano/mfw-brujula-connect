@@ -80,8 +80,10 @@ Fuente de verdad: el export de Claude Design en `design-system/v1/claude-design/
 
 ```
 apps/console/src/
-  app/(mfw)/             consola de MFW (exige rol mfw_*)
-  app/portal/            portal del cliente (exige client_admin)
+  app/(mfw)/             consola de un cliente (exige customer_*, en el tenant de su cliente)
+  app/plataforma/        consola de la plataforma (exige platform_*, con TOTP)
+  app/portal/            portal del cliente final (exige end_client_admin)
+  app/api/acceso/        pide el enlace de acceso; el servidor decide el tenant
   app/api/session/       canje del token por la cookie __session
   lib/permissions.ts     quién puede hacer qué
   lib/actions.ts         todas las acciones de servidor, siempre a través de run(permiso, …)
@@ -135,7 +137,11 @@ tenants/{tenantId}
 quarantine/{id}  parked/{id}  mappings/{tenant}_{objeto}_{producto}  tasks/{id}
 record_state/{id}  writeback_state/{id}                  técnicas (ADR 0017)
 processed_events/{consumidor}__{evento}  nonces/{id}     con TTL
-staff_invitations/{sha256 del token}                    invitaciones del equipo, con TTL (ADR 0025)
+customers/{cus}
+  members/{uid}                 rol y estado de cada persona del cliente
+  invitations/{sha256 del token}  invitaciones del cliente, con TTL (ADR 0025 y 0028)
+identities/{sha256 del email}   dónde tiene cuenta cada email: plataforma, cliente o portal (ADR 0028)
+staff_invitations/{…}           antiguas, sin uso desde el PR 2; las borra el TTL
 ```
 
 `firestore.rules` deniega todo acceso desde el navegador.

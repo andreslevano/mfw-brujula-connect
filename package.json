@@ -16,6 +16,7 @@
     "dev": "node --import tsx dev/up.ts",
     "dev:check": "node --import tsx dev/up.ts --check",
     "migrate:clientes": "node --import tsx scripts/migrate-customers.ts",
+    "bootstrap:plataforma": "node --import tsx scripts/bootstrap-platform.ts",
     "lint": "eslint .",
     "lint:tokens": "node scripts/build-tokens.mjs --check && node scripts/check-design-tokens.mjs",
     "tokens": "node scripts/build-tokens.mjs",

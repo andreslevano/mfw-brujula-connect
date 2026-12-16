@@ -6,12 +6,12 @@ import { ActionForm } from '@/components/ui/action-form';
 import { simulateClient } from '@/lib/actions';
 import { can } from '@/lib/permissions';
 import { isDemo } from '@/lib/server';
-import { requireStaff } from '@/lib/session';
+import { requireCustomer } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Alta simulada' };
 
 export default async function Alta() {
-  const { role } = await requireStaff();
+  const { role } = await requireCustomer();
   if (!isDemo() || !can(role, 'demo.alta')) notFound();
   return (
     <>
