@@ -2,6 +2,7 @@ import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { BigQuery } from '@google-cloud/bigquery';
 import { z } from 'zod';
+import { MFW_CUSTOMER_ID } from './domain.js';
 import type { Envelope } from './envelope.js';
 import type { Runtime } from './runtime.js';
 
@@ -23,6 +24,8 @@ export const lineageRowSchema = z
     http_status: z.number().int().nullable(),
     payload_sha256: z.string().nullable(),
     actor: z.string(),
+    /** Al final: BigQuery solo admite columnas nuevas detrás de las que hay. `null` en filas anteriores a la v1.4 (MFW). */
+    customer_id: z.string().nullable(),
   })
   .strict();
 export type LineageRow = z.infer<typeof lineageRowSchema>;
@@ -41,15 +44,17 @@ export function lineageRow(input: LineageInput): LineageRow {
     http_status: null,
     payload_sha256: null,
     actor: 'sistema',
+    customer_id: null,
     ...input,
   });
 }
 
 /** Campos de lineage comunes a un evento del bus. */
-export function lineageOf(e: Envelope): Pick<LineageRow, 'trace_id' | 'event_id' | 'tenant_id' | 'object' | 'object_key'> {
+export function lineageOf(e: Envelope): Pick<LineageRow, 'trace_id' | 'event_id' | 'customer_id' | 'tenant_id' | 'object' | 'object_key'> {
   return {
     trace_id: e.trace_id,
     event_id: e.event_id,
+    customer_id: e.customer_id,
     tenant_id: e.tenant_id,
     object: e.object,
     object_key: e.object_key,
@@ -57,6 +62,8 @@ export function lineageOf(e: Envelope): Pick<LineageRow, 'trace_id' | 'event_id'
 }
 
 export interface LineageQuery {
+  /** Las filas sin cliente (anteriores a la v1.4) son de MobilityForWork. */
+  customerId?: string;
   tenantId?: string;
   traceId?: string;
   actions?: string[];
@@ -80,12 +87,17 @@ export interface LineageStore {
   record(rows: LineageInput[]): Promise<void>;
   /** De más reciente a más antigua. */
   query(q: LineageQuery): Promise<LineageRow[]>;
-  stats(since: string): Promise<DeliveryStats>;
+  stats(since: string, customerId?: string): Promise<DeliveryStats>;
+}
+
+export function ofCustomer(r: Pick<LineageRow, 'customer_id'>, customerId: string): boolean {
+  return r.customer_id === customerId || (r.customer_id === null && customerId === MFW_CUSTOMER_ID);
 }
 
 const hourFormat = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', hourCycle: 'h23' });
 
-function computeStats(rows: LineageRow[], since: string): DeliveryStats {
+function computeStats(all: LineageRow[], since: string, customerId?: string): DeliveryStats {
+  const rows = customerId ? all.filter((r) => ofCustomer(r, customerId)) : all;
   const received = new Map<string, number>();
   for (const r of rows) if (r.action === 'recepcion') received.set(r.trace_id, Date.parse(r.ts));
   const by_hour = Array.from({ length: 24 }, () => 0);
@@ -111,8 +123,8 @@ export class MemoryLineageStore implements LineageStore {
   async query(q: LineageQuery): Promise<LineageRow[]> {
     return filterRows(this.rows, q);
   }
-  async stats(since: string): Promise<DeliveryStats> {
-    return computeStats(this.rows, since);
+  async stats(since: string, customerId?: string): Promise<DeliveryStats> {
+    return computeStats(this.rows, since, customerId);
   }
 }
 
@@ -134,8 +146,8 @@ export class FileLineageStore implements LineageStore {
   async query(q: LineageQuery): Promise<LineageRow[]> {
     return filterRows(await this.all(), q);
   }
-  async stats(since: string): Promise<DeliveryStats> {
-    return computeStats(await this.all(), since);
+  async stats(since: string, customerId?: string): Promise<DeliveryStats> {
+    return computeStats(await this.all(), since, customerId);
   }
 }
 
@@ -143,6 +155,7 @@ function filterRows(rows: LineageRow[], q: LineageQuery): LineageRow[] {
   return rows
     .filter(
       (r) =>
+        (!q.customerId || ofCustomer(r, q.customerId)) &&
         (!q.tenantId || r.tenant_id === q.tenantId) &&
         (!q.traceId || r.trace_id === q.traceId) &&
         (!q.actions || q.actions.includes(r.action)) &&
@@ -178,6 +191,8 @@ export class BigQueryLineageStore implements LineageStore {
       where.push(clause);
       params[name] = value;
     };
+    add('(customer_id = @customerId OR (customer_id IS NULL AND @customerId = @mfw))', 'customerId', q.customerId);
+    if (q.customerId !== undefined) params.mfw = MFW_CUSTOMER_ID;
     add('tenant_id = @tenantId', 'tenantId', q.tenantId);
     add('trace_id = @traceId', 'traceId', q.traceId);
     add('action IN UNNEST(@actions)', 'actions', q.actions);
@@ -191,11 +206,12 @@ export class BigQueryLineageStore implements LineageStore {
     });
     return z.array(lineageRowSchema).parse(rows);
   }
-  async stats(since: string): Promise<DeliveryStats> {
+  async stats(since: string, customerId?: string): Promise<DeliveryStats> {
+    const scope = customerId ? 'AND (customer_id = @customerId OR (customer_id IS NULL AND @customerId = @mfw))' : '';
     const [rows] = await this.bq.query({
       query: `WITH rows_today AS (
                 SELECT trace_id, ts, action, result FROM \`${this.project}.audit.lineage\`
-                WHERE ts >= TIMESTAMP(@since) AND action IN ('recepcion', 'entrega')
+                WHERE ts >= TIMESTAMP(@since) AND action IN ('recepcion', 'entrega') ${scope}
               ),
               received AS (SELECT trace_id, MIN(ts) AS t0 FROM rows_today WHERE action = 'recepcion' GROUP BY trace_id),
               delivered AS (SELECT trace_id, ts FROM rows_today WHERE action = 'entrega' AND result = 'entregado'),
@@ -205,7 +221,7 @@ export class BigQueryLineageStore implements LineageStore {
               )
               SELECT EXTRACT(HOUR FROM ts AT TIME ZONE '${TIME_ZONE}') AS hour, COUNT(*) AS n, (SELECT ms FROM p95) AS p95_ms
               FROM delivered GROUP BY hour`,
-      params: { since },
+      params: customerId ? { since, customerId, mfw: MFW_CUSTOMER_ID } : { since },
     });
     const parsed = z.array(z.object({ hour: z.number(), n: z.number(), p95_ms: z.number().nullable() })).parse(rows);
     const by_hour = Array.from({ length: 24 }, () => 0);

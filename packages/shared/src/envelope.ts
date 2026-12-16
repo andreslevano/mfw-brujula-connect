@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { newEventId, newTraceId } from './ids.js';
-import { PRODUCTS, tenantIdSchema } from './domain.js';
+import { customerIdSchema, MFW_CUSTOMER_ID, PRODUCTS, tenantIdSchema } from './domain.js';
 
 /** Por encima de este tamaño el payload viaja en `payload_ref` (sección 6.1). */
 export const INLINE_PAYLOAD_LIMIT = 64 * 1024;
@@ -15,6 +15,8 @@ export const envelopeSchema = z
   .object({
     event_id: z.string().regex(/^evt_[0-9A-Za-z]{16,40}$/),
     event_type: z.string().regex(/^[a-z]+(\.[a-z_]+)+$/),
+    /** Lo pone ingress desde el registro, nunca desde el cuerpo. Sin él: mensaje anterior a la v1.4, de MFW. */
+    customer_id: customerIdSchema.default(MFW_CUSTOMER_ID),
     tenant_id: tenantIdSchema,
     object: z.string().regex(/^[a-z_]{2,40}$/),
     object_key: z.string().min(1).max(200),
@@ -34,6 +36,7 @@ export type Envelope = z.infer<typeof envelopeSchema>;
 
 export interface NewEnvelope {
   event_type: string;
+  customer_id: string;
   tenant_id: string;
   object: string;
   object_key: string;

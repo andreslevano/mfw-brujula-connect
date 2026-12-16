@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { z, ZodError } from 'zod';
 import { INVITABLE_ROLES, Invitations } from './invitations';
 import type { Permission } from './permissions';
+import { ownsTenant } from './data';
 import { isDemo, services } from './server';
 import { authorize, ForbiddenError, type Session } from './session';
 
@@ -22,6 +23,24 @@ export interface ActionResult {
 const any = z.looseObject({});
 const productSchema = z.enum(PRODUCTS);
 const docIdSchema = z.string().min(1).max(700);
+
+/*
+ * Aislamiento por cliente (ADR 0026, regla 13). Un id que llega del formulario se comprueba contra el cliente de la
+ * sesión antes de llamar a ningún servicio. Lo ajeno responde como lo inexistente: no revela que existe.
+ */
+const NOT_FOUND = 'No existe o no es de tu cuenta.';
+
+async function ownTenant(s: Session, tenantId: string): Promise<string> {
+  if (!(await ownsTenant(s.customerId, tenantId))) throw new ForbiddenError(NOT_FOUND);
+  return tenantId;
+}
+
+type Scoped = 'quarantine' | 'parked' | 'tasks' | 'mappings';
+async function ownDoc(s: Session, collection: Scoped, id: string): Promise<string> {
+  const doc = (await services().db[collection].doc(id).get()).data();
+  if (doc?.customer_id !== s.customerId) throw new ForbiddenError(NOT_FOUND);
+  return id;
+}
 
 /** Comprueba el permiso, ejecuta y traduce los errores. Nada se ejecuta sin pasar por aquí. */
 async function run(permission: Permission, fn: (s: Session) => Promise<Omit<ActionResult, 'ok'>>): Promise<ActionResult> {
@@ -51,7 +70,7 @@ const outcomeSchema = z.object({ outcome: z.string() });
 
 export async function retryProvision(_: unknown, form: FormData): Promise<ActionResult> {
   return run('provision.reintentar', async (s) => {
-    const tenant = tenantIdSchema.parse(form.get('tenant'));
+    const tenant = await ownTenant(s, tenantIdSchema.parse(form.get('tenant')));
     const product = productSchema.parse(form.get('product'));
     const { state } = await services().orchestrator.call(z.object({ state: z.string() }), {
       path: `/internal/tenants/${tenant}/retry/${product}`, body: { actor: s.email },
@@ -62,7 +81,7 @@ export async function retryProvision(_: unknown, form: FormData): Promise<Action
 
 export async function completeTask(_: unknown, form: FormData): Promise<ActionResult> {
   return run('tareas.cerrar', async (s) => {
-    const id = z.string().regex(/^[\w-]{1,100}$/).parse(form.get('id'));
+    const id = await ownDoc(s, 'tasks', z.string().regex(/^[\w-]{1,100}$/).parse(form.get('id')));
     await services().orchestrator.call(any, { path: `/internal/tasks/${id}/complete`, body: { actor: s.email } });
     return { message: 'Tarea cerrada.' };
   });
@@ -70,7 +89,7 @@ export async function completeTask(_: unknown, form: FormData): Promise<ActionRe
 
 export async function reprocessQuarantine(_: unknown, form: FormData): Promise<ActionResult> {
   return run('cuarentena.gestionar', async (s) => {
-    const id = docIdSchema.parse(form.get('id'));
+    const id = await ownDoc(s, 'quarantine', docIdSchema.parse(form.get('id')));
     const { outcome } = await services().pipeline.call(outcomeSchema, {
       path: `/internal/quarantine/${encodeURIComponent(id)}/reprocess`,
       body: { actor: s.email, apply_suggestion: form.get('apply') === '1' },
@@ -81,7 +100,7 @@ export async function reprocessQuarantine(_: unknown, form: FormData): Promise<A
 
 export async function discardQuarantine(_: unknown, form: FormData): Promise<ActionResult> {
   return run('cuarentena.gestionar', async (s) => {
-    const id = docIdSchema.parse(form.get('id'));
+    const id = await ownDoc(s, 'quarantine', docIdSchema.parse(form.get('id')));
     await services().pipeline.call(any, { path: `/internal/quarantine/${encodeURIComponent(id)}/discard`, body: { actor: s.email } });
     return { message: 'Registro descartado.' };
   });
@@ -91,9 +110,10 @@ export async function discardQuarantine(_: unknown, form: FormData): Promise<Act
 export async function reprocessGroup(_: unknown, form: FormData): Promise<ActionResult> {
   return run('cuarentena.reprocesar_lote', async (s) => {
     const cause = z.string().min(1).max(100).parse(form.get('cause'));
-    const open = await services().db.quarantine.where('status', '==', 'abierta').where('cause_group', '==', cause).limit(200).get();
+    const snap = await services().db.quarantine.where('status', '==', 'abierta').where('cause_group', '==', cause).limit(200).get();
+    const open = snap.docs.filter((d) => d.data().customer_id === s.customerId);
     let fixed = 0;
-    for (const doc of open.docs) {
+    for (const doc of open) {
       try {
         const { outcome } = await services().pipeline.call(outcomeSchema, {
           path: `/internal/quarantine/${encodeURIComponent(doc.id)}/reprocess`, body: { actor: s.email },
@@ -103,13 +123,13 @@ export async function reprocessGroup(_: unknown, form: FormData): Promise<Action
         if (!isBrujulaError(err) || err.status >= 500) throw err;
       }
     }
-    return { message: `${fixed} de ${open.size} registros ya superan la validación.` };
+    return { message: `${fixed} de ${open.length} registros ya superan la validación.` };
   });
 }
 
 export async function retryParked(_: unknown, form: FormData): Promise<ActionResult> {
   return run('cuarentena.gestionar', async (s) => {
-    const id = docIdSchema.parse(form.get('id'));
+    const id = await ownDoc(s, 'parked', docIdSchema.parse(form.get('id')));
     const { outcome } = await services().pipeline.call(outcomeSchema, {
       path: `/internal/parked/${encodeURIComponent(id)}/retry`, body: { actor: s.email },
     });
@@ -119,7 +139,7 @@ export async function retryParked(_: unknown, form: FormData): Promise<ActionRes
 
 export async function decideMapping(_: unknown, form: FormData): Promise<ActionResult> {
   return run('mappings.decidir', async (s) => {
-    const id = docIdSchema.parse(form.get('id'));
+    const id = await ownDoc(s, 'mappings', docIdSchema.parse(form.get('id')));
     const source = z.string().min(1).max(100).parse(form.get('source'));
     const decision = z.enum(['aprobado', 'rechazado']).parse(form.get('decision'));
     await services().pipeline.call(any, { path: `/internal/mappings/${encodeURIComponent(id)}/decide`, body: { source, decision, actor: s.email } });
@@ -127,14 +147,14 @@ export async function decideMapping(_: unknown, form: FormData): Promise<ActionR
   });
 }
 
-/** El cliente de la sesión manda: un `client_admin` nunca puede elegir otro. */
-function targetTenant(s: Session, form: FormData): string {
-  return s.tenantId ?? tenantIdSchema.parse(form.get('tenant'));
+/** El cliente final de la sesión manda: un `client_admin` nunca puede elegir otro; el personal, solo uno de su cliente. */
+async function targetTenant(s: Session, form: FormData): Promise<string> {
+  return s.tenantId ?? ownTenant(s, tenantIdSchema.parse(form.get('tenant')));
 }
 
 async function testConnection(s: Session, form: FormData): Promise<{ message: string }> {
   const r = await services().connector.call(z.object({ ok: z.boolean(), error: z.string().nullable(), latency_ms: z.number() }), {
-    path: `/internal/tenants/${targetTenant(s, form)}/erp-connection/test`, body: { actor: s.email },
+    path: `/internal/tenants/${await targetTenant(s, form)}/erp-connection/test`, body: { actor: s.email },
   });
   if (!r.ok) throw new BrujulaError('erp', r.error ?? 'La conexión ha fallado', { status: 409 });
   return { message: `Conexión correcta en ${r.latency_ms} ms. Permisos de lectura verificados.` };
@@ -142,7 +162,7 @@ async function testConnection(s: Session, form: FormData): Promise<{ message: st
 async function rotateKey(s: Session, form: FormData): Promise<{ message: string }> {
   const key = z.string().trim().max(200).parse(form.get('api_key') ?? '');
   await services().connector.call(any, {
-    path: `/internal/tenants/${targetTenant(s, form)}/erp-connection/rotate`, body: { actor: s.email, ...(key ? { api_key: key } : {}) }, timeoutMs: 60_000,
+    path: `/internal/tenants/${await targetTenant(s, form)}/erp-connection/rotate`, body: { actor: s.email, ...(key ? { api_key: key } : {}) }, timeoutMs: 60_000,
   });
   return { message: 'Clave rotada. Caduca en 90 días.' };
 }
@@ -155,7 +175,7 @@ export async function rotateErp(_: unknown, form: FormData): Promise<ActionResul
 }
 export async function runInitialLoad(_: unknown, form: FormData): Promise<ActionResult> {
   return run('erp.probar', async (s) => {
-    await services().connector.call(any, { path: `/internal/tenants/${targetTenant(s, form)}/initial-load`, body: { actor: s.email } });
+    await services().connector.call(any, { path: `/internal/tenants/${await targetTenant(s, form)}/initial-load`, body: { actor: s.email } });
     return { message: 'Carga inicial en marcha.' };
   });
 }
@@ -168,7 +188,7 @@ export async function portalRotateErp(_: unknown, form: FormData): Promise<Actio
 }
 export async function portalRevokeErp(_: unknown, form: FormData): Promise<ActionResult> {
   return run('portal.gestionar', async (s) => {
-    await services().connector.call(any, { path: `/internal/tenants/${targetTenant(s, form)}/erp-connection/disable`, body: { actor: s.email } });
+    await services().connector.call(any, { path: `/internal/tenants/${await targetTenant(s, form)}/erp-connection/disable`, body: { actor: s.email } });
     return { message: 'Acceso revocado. Brújula ya no puede leer ni escribir en tu Odoo.' };
   });
 }
@@ -177,7 +197,7 @@ export async function portalRegisterErp(_: unknown, form: FormData): Promise<Act
     const body = z
       .object({ odoo_url: z.url().max(300), service_user: z.string().trim().min(1).max(200), api_key: z.string().trim().min(8).max(200) })
       .parse(Object.fromEntries(form));
-    const tenant = targetTenant(s, form);
+    const tenant = await targetTenant(s, form);
     const r = await services().connector.call(z.object({ webhook_secret: z.string(), key_expires_at: z.string() }), {
       path: `/internal/tenants/${tenant}/erp-connection`, body: { ...body, actor: s.email }, timeoutMs: 60_000,
     });

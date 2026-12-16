@@ -12,14 +12,14 @@ import { requireStaff } from '@/lib/session';
 export const metadata: Metadata = { title: 'Seguridad' };
 
 export default async function Seguridad() {
-  await requireStaff();
+  const { customerId } = await requireStaff();
   const { lineage } = services();
   const [tenants, events, deliveries] = await Promise.all([
-    listTenants(),
+    listTenants(customerId),
     lineage.query({ actions: ['webhook_rechazado', 'evento_seguridad', 'credencial_erp_registrada', 'credencial_erp_rotada', 'credencial_erp_revocada', 'credencial_erp_desactivada', 'sesiones_revocadas'], limit: 100 }),
     lineage.query({ actions: ['entrega', 'alta_producto'], limit: 500 }),
   ]);
-  const erps = (await Promise.all(tenants.map(async (t) => ({ t, erp: await getErpConnection(t.id) })))).flatMap(({ t, erp }) => (erp ? [{ t, erp }] : []));
+  const erps = (await Promise.all(tenants.map(async (t) => ({ t, erp: await getErpConnection(customerId, t.id) })))).flatMap(({ t, erp }) => (erp ? [{ t, erp }] : []));
   const names = new Map(tenants.map((t) => [t.id, t.name]));
   return (
     <>

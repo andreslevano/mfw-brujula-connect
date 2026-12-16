@@ -78,6 +78,11 @@ export class Orchestrator implements WorkflowSteps {
     const partner = await readPartner(await this.d.odooMfw(), partnerId);
     const found = await this.d.db.tenants.where('odoo_mfw_partner_id', '==', partnerId).limit(1).get();
     const existing = found.docs[0];
+    // Los ids de partner de Odoo MFW son del cliente del aviso: un cliente final de otro cliente no se toca nunca.
+    if (existing && existing.data().customer_id !== event.customer_id) {
+      this.d.logger.error({ alert: 'security_event', code: 'cliente_ajeno', tenant_id: existing.id, customer_id: event.customer_id }, 'aviso de control para un cliente final de otro cliente');
+      return;
+    }
     const leaving = !partner || !partner.isClient || partner.contracted.length === 0;
 
     if (leaving) {
@@ -100,6 +105,7 @@ export class Orchestrator implements WorkflowSteps {
       const f = findings[0];
       const now = iso();
       await quarantineRef.set({
+        customer_id: event.customer_id,
         tenant_id: tenantId,
         object: 'cliente',
         object_key: String(partnerId),
@@ -123,7 +129,7 @@ export class Orchestrator implements WorkflowSteps {
     const open = await quarantineRef.get();
     if (open.data()?.status === 'abierta') await quarantineRef.update({ status: 'resuelta', resolved_by: 'sistema', updated_at: iso() });
 
-    const diff = await this.saveContract(tenantId, partner);
+    const diff = await this.saveContract(event.customer_id, tenantId, partner);
     if (!existing) await this.record(event.trace_id, tenantId, { action: 'tenant_creado', result: 'ok', event_id: event.event_id });
     if (!diff.provision.length && !diff.revoke.length) {
       await this.refreshStatus(tenantId);
@@ -138,7 +144,7 @@ export class Orchestrator implements WorkflowSteps {
   }
 
   /** Guarda cliente y contrato, y deja en `pendiente` lo que falta por dar de alta. Idempotente. */
-  private async saveContract(tenantId: string, p: Partner): Promise<{ provision: Product[]; revoke: Product[] }> {
+  private async saveContract(customerId: string, tenantId: string, p: Partner): Promise<{ provision: Product[]; revoke: Product[] }> {
     const { db } = this.d;
     return db.fs.runTransaction(async (tx) => {
       const ref = db.tenant(tenantId);
@@ -151,6 +157,7 @@ export class Orchestrator implements WorkflowSteps {
       if (!current) {
         tx.set(ref, {
           ...base,
+          customer_id: customerId,
           odoo_mfw_partner_id: p.id,
           idp_tenant_id: null,
           status: needsErp(p.contracted) ? 'carga_inicial' : 'activo',
@@ -384,6 +391,7 @@ export class Orchestrator implements WorkflowSteps {
     if (!open.empty) return;
     const label = PRODUCT_LABEL[product];
     await this.d.db.tasks.add({
+      customer_id: tenant.customer_id,
       tenant_id: tenantId,
       product,
       kind,

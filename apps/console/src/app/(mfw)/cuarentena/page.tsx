@@ -12,8 +12,8 @@ import { requireStaff } from '@/lib/session';
 export const metadata: Metadata = { title: 'Cuarentena y aparcados' };
 
 export default async function Cuarentena() {
-  const { role } = await requireStaff();
-  const [rows, parked, tenants] = await Promise.all([openQuarantine(), listParked(), listTenants()]);
+  const { role, customerId } = await requireStaff();
+  const [rows, parked, tenants] = await Promise.all([openQuarantine(customerId), listParked(customerId), listTenants(customerId)]);
   const names = new Map(tenants.map((t) => [t.id, t.name]));
   const byCause = new Map<string, number>();
   for (const r of rows) byCause.set(r.cause_group, (byCause.get(r.cause_group) ?? 0) + 1);

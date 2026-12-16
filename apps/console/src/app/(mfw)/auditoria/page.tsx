@@ -9,11 +9,11 @@ import { requireStaff } from '@/lib/session';
 export const metadata: Metadata = { title: 'Auditoría' };
 
 export default async function Auditoria({ searchParams }: { searchParams: { cliente?: string; todo?: string } }) {
-  const { role } = await requireStaff();
+  const { role, customerId } = await requireStaff();
   const tenantId = tenantIdSchema.safeParse(searchParams.cliente).data;
   const all = searchParams.todo === '1';
   const [tenants, rows] = await Promise.all([
-    listTenants(),
+    listTenants(customerId),
     services().lineage.query({ tenantId, limit: 300, excludeActions: all ? [] : ['qaqc', 'entrega', 'enrutado', 'recepcion', 'lectura_erp'] }),
   ]);
   return (

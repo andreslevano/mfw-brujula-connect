@@ -73,5 +73,10 @@
     "name": "actor",
     "type": "STRING",
     "mode": "REQUIRED"
+  },
+  {
+    "name": "customer_id",
+    "type": "STRING",
+    "mode": "NULLABLE"
   }
 ]

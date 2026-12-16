@@ -10,8 +10,8 @@ import { requireStaff } from '@/lib/session';
 export const metadata: Metadata = { title: 'Clientes' };
 
 export default async function Clientes() {
-  await requireStaff();
-  const [tenants, quarantine] = await Promise.all([listTenants(), openQuarantine()]);
+  const { customerId } = await requireStaff();
+  const [tenants, quarantine] = await Promise.all([listTenants(customerId), openQuarantine(customerId)]);
   return (
     <>
       <PageHead title="Clientes" intro="Se crean y se dan de baja desde el Odoo de MFW. Aquí se sigue su estado." />

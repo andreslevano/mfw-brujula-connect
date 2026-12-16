@@ -5,9 +5,11 @@ import {
   createLogger,
   createPayloadStore,
   createSecretStore,
+  CustomerRegistry,
   FirestoreNonceStore,
   loadRuntime,
   PubSubBus,
+  withCustomers,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { buildIngress, firestoreForeignTenantQuarantine } from './app.js';
@@ -17,12 +19,14 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
   const rt = loadRuntime(env);
   const db = createDb(rt);
   const payloads = createPayloadStore(rt);
+  const customers = new CustomerRegistry(db);
   return buildIngress({
     logger: createLogger('ingress'),
     bus: new PubSubBus(rt.project, payloads),
     secrets: new CachedSecretReader(createSecretStore(rt), rt.isLocal ? 1_000 : 60_000),
     nonces: new FirestoreNonceStore(db.fs),
-    lineage: createLineageStore(rt),
+    lineage: withCustomers(createLineageStore(rt), customers),
+    customers,
     quarantineForeignTenant: firestoreForeignTenantQuarantine(db, payloads),
     trustedProxies: rt.isLocal ? 0 : 1,
     rateLimitPerMinute: rt.isLocal ? 100_000 : 600,

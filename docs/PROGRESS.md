@@ -19,3 +19,11 @@ Actualizado: 14 dic 2026.
 - Los hitos se cerraron y se guardaron en git juntos, al final. Cada commit agrupa los ficheros de su hito, pero lint, tipos y tests se pasaron sobre el conjunto: los commits intermedios no son ejecutables por separado.
 - El lockfile se genera con npm 11 (`npm run deps:lock`): npm 10 falla al resolver vitest 4. `npm ci` funciona con los dos.
 - Los scripts ignoran `JAVA_HOME` si apunta a una carpeta que no existe, como pasa en el equipo donde se construyó.
+
+## Plataforma multicliente
+
+Plan en `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, sección 9.
+
+| PR | Estado | Qué cumple | Qué falta |
+| --- | --- | --- | --- |
+| 1. Clientes y aislamiento | Hecho | `customers` y `customer_id` en el sobre, en las siete colecciones con cliente final y en el lineage. `registerPush` comprueba la pareja en cada consumidor: la ajena se descarta con `security_event`. Ingress toma el cliente del registro, nunca del cuerpo. La consola filtra cada lectura por el cliente de la sesión, y cada acción comprueba que el id es suyo. Migración idempotente (`npm run migrate:clientes`), que el seed ya ejecuta | La migración en prd la lanza el workflow de arranque del PR 2. Hasta entonces los documentos antiguos se leen como de MobilityForWork: la consola filtra al leer, no con `where` |

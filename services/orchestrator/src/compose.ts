@@ -7,12 +7,14 @@ import {
   createLogger,
   createPayloadStore,
   createSecretStore,
+  CustomerRegistry,
   InternalClient,
   loadRuntime,
   OAuthTokenProvider,
   optionalUrl,
   ProcessedEvents,
   secretNames,
+  withCustomers,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -35,6 +37,7 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
   const c = config.parse(env);
   const logger = createLogger('orchestrator');
   const db = createDb(rt);
+  const customers = new CustomerRegistry(db);
   const payloads = createPayloadStore(rt);
   const secrets = createSecretStore(rt);
   const urls = { avocat: c.AVOCAT_URL, norte: c.NORTE_URL };
@@ -44,7 +47,7 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
   const orchestrator = new Orchestrator({
     db,
     payloads,
-    lineage: createLineageStore(rt),
+    lineage: withCustomers(createLineageStore(rt), customers),
     logger,
     odooMfw: async () => {
       if (!c.ODOO_MFW_URL) {
@@ -72,6 +75,7 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
     logger,
     verifier: createCallerVerifier(rt, env),
     processed: new ProcessedEvents(db.fs, 'orchestrator'),
+    customers,
     payloads,
     orchestrator,
   });

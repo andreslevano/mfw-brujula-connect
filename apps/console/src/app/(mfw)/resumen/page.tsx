@@ -12,9 +12,9 @@ import { requireStaff } from '@/lib/session';
 export const metadata: Metadata = { title: 'Resumen' };
 
 export default async function Resumen() {
-  await requireStaff();
-  const [tenants, n, stats] = await Promise.all([listTenants(), counts(), services().lineage.stats(startOfToday())]);
-  const erps = await Promise.all(tenants.map(async (t) => ({ t, erp: await getErpConnection(t.id) })));
+  const { customerId } = await requireStaff();
+  const [tenants, n, stats] = await Promise.all([listTenants(customerId), counts(customerId), services().lineage.stats(startOfToday(), customerId)]);
+  const erps = await Promise.all(tenants.map(async (t) => ({ t, erp: await getErpConnection(customerId, t.id) })));
 
   const attention: { href: string; text: string; state: string; tone: Tone }[] = [
     ...tenants.flatMap((t) =>

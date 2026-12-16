@@ -1,7 +1,7 @@
 import { MASTER_ENTITIES } from '@brujula/canonical-model';
 import {
   createServer, newTraceId, notFound, registerPush, requireCaller, tenantIdSchema,
-  type CallerVerifier, type Db, type Logger, type PayloadStore, type ProcessedEvents,
+  type CallerVerifier, type Db, type Logger, type PayloadStore, type ProcessedEvents, type CustomerRegistry,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ export function buildPipeline(deps: {
   logger: Logger;
   verifier: CallerVerifier;
   processed: ProcessedEvents;
+  customers: CustomerRegistry;
   payloads: PayloadStore;
   db: Db;
   pipeline: Pipeline;
@@ -34,7 +35,7 @@ export function buildPipeline(deps: {
     const { samples } = z.object({ samples: z.record(z.string().regex(/^x_[a-z0-9_]{1,80}$/), z.unknown()) }).parse(req.body);
     const tenant = await deps.db.activeTenant(tenantId);
     if (!tenant) throw notFound('El cliente');
-    await deps.mappings.ensure(tenantId, object, samples, tenant.contracted);
+    await deps.mappings.ensure(tenant.customer_id, tenantId, object, samples, tenant.contracted);
     return { ok: true };
   });
 
