@@ -31,7 +31,7 @@ export default async function Ficha({ params, searchParams }: { params: { id: st
   const tab: Tab = searchParams.tab && searchParams.tab in TABS ? (searchParams.tab as Tab) : 'provision';
   return (
     <>
-      <p className="mb-3 text-caption"><Link href="/clientes" className="underline underline-offset-4">Clientes</Link> / {tenant.name}</p>
+      <p className="mb-3 text-secondary"><Link href="/clientes" className="underline underline-offset-4">Clientes</Link> / {tenant.name}</p>
       <PageHead title={tenant.name}><TenantPill status={tenant.status} /></PageHead>
       <nav aria-label="Secciones de la ficha" className="mb-6 flex gap-1 overflow-x-auto border-b border-border">
         {(Object.keys(TABS) as Tab[]).map((t) => (
@@ -67,7 +67,7 @@ function Provision({ tenant, session }: { tenant: TenantRow; session: Session })
           empty="Sin productos contratados."
           columns={[
             { head: 'Producto', cell: (p) => <strong>{PRODUCT_LABEL[p.product]}</strong> },
-            { head: 'Estado', cell: (p) => <><ProvisionPill state={p.state} />{p.last_error && p.state !== 'activo' && <p className="mt-1 text-caption text-danger-text">{p.last_error}</p>}</> },
+            { head: 'Estado', cell: (p) => <><ProvisionPill state={p.state} />{p.last_error && p.state !== 'activo' && <p className="mt-1 text-secondary text-danger-text">{p.last_error}</p>}</> },
             { head: 'ID en el producto', cell: (p) => (p.product_tenant_id ? <Code>{p.product_tenant_id}</Code> : '—') },
             { head: 'Intentos', num: true, cell: (p) => fmtNumber(p.attempts) },
             { head: 'Actualizado', cell: (p) => fmtDateTime(p.updated_at) },

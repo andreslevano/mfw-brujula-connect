@@ -29,4 +29,10 @@ export default {
     return config;
   },
   headers: async () => [{ source: '/:path*', headers }],
+  // El registro con código se quitó (ADR 0025): los enlaces antiguos llevan a cómo conseguir acceso.
+  redirects: async () => [
+    { source: '/registro', destination: '/#start', permanent: true },
+    { source: '/en/registro', destination: '/en#start', permanent: true },
+    { source: '/pendiente', destination: '/login', permanent: false },
+  ],
 };

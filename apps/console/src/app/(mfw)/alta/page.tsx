@@ -27,7 +27,7 @@ export default async function Alta() {
           </Field>
           <Field id="email" label="Email del administrador"><input id="email" name="email" type="email" required className={inputClass} /></Field>
           <fieldset className="grid gap-1">
-            <legend className="text-caption font-semibold">Soluciones contratadas</legend>
+            <legend className="text-secondary font-semibold">Soluciones contratadas</legend>
             {PRODUCTS.map((p) => <label key={p} className="flex min-h-9 items-center gap-2"><input type="checkbox" name="products" value={p} className="size-4" /> {PRODUCT_LABEL[p]}</label>)}
           </fieldset>
         </ActionForm>

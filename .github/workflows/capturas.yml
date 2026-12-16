@@ -1,0 +1,87 @@
+# Capturas de antes (rama base) y después (rama del PR) de todas las pantallas, con axe-core.
+# Solo contra el entorno local con emuladores (demo-brujula) y los datos falsos de la semilla: no usa secretos
+# ni toca recursos reales. Las capturas quedan como artefacto 7 días.
+name: capturas
+on:
+  pull_request:
+    paths:
+      - 'apps/console/**'
+      - 'design-system/**'
+      - 'scripts/build-tokens.mjs'
+      - 'scripts/check-design-tokens.mjs'
+      - 'scripts/screenshots.mjs'
+      - '.github/workflows/capturas.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: capturas-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  capturas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4 # emuladores de Firebase
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: emuladores-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Rama base
+        run: |
+          git worktree add ../base ${{ github.event.pull_request.base.sha }}
+          (cd ../base && npm ci)
+
+      # `npm run dev` levanta emuladores, servicios y consola en 127.0.0.1:3000; se para con SIGTERM a su grupo.
+      - name: Capturas de antes
+        run: |
+          setsid bash -c 'cd ../base && npm run dev' > dev-antes.log 2>&1 &
+          echo $! > dev.pid
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3000/login && break; sleep 5; done
+          node scripts/screenshots.mjs --out capturas/antes || echo "::warning::las capturas de antes tienen problemas (informativo)"
+          kill -TERM -- -$(cat dev.pid); sleep 10
+      - name: Capturas de después
+        run: |
+          setsid npm run dev > dev-despues.log 2>&1 &
+          echo $! > dev.pid
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3000/login && break; sleep 5; done
+          node scripts/screenshots.mjs --strict --out capturas/despues
+      - name: Parar el entorno
+        if: always()
+        run: kill -TERM -- -$(cat dev.pid) 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: |
+            capturas/
+            dev-*.log
+          retention-days: 7
+      - name: Comentar en el PR
+        if: always() && hashFiles('capturas/despues/informe.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Capturas de antes y después (artefacto \`capturas\`, 7 días): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            cat capturas/despues/informe.md
+          } > comentario.md
+          gh pr comment ${{ github.event.pull_request.number }} --body-file comentario.md --edit-last || gh pr comment ${{ github.event.pull_request.number }} --body-file comentario.md

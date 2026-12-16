@@ -27,8 +27,11 @@ describe('Terraform y código dicen lo mismo', () => {
   });
 });
 
-describe('contraste WCAG AA de los tokens', () => {
-  const { color } = json('design-system/v1/tokens.json') as { color: Record<string, Record<string, string>> };
+describe('contraste WCAG 2.2 AA de los tokens del export (design-system/v1/claude-design)', () => {
+  type Token = { name: string; value: Record<'light' | 'dark', string>; usage: string };
+  const { color } = json('design-system/v1/claude-design/tokens.json') as { color: { tokens: Token[] } };
+  const tok = new Map(color.tokens.map((t) => [t.name, t]));
+  const soft = color.tokens.filter((t) => t.name.endsWith('-soft')).map((t) => t.name);
   const lum = (hex: string): number => {
     const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -37,17 +40,34 @@ describe('contraste WCAG AA de los tokens', () => {
     const [x, y] = [lum(a), lum(b)];
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
   };
-  const text: [string, string][] = [
-    ...['bg', 'surface', 'surface-muted'].flatMap((bg): [string, string][] => [['text', bg], ['text-muted', bg], ['danger-text', bg], ['success-text', bg], ['warning-text', bg]]),
-    ['on-accent', 'accent'], ['on-action-primary', 'action-primary'], ['on-action-primary', 'action-primary-hover'], ['nav-text', 'nav'], ['nav-text', 'nav-hover'],
-    ['nav-muted', 'nav'], ['on-nav-active', 'nav-active'], ['on-alert', 'alert'], ['text-inverse', 'surface-inverse'],
-    ...['success', 'warning', 'danger', 'info'].map((t): [string, string] => [`${t}-text`, `${t}-subtle`]),
+  /** Cada nota de uso nombra los fondos sobre los que va el token: "Texto sobre `bg`, `tint` y `ok-soft`". */
+  const pairs = color.tokens.flatMap((t): [string, string, number][] => {
+    if (/nunca texto|solo gráfico/i.test(t.usage)) return [];
+    const sentence = /[^.]*\bsobre\b[^.]*/i.exec(t.usage)?.[0] ?? '';
+    const backgrounds = [...sentence.matchAll(/`([^`]+)`/g)].flatMap(([, n]) => (n === '*-soft' ? soft : [n as string])).filter((n) => tok.has(n));
+    // Bordes de controles: 3:1 (WCAG 1.4.11). Texto: 4,5:1.
+    const min = /^borde/i.test(t.usage) ? 3 : 4.5;
+    return backgrounds.map((bg): [string, string, number] => [t.name, bg, min]);
+  });
+  // Anillo de foco sobre todas las superficies, y `activo` como foco en la navegación.
+  const focus: [string, string, number][] = [
+    ...['bg', 'bg-subtle', 'tint'].map((bg): [string, string, number] => ['focus', bg, 3]),
+    ['activo', 'side', 3],
   ];
-  it.each(Object.keys(color))('tema %s', (theme) => {
-    const c = color[theme] as Record<string, string>;
-    for (const [fg, bg] of text) expect(ratio(c[fg] as string, c[bg] as string), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(4.5);
-    // Bordes de controles, foco y barras del gráfico: 3:1.
-    for (const fg of ['border-strong', 'focus', 'chart-bar']) expect(ratio(c[fg] as string, c.surface as string), fg).toBeGreaterThanOrEqual(3);
+
+  it('las notas de uso producen las parejas esperadas', () => {
+    expect(pairs.length).toBeGreaterThanOrEqual(45);
+    expect(pairs).toContainEqual(['ink', 'bg', 4.5]);
+    expect(pairs).toContainEqual(['line-strong', 'bg', 3]);
+  });
+  it.each(['light', 'dark'] as const)('tema %s', (theme) => {
+    for (const [fg, bg, min] of [...pairs, ...focus]) {
+      const [a, b] = [tok.get(fg)?.value[theme] as string, tok.get(bg)?.value[theme] as string];
+      expect(ratio(a, b), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(min);
+    }
+  });
+  it('coral, la excepción conocida, nunca es texto: solo fondo con `on-coral`', () => {
+    expect(ratio(tok.get('on-coral')?.value.light as string, tok.get('coral')?.value.light as string)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

@@ -26,3 +26,4 @@ Los ADR 0001 a 0011 corresponden a las filas de la sección 17 de la definición
 - [0022: El design system sale del export de Claude Design](0022-design-system-claude-design.md) — Aceptado
 - [0023: Modelo de colas de entrega](0023-modelo-de-colas-de-entrega.md) — Aceptado
 - [0024: Alcance de los destinos de datos](0024-alcance-de-los-destinos.md) — Aceptado
+- [0025: El equipo de MFW entra solo por invitación](0025-acceso-del-equipo-por-invitacion.md) — Aceptado

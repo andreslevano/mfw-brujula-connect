@@ -41,7 +41,7 @@ export default async function Cuarentena() {
           rowKey={(p) => p.id}
           empty="No hay documentos aparcados."
           columns={[
-            { head: 'Documento', cell: (p) => <><strong>{maskKey(role, p.object, p.document_key)}</strong><p className="text-caption text-text-muted">{p.object} · {names.get(p.tenant_id) ?? p.tenant_id}</p></> },
+            { head: 'Documento', cell: (p) => <><strong>{maskKey(role, p.object, p.document_key)}</strong><p className="text-secondary text-text-muted">{p.object} · {names.get(p.tenant_id) ?? p.tenant_id}</p></> },
             { head: 'Producto', cell: (p) => PRODUCT_LABEL[p.product] },
             { head: 'Espera a', cell: (p) => `${p.waits_for.object} ${p.waits_for.key}` },
             { head: 'Estado', cell: (p) => <Pill tone={p.status === 'caducado' ? 'danger' : 'warning'}>{p.status === 'caducado' ? 'Caducado' : 'Esperando'}</Pill> },

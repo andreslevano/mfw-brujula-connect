@@ -3,7 +3,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/**', '**/.next/**', '**/dist/**', '**/next-env.d.ts', '.local/**', 'docs/**'] },
+  { ignores: ['**/node_modules/**', '**/.next/**', '**/dist/**', '**/next-env.d.ts', '.local/**', 'docs/**', 'design-system/v1/claude-design/**'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {

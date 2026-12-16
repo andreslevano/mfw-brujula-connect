@@ -16,9 +16,9 @@ export function QuarantineList({ rows, role, tenantNames }: { rows: WithId<Quara
       rowKey={(q) => q.id}
       empty="No hay registros en cuarentena."
       columns={[
-        { head: 'Registro', cell: (q) => <><strong>{maskKey(role, q.object, q.object_key)}</strong><p className="text-caption text-text-muted">{q.object}{tenantNames ? ` · ${tenantNames.get(q.tenant_id) ?? q.tenant_id}` : ''}</p></> },
-        { head: 'Regla', cell: (q) => <><Tag>{q.rule_id}</Tag> {ruleTitle(q.rule_id)}<p className="text-caption text-text-muted">{q.message}{q.product ? ` Solo afecta a ${PRODUCT_LABEL[q.product]}.` : ''}</p></> },
-        { head: 'Propuesta', cell: (q) => (q.ai_suggestion ? <>{q.ai_suggestion.text}<p className="text-caption text-text-muted">Confianza: {fmtPercent(q.ai_suggestion.confidence)}</p></> : '—') },
+        { head: 'Registro', cell: (q) => <><strong>{maskKey(role, q.object, q.object_key)}</strong><p className="text-secondary text-text-muted">{q.object}{tenantNames ? ` · ${tenantNames.get(q.tenant_id) ?? q.tenant_id}` : ''}</p></> },
+        { head: 'Regla', cell: (q) => <><Tag>{q.rule_id}</Tag> {ruleTitle(q.rule_id)}<p className="text-secondary text-text-muted">{q.message}{q.product ? ` Solo afecta a ${PRODUCT_LABEL[q.product]}.` : ''}</p></> },
+        { head: 'Propuesta', cell: (q) => (q.ai_suggestion ? <>{q.ai_suggestion.text}<p className="text-secondary text-text-muted">Confianza: {fmtPercent(q.ai_suggestion.confidence)}</p></> : '—') },
         { head: 'Desde', cell: (q) => <span className="whitespace-nowrap">{fmtDateTime(q.created_at)}</span> },
         ...(manage
           ? [{
