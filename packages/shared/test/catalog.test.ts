@@ -14,3 +14,19 @@ describe('catálogo de sistemas (ADR 0030)', () => {
     expect(CATALOG.every((e) => e.roles.length > 0)).toBe(true);
   });
 });
+
+describe('catálogo por cliente (C9)', () => {
+  it('los productos de MobilityForWork solo los ve MobilityForWork', async () => {
+    const { visibleTo } = await import('../src/catalog.js');
+    const mfwOnly = ['avocat', 'norte', 'sur', 'manglai', 'wm-suite'];
+    const other = CATALOG.filter((e) => visibleTo(e, 'cus_test-only-otro')).map((e) => e.type);
+    for (const t of mfwOnly) expect(other).not.toContain(t);
+    expect(other).toContain('odoo-19');
+    expect(CATALOG.filter((e) => visibleTo(e, 'cus_mobilityforwork')).length).toBe(CATALOG.length);
+  });
+  it('cada producto del plano de control tiene su ficha', async () => {
+    const { catalogOf } = await import('../src/catalog.js');
+    const { PRODUCTS } = await import('../src/domain.js');
+    for (const p of PRODUCTS) expect(catalogOf(p)?.availableTo).toEqual(['cus_mobilityforwork']);
+  });
+});

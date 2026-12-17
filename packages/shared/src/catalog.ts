@@ -8,6 +8,8 @@
  *
  * Los nombres de terceros son marcas de sus dueños: se muestran como texto, sin logotipos.
  */
+import { MFW_CUSTOMER_ID, type Product } from './domain.js';
+
 export const CATALOG_STATUSES = ['LIVE', 'WAITING_API', 'PLANNED'] as const;
 export type CatalogStatus = (typeof CATALOG_STATUSES)[number];
 export type CatalogRole = 'origen' | 'destino';
@@ -19,7 +21,16 @@ export interface CatalogEntry {
   status: CatalogStatus;
   /** El plugin existe y está desplegado. */
   plugin: boolean;
+  /**
+   * Solo para estos clientes (C9): los productos de MobilityForWork usan sus credenciales, así que otro cliente no
+   * puede ni verlos. Sin el campo, para todos.
+   */
+  availableTo?: readonly string[];
+  /** Producto del plano de control con el que se corresponde (flujos A y D). */
+  product?: Product;
 }
+
+const MFW_ONLY = [MFW_CUSTOMER_ID] as const;
 
 export const CATALOG: readonly CatalogEntry[] = [
   // Orígenes
@@ -35,13 +46,13 @@ export const CATALOG: readonly CatalogEntry[] = [
   { type: 'infor', name: 'Infor', roles: ['origen'], status: 'PLANNED', plugin: false },
   { type: 'rest-csv-origen', name: 'REST / CSV por SFTP', roles: ['origen'], status: 'PLANNED', plugin: false },
   // Destinos
-  { type: 'avocat', name: 'Avocat', roles: ['destino'], status: 'LIVE', plugin: true },
-  { type: 'norte', name: 'Norte', roles: ['destino'], status: 'LIVE', plugin: true },
+  { type: 'avocat', name: 'Avocat', roles: ['destino'], status: 'LIVE', plugin: true, availableTo: MFW_ONLY, product: 'avocat' },
+  { type: 'norte', name: 'Norte', roles: ['destino'], status: 'LIVE', plugin: true, availableTo: MFW_ONLY, product: 'norte' },
   // ADR 0030 lo da como LIVE en la v1, pero su plugin llega con el PR 6: hasta entonces no se anuncia como disponible.
   { type: 'webhook', name: 'REST / webhook firmado', roles: ['destino'], status: 'PLANNED', plugin: false },
-  { type: 'sur', name: 'Sur', roles: ['destino'], status: 'WAITING_API', plugin: false },
-  { type: 'manglai', name: 'Manglai', roles: ['destino'], status: 'WAITING_API', plugin: false },
-  { type: 'wm-suite', name: 'WM Suite', roles: ['destino'], status: 'WAITING_API', plugin: false },
+  { type: 'sur', name: 'Sur', roles: ['destino'], status: 'WAITING_API', plugin: false, availableTo: MFW_ONLY, product: 'sur' },
+  { type: 'manglai', name: 'Manglai', roles: ['destino'], status: 'WAITING_API', plugin: false, availableTo: MFW_ONLY, product: 'manglai' },
+  { type: 'wm-suite', name: 'WM Suite', roles: ['destino'], status: 'WAITING_API', plugin: false, availableTo: MFW_ONLY, product: 'wm_suite' },
   { type: 'salesforce', name: 'Salesforce', roles: ['destino'], status: 'PLANNED', plugin: false },
   { type: 'hubspot', name: 'HubSpot', roles: ['destino'], status: 'PLANNED', plugin: false },
   { type: 'dynamics-365', name: 'Dynamics 365', roles: ['destino'], status: 'PLANNED', plugin: false },
@@ -54,3 +65,8 @@ export const CATALOG: readonly CatalogEntry[] = [
 
 /** Disponible para publicar: LIVE y con plugin. Es lo único que la web puede anunciar como disponible. */
 export const isAvailable = (e: CatalogEntry): boolean => e.status === 'LIVE' && e.plugin;
+
+/** Lo que ve un cliente en su catálogo (C9). La web pública no filtra: no hay cliente. */
+export const visibleTo = (e: CatalogEntry, customerId: string): boolean => !e.availableTo || e.availableTo.includes(customerId);
+
+export const catalogOf = (product: Product): CatalogEntry | undefined => CATALOG.find((e) => e.product === product);

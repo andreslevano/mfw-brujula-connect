@@ -1,3 +1,5 @@
+import type { CatalogStatus } from '@brujula/shared/catalog';
+import type { ErpConnection } from '@brujula/shared';
 import type { ProvisionState, TenantStatus } from '@brujula/shared/domain';
 import { Pill, type Tone } from './index';
 
@@ -57,3 +59,20 @@ export function ResultPill({ result }: { result: string }) {
   return <Pill tone={tone}>{label}</Pill>;
 }
 export const provisionLabel = (s: ProvisionState): string => PROVISION[s][0];
+
+const ERP: Record<ErpConnection['status'], [string, Tone]> = { conectado: ['Conectado', 'success'], error: ['Error de conexión', 'danger'], revocado: ['Revocado', 'neutral'] };
+export function ErpPill({ status }: { status: ErpConnection['status'] }) {
+  const [label, tone] = ERP[status];
+  return <Pill tone={tone}>{label}</Pill>;
+}
+
+/** Estado de una ficha del catálogo (ADR 0030), con palabra además de color. */
+const CATALOG_STATUS: Record<CatalogStatus, [string, Tone]> = {
+  LIVE: ['Disponible', 'success'],
+  WAITING_API: ['Esperando la API del fabricante', 'warning'],
+  PLANNED: ['Previsto', 'neutral'],
+};
+export function CatalogPill({ status }: { status: CatalogStatus }) {
+  const [label, tone] = CATALOG_STATUS[status];
+  return <Pill tone={tone}>{label}</Pill>;
+}

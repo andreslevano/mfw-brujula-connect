@@ -23,6 +23,7 @@ export default async function MfwLayout({ children }: { children: ReactNode }) {
         { href: '/tareas', label: 'Tareas manuales', badge: n.tasks },
       ],
     },
+    { label: 'Integración', items: [{ href: '/sistemas', label: 'Sistemas' }, { href: '/conexiones', label: 'Conexiones' }] },
     { label: 'Datos', items: [{ href: '/modelo', label: 'Modelo canónico' }, { href: '/contratos', label: 'Contratos de datos' }] },
     {
       label: 'Control',
