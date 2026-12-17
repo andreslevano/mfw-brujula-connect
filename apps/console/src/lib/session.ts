@@ -47,7 +47,7 @@ export async function verifySession(cookie: string | undefined): Promise<Session
     const verifier = idp ? auth.tenantManager().authForTenant(idp) : auth;
     // `true`: comprueba que la sesión no se ha revocado ni el usuario está desactivado.
     const token = await verifier.verifySessionCookie(cookie, true);
-    const a = admit(token as Parameters<typeof admit>[0], { requireTotp: false });
+    const a = admit(token as Parameters<typeof admit>[0]);
     if (!a.ok) return null;
     const base = { uid: token.uid, email: token.email ?? '', role: a.role, level: a.level };
     if (a.level === 'plataforma') return { ...base, tenantId: null, customerId: null, customerName: null };

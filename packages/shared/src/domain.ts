@@ -59,7 +59,7 @@ export type TenantStatus = z.infer<typeof tenantStatusSchema>;
 
 /**
  * Roles por nivel de Identity Platform (ADR 0027 y 0028). Un rol solo vale con un token de su nivel:
- * - plataforma: nivel de proyecto, con TOTP; las cuentas las crea el bootstrap;
+ * - plataforma: nivel de proyecto, solo con el enlace de email; las cuentas las crea el bootstrap;
  * - cliente: el tenant de Identity Platform de cada cliente; las cuentas llegan por invitación;
  * - portal: el tenant de cada cliente final; la cuenta la crea la provisión.
  */

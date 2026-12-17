@@ -1,5 +1,5 @@
 # Arranque de la plataforma (ADR 0032, C14 y C15): manual, solo desde main y con aprobación en `prd`.
-# Idempotente: TOTP en el proyecto, cliente MobilityForWork con su tenant de acceso, cuenta platform_owner y, solo con
+# Idempotente: cliente MobilityForWork con su tenant de acceso, cuenta platform_owner y, solo con
 # `borrar_cuentas_antiguas`, borrado de las cuentas antiguas del nivel de proyecto (no se puede deshacer).
 #
 # El repositorio es público: el email del propietario es un secreto del entorno `prd` (PLATFORM_OWNER_EMAIL), nunca un

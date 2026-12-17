@@ -18,7 +18,6 @@ export interface BootstrapOptions {
 }
 
 export interface BootstrapReport {
-  totp: 'activado' | 'no_disponible';
   customer: 'creado' | 'ya_existia';
   backfilled: number;
   customerTenant: 'creado' | 'recuperado' | 'ya_existia';
@@ -30,20 +29,16 @@ export interface BootstrapReport {
 /**
  * Arranque de la plataforma (ADR 0032, C14 y C15). Idempotente: una segunda pasada no cambia nada.
  *
- * 1. TOTP como segundo factor en el nivel de proyecto.
- * 2. El cliente MobilityForWork y su `customer_id` en los documentos que no lo tienen (ADR 0026).
- * 3. El tenant de Identity Platform de MobilityForWork, buscándolo antes por nombre por si una pasada anterior se
+ * 1. El cliente MobilityForWork y su `customer_id` en los documentos que no lo tienen (ADR 0026).
+ * 2. El tenant de Identity Platform de MobilityForWork, buscándolo antes por nombre por si una pasada anterior se
  *    cortó entre crearlo y guardarlo.
- * 4. La cuenta `platform_owner` en el nivel de proyecto, con su identidad.
- * 5. Las cuentas antiguas del nivel de proyecto (sin rol de plataforma): las cuenta y, solo con la marca, las borra.
+ * 3. La cuenta `platform_owner` en el nivel de proyecto, con su identidad.
+ * 4. Las cuentas antiguas del nivel de proyecto (sin rol de plataforma): las cuenta y, solo con la marca, las borra.
  *
  * El registro solo lleva resultados y recuentos: ni emails ni uids.
  */
 export async function bootstrapPlatform(db: Db, auth: Auth, idp: IdpAdmin, opts: BootstrapOptions): Promise<BootstrapReport> {
   const { log } = opts;
-  const totp = (await idp.enableTotp()) ? 'activado' : 'no_disponible';
-  log(`TOTP en el proyecto: ${totp === 'activado' ? 'activado' : 'no disponible en el emulador'}`);
-
   const migrated = await migrateToCustomers(db);
   const backfilled = Object.values(migrated.backfilled).reduce((a, b) => a + b, 0);
   log(`cliente MobilityForWork: ${migrated.created ? 'creado' : 'ya existía'}; documentos completados: ${backfilled}`);
@@ -103,5 +98,5 @@ export async function bootstrapPlatform(db: Db, auth: Auth, idp: IdpAdmin, opts:
   } else if (legacy.length) {
     log('no se ha borrado ninguna: para borrarlas, vuelve a lanzarlo con borrar_cuentas_antiguas');
   }
-  return { totp, customer: migrated.created ? 'creado' : 'ya_existia', backfilled, customerTenant, owner, legacy: legacy.length, legacyDeleted };
+  return { customer: migrated.created ? 'creado' : 'ya_existia', backfilled, customerTenant, owner, legacy: legacy.length, legacyDeleted };
 }

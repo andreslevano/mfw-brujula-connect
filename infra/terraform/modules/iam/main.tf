@@ -23,7 +23,7 @@ locals {
       pipeline        = ["roles/datastore.user", "roles/aiplatform.user"]
       "erp-connector" = ["roles/datastore.user"]
       console         = ["roles/datastore.user", "roles/bigquery.jobUser", "roles/firebaseauth.admin"]
-      # Arranque de la plataforma (ADR 0032): tenants, TOTP y cuentas de Identity Platform, y la migración en Firestore.
+      # Arranque de la plataforma (ADR 0032): tenants y cuentas de Identity Platform, y la migración en Firestore.
       bootstrap = ["roles/datastore.user", "roles/identityplatform.admin"]
       workflows = ["roles/logging.logWriter"]
     } : { for r in roles : "${s}:${r}" => { who = s, role = r } }
