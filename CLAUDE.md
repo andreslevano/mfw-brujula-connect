@@ -48,7 +48,7 @@ Cada una tiene su ADR en `docs/adr/`.
 | Sur, WM Suite y Manglai: solo provisión | 0024 |
 | El equipo de MFW entra solo por invitación; no hay registro en la web | 0025 |
 | Plataforma multicliente de MAD Cloud: `customer_id` (cliente) sobre `tenant_id` (cliente final) | 0026 |
-| Roles `platform_*` y `customer_*`; TOTP en plataforma | 0027 |
+| Roles `platform_*` y `customer_*`; la plataforma entra con enlace de email, sin segundo factor | 0027 |
 | Un tenant de Identity Platform por cliente; nivel de proyecto solo plataforma | 0028 |
 | Entrada automática por dominio verificado, solo como `customer_viewer` | 0029 |
 | Catálogo con estados LIVE, PLANNED y WAITING_API; solo LIVE se publica | 0030 |
@@ -81,7 +81,7 @@ Fuente de verdad: el export de Claude Design en `design-system/v1/claude-design/
 ```
 apps/console/src/
   app/(mfw)/             consola de un cliente (exige customer_*, en el tenant de su cliente)
-  app/plataforma/        consola de la plataforma (exige platform_*, con TOTP)
+  app/plataforma/        consola de la plataforma (exige platform_*, token del nivel de proyecto)
   app/portal/            portal del cliente final (exige end_client_admin)
   app/api/acceso/        pide el enlace de acceso; el servidor decide el tenant
   app/api/session/       canje del token por la cookie __session
