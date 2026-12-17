@@ -8,7 +8,7 @@
 - **Plataforma:** `platform_owner` y `platform_support` (solo lectura, se construye después).
   - Ven a todos los clientes.
   - Nunca ven credenciales, payloads ni datos sin enmascarar (ADR 0031).
-  - TOTP obligatorio: sin segundo factor no hay sesión.
+  - ~~TOTP obligatorio: sin segundo factor no hay sesión.~~ Sustituido el 17 dic 2026: ver «Cambio: sin segundo factor».
 - **Cliente:** `customer_admin`, `customer_operator` y `customer_viewer`, siempre limitados a su cliente.
 - **Portal del cliente final:** `end_client_admin` (antes `client_admin`).
 - **Conversión de los roles actuales:**
@@ -33,3 +33,12 @@
 - **Dónde se exige TOTP:** al abrir la sesión (`openSession`), con el claim `firebase.sign_in_second_factor` del ID token. La cookie solo la emite ese paso. En local no se exige, porque el emulador no lo admite.
 - **Primera entrada sin TOTP:** la consola responde `segundo_factor` y el navegador registra el factor (clave para la app de autenticación). Después hay que volver a entrar con el enlace y el código.
 - **Los roles antiguos no se convierten en el token:** una cuenta con `mfw_*` o `client_admin` deja de entrar. Las personas vuelven por invitación en el tenant de su cliente (ADR 0028).
+
+## Cambio: sin segundo factor (17 dic 2026)
+
+- **Decisión del propietario de la plataforma:** la plataforma entra solo con el enlace de email, sin TOTP ni otro segundo factor en Brújula. Lo pidió en su primer acceso a prd, al ver el registro del factor.
+- **Qué se pierde:** quien controle el buzón del propietario controla la plataforma (lista de clientes e invitación a su primer administrador). La plataforma sigue sin ver datos de los clientes ni actuar dentro de ellos (ADR 0031).
+- **Qué se mantiene:** sesiones de 1 hora, revocación comprobada en cada petición, enlaces de un solo uso y un rol solo con un token de su nivel.
+- **Mitigación:** el buzón del propietario debe tener la verificación en dos pasos de Google Workspace. Así el segundo factor queda del lado del proveedor del correo.
+- **TOTP sigue activado en la configuración del proyecto en prd** (lo activó el bootstrap). No obliga a nadie y Brújula ya no ofrece registrarlo. Se puede desactivar con `PATCH …/config?updateMask=mfa` y `{"mfa":{"state":"DISABLED"}}`.
+- **Para volver a exigirlo,** basta revertir este cambio: el código está en la historia del repositorio (PR #12).

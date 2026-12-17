@@ -4,7 +4,7 @@ import { BrujulaError } from './errors.js';
 
 /**
  * API de administración de Identity Platform, para lo que el SDK de Admin no hace: crear tenants con el registro
- * desactivado, buscarlos por nombre y activar TOTP en el proyecto. En local va al emulador, que acepta el token
+ * desactivado y buscarlos por nombre. En local va al emulador, que acepta el token
  * `owner`; en GCP, con la cuenta de servicio de quien llama.
  */
 export class IdpAdmin {
@@ -55,19 +55,6 @@ export class IdpAdmin {
       page = body.nextPageToken ?? '';
     } while (page);
     return null;
-  }
-
-  /**
-   * TOTP como segundo factor en el nivel de proyecto (ADR 0027). Activarlo no obliga a nadie: quien lo exige es la
-   * consola, para los roles de plataforma. El emulador no lo admite (prueba C12): devuelve `false`.
-   */
-  async enableTotp(): Promise<boolean> {
-    if (this.emulated) return false;
-    const res = await this.call('PATCH', '/config?updateMask=mfa', {
-      mfa: { state: 'ENABLED', providerConfigs: [{ state: 'ENABLED', totpProviderConfig: { adjacentIntervals: 1 } }] },
-    });
-    if (!res.ok) this.fail('activar TOTP', res.status);
-    return true;
   }
 }
 

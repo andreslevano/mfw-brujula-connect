@@ -5,7 +5,7 @@ import { requirePlatform } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
-/** Consola de la plataforma (ADR 0027 y 0031): solo roles de plataforma, que han entrado con TOTP. */
+/** Consola de la plataforma (ADR 0027 y 0031): solo roles de plataforma, con un token del nivel de proyecto. */
 export default async function PlatformLayout({ children }: { children: ReactNode }) {
   const session = await requirePlatform();
   return (
