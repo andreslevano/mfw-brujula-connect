@@ -1,6 +1,6 @@
 import { RULES, type RuleId } from '@brujula/canonical-model';
 import { sha256Hex } from '@brujula/shared';
-import type { InitialLoad, LineageRow, Mapping, Parked, Provisioning, Quarantine, Task, Tenant } from '@brujula/shared';
+import type { ErpConnection, InitialLoad, LineageRow, Mapping, Parked, Provisioning, Quarantine, Task, Tenant } from '@brujula/shared';
 import { PRODUCTS, type Product } from '@brujula/shared/domain';
 import { cache } from 'react';
 import { services } from './server';
@@ -135,3 +135,17 @@ export async function getTrace(customerId: string, traceId: string, hash: string
     .filter((r) => !hash || (r.object_key !== null && keyHash(r.object_key) === hash) || r.object_key === null || r.component === 'ingress' || r.component === 'orchestrator' || (r.component === 'erp-connector' && r.action === 'lectura_erp' && /^\d+$/.test(r.object_key ?? '')))
     .reverse();
 }
+
+/** Una conexión de hoy: el Odoo de un cliente final hacia los productos que tiene contratados (plantilla de §6.4). */
+export interface ConnectionRow {
+  tenant: TenantRow;
+  erp: ErpConnection | null;
+}
+
+/** Conexiones del cliente de la sesión, solo lectura. Sin URLs ni referencias a secretos: solo estados y fechas. */
+export const listConnections = cache(async (customerId: string): Promise<ConnectionRow[]> => {
+  const { db } = services();
+  const tenants = await listTenants(customerId);
+  const erps = await Promise.all(tenants.map((t) => db.erpConnection(t.id).get()));
+  return tenants.map((tenant, i) => ({ tenant, erp: erps[i]?.data() ?? null }));
+});
