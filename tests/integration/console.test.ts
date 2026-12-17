@@ -195,6 +195,18 @@ describe('aislamiento entre clientes en la consola', () => {
     expect((await data.counts(OTHER)).tasks).toBe(1);
   });
 
+  it('Sistemas y Conexiones: cada cliente ve solo lo suyo, y los productos de MobilityForWork solo MobilityForWork (C9)', async () => {
+    const { CATALOG, visibleTo } = await import('@brujula/shared/catalog');
+    const mine = await data.listConnections(MFW_CUSTOMER_ID);
+    expect(mine.map((c) => c.tenant.id)).toEqual(expect.arrayContaining([A, B]));
+    expect(mine.some((c) => c.tenant.id === FOREIGN)).toBe(false);
+    const theirs = await data.listConnections(OTHER);
+    expect(theirs.map((c) => c.tenant.id)).toEqual([FOREIGN]);
+    const otherCatalog = CATALOG.filter((e) => visibleTo(e, OTHER)).map((e) => e.type);
+    expect(otherCatalog).not.toEqual(expect.arrayContaining(['avocat']));
+    expect(otherCatalog.some((t) => ['avocat', 'norte', 'sur', 'manglai', 'wm-suite'].includes(t))).toBe(false);
+  });
+
   it('una acción sobre algo de otro cliente responde como si no existiera, y no toca nada', async () => {
     await login('customer_admin');
     expect(await actions.completeTask(null, form({ id: 'test-only-tarea-ajena' }))).toEqual({ ok: false, message: NOT_FOUND });
