@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { material, supplier } from './data.js';
-import { startPlatform, stateOf, statusOf, waitFor, type Platform } from './harness.js';
+import { sleep, startPlatform, stateOf, statusOf, waitFor, type Platform } from './harness.js';
 
 const TOTAL = 5_000;
 const id = 'tn_cafe-altura';
@@ -64,10 +64,12 @@ describe('Flujo E: conexión del ERP y carga inicial', () => {
       { cause: 'Unidad de medida no mapeada', count: 10 },
       { cause: 'Valor fuera de rango', count: 5 },
     ]);
-    expect(p.norte.count(id, 'material')).toBe(TOTAL - 15);
+    // La carga se da por completada al repartir; la entrega va por `data.delivery` y termina poco después.
+    await waitFor('entregas en Norte', async () => p.norte.count(id, 'material') === TOTAL - 15, 100_000);
+    await waitFor('entregas en Avocat', async () => p.avocat.count(id, 'proveedor') === 2);
     expect(p.avocat.count(id, 'material')).toBe(0);
-    expect(p.avocat.count(id, 'proveedor')).toBe(2);
     // Lotes de 50, sin repetir ninguno tras el corte.
+    await sleep(1_500);
     expect(p.norte.batches.filter((b) => b.object === 'material')).toHaveLength(TOTAL / 50);
     // El estado del cliente se recalcula justo después de cerrar la carga.
     await waitFor('cliente activo', async () => (await statusOf(p, id)) === 'activo');
@@ -86,6 +88,8 @@ describe('Flujo E: conexión del ERP y carga inicial', () => {
       const r = await lastRun();
       return (await runs()).length === 2 && r?.status === 'completada' ? r : null;
     }, 100_000);
+    // Nada sale hacia la cola: se espera un poco por si algo llegara tarde.
+    await sleep(1_500);
     expect(p.norte.batches.length).toBe(before);
     expect(second.counts.read).toBe(TOTAL + 2);
     expect(second.counts.quarantined).toBe(15);

@@ -8,10 +8,10 @@ import { z, ZodError } from 'zod';
 import { activeAdmins, changeRole, invitationBlocker, removeMember } from './accounts';
 import { INVITABLE_ROLES, Invitations, linkFragment } from './invitations';
 import type { Permission } from './permissions';
-import { ownsTenant } from './data';
+import { getSystem, ownsTenant } from './data';
 import { isDemo, services } from './server';
 import { SYSTEM_FORMS } from './system-forms';
-import { fmtDateTime } from './format';
+import { fmtDateTime, plural } from './format';
 import { authorize, authorizeCustomer, ForbiddenError, type Session } from './session';
 
 /** Sesión dentro de un cliente: toda acción salvo las de plataforma. */
@@ -445,5 +445,97 @@ export async function issueWebhookSecretAction(_: unknown, form: FormData): Prom
         : 'Firma generada.',
       secret: { webhook_url: `${hooks}/hooks/source/${id}`, webhook_secret: r.secret },
     };
+  });
+}
+
+/* ── Conexiones configuradas (plan, PR 10) ──────────────────────────────────────────────────────────────────────── */
+
+const connectionId = z.string().regex(/^con_[a-z0-9]{12}$/);
+const revOf = (form: FormData): number => z.coerce.number().int().nonnegative().parse(form.get('rev'));
+const revResult = z.object({ rev: z.number() }).passthrough();
+
+export async function createConnectionAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.editar', async (s) => {
+    const name = z.string().trim().min(1).max(120).parse(form.get('name'));
+    const source = await getSystem(s.customerId, systemId.parse(form.get('source')));
+    if (!source) throw new ForbiddenError(NOT_FOUND);
+    const { id } = await services().orchestrator.call(z.object({ id: connectionId }), {
+      path: '/internal/config/connections',
+      body: { actor: configActor(s), tenant_id: source.owner.tenant_id, name, source_system_id: source.id },
+    });
+    return { message: 'Conexión creada. Elige ahora sus destinos y qué les envía.', href: `/conexiones/${id}` };
+  });
+}
+
+export async function saveDraftAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.editar', async (s) => {
+    const id = connectionId.parse(form.get('connection'));
+    let spec: unknown;
+    try {
+      spec = JSON.parse(String(form.get('spec') ?? ''));
+    } catch {
+      throw new BrujulaError('no_valido', 'El borrador no se pudo leer. Recarga la página.', { status: 400 });
+    }
+    await services().orchestrator.call(revResult, {
+      path: `/internal/config/connections/${id}/draft`, body: { actor: configActor(s), rev: revOf(form), spec },
+    });
+    return { message: 'Borrador guardado. Valídalo para poder publicarlo.', href: `/conexiones/${id}` };
+  });
+}
+
+export async function validateConnectionAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.editar', async (s) => {
+    const id = connectionId.parse(form.get('connection'));
+    const r = await services().orchestrator.call(z.object({ ok: z.boolean(), findings: z.array(z.object({ level: z.string() }).passthrough()) }).passthrough(), {
+      path: `/internal/config/connections/${id}/validate`, body: { actor: configActor(s), rev: revOf(form) },
+    });
+    const errors = r.findings.filter((f) => f.level === 'error').length;
+    return {
+      message: r.ok ? 'Validada: lista para publicar.' : `${plural(errors, 'problema', 'problemas')} por resolver: revisa la lista.`,
+      href: `/conexiones/${id}`,
+    };
+  });
+}
+
+export async function publishConnectionAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.publicar', async (s) => {
+    const id = connectionId.parse(form.get('connection'));
+    const r = await services().orchestrator.call(z.object({ version: z.number() }).passthrough(), {
+      path: `/internal/config/connections/${id}/publish`, body: { actor: configActor(s), rev: revOf(form) },
+    });
+    return { message: `Versión ${r.version} publicada. Lo que llegue desde ahora se entrega con ella.`, href: `/conexiones/${id}` };
+  });
+}
+
+export async function rollbackConnectionAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.publicar', async (s) => {
+    const id = connectionId.parse(form.get('connection'));
+    const r = await services().orchestrator.call(z.object({ version: z.number() }).passthrough(), {
+      path: `/internal/config/connections/${id}/rollback`, body: { actor: configActor(s), rev: revOf(form) },
+    });
+    return { message: `Vuelta a la versión ${r.version}.`, href: `/conexiones/${id}` };
+  });
+}
+
+export async function setConnectionActiveAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.publicar', async (s) => {
+    const id = connectionId.parse(form.get('connection'));
+    const active = form.get('active') === 'true';
+    await services().orchestrator.call(revResult, {
+      path: `/internal/config/connections/${id}/active`, body: { actor: configActor(s), rev: revOf(form), active },
+    });
+    return { message: active ? 'Conexión activada.' : 'Conexión desactivada: no se entrega nada hasta que la actives.', href: `/conexiones/${id}` };
+  });
+}
+
+export async function setTargetEnabledAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.operar', async (s) => {
+    const id = connectionId.parse(form.get('connection'));
+    const target = z.string().regex(/^[a-z0-9][a-z0-9_-]{1,39}$/).parse(form.get('target'));
+    const enabled = form.get('enabled') === 'true';
+    await services().orchestrator.call(z.object({ enabled: z.boolean() }).passthrough(), {
+      path: `/internal/config/connections/${id}/targets/${target}`, body: { actor: configActor(s), enabled },
+    });
+    return { message: enabled ? 'Destino activado.' : 'Destino en pausa: no recibe nada hasta que lo actives.', href: `/conexiones/${id}` };
   });
 }
