@@ -15,7 +15,7 @@ export default {
   eslint: { ignoreDuringBuilds: true }, // ya lo hace `npm run lint` en la raíz
   // El optimizador de imágenes de Next 14 tiene avisos de seguridad y la consola no lo usa.
   images: { unoptimized: true },
-  transpilePackages: ['@brujula/shared', '@brujula/canonical-model'],
+  transpilePackages: ['@brujula/shared', '@brujula/canonical-model', '@brujula/config'],
   experimental: {
     outputFileTracingRoot: resolve(import.meta.dirname, '../..'),
     serverComponentsExternalPackages: [

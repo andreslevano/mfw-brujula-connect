@@ -43,6 +43,7 @@ export function ActionForm({
     if (!result) return;
     dialog.current?.close();
     if (result.ok) form.current?.reset();
+    if (result.ok && result.href) window.location.assign(result.href);
   }, [result]);
 
   const inputs = Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
