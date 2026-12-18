@@ -148,7 +148,9 @@ describe('QAQC Q01–Q09 de punta a punta', () => {
     await waitFor('material', async () => p.norte.record(A, 'material', 'MAT-00081'));
     await sleep(1_100);
     expect((await p.call('pipeline', '/jobs/retry-parked')).body).toEqual({ retried: 1, delivered: 1, expired: 0 });
-    expect(p.norte.record(A, 'bom', 'MAT-00001')?.data).toEqual({ material_padre: 'MAT-00001', componentes: [{ material: 'MAT-00081', cantidad: 2, udm: 'KG' }] });
+    // La entrega va por `data.delivery`: llega poco después del reintento.
+    const bom = await waitFor('BOM entregada', async () => p.norte.record(A, 'bom', 'MAT-00001'));
+    expect(bom.data).toEqual({ material_padre: 'MAT-00001', componentes: [{ material: 'MAT-00081', cantidad: 2, udm: 'KG' }] });
     expect((await p.db.parked.get()).size).toBe(0);
   });
 
@@ -184,7 +186,8 @@ describe('QAQC Q01–Q09 de punta a punta', () => {
     await sleep(1_100);
     await p.odoo.save('andes', 'product.product', { id: 72, weight: 2.5 });
     await waitFor('resuelta', async () => (await quarantineOf(A, 'MAT-00072'))[0]?.status === 'resuelta');
-    expect(p.norte.record(A, 'material', 'MAT-00072')?.data.peso_kg).toBe(2.5);
+    const rec = await waitFor('entrega corregida', async () => (p.norte.record(A, 'material', 'MAT-00072')?.data.peso_kg === 2.5 ? true : null));
+    expect(rec).toBe(true);
   });
 });
 

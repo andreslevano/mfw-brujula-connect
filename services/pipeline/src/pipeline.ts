@@ -80,6 +80,34 @@ type Stored = z.infer<typeof storedSchema>;
 
 export type Outcome = 'entregado' | 'cuarentena' | 'aparcado' | 'descartado' | 'sin_destino';
 
+/** Disyuntor por destino (ADR 0023): 5 fallos seguidos lo abren durante 5 minutos. */
+export const BREAKER_FAILURES = 5;
+export const BREAKER_OPEN_MS = 5 * 60_000;
+
+const parkPriorSchema = z.object({ attempts: z.number().int(), created_at: z.string(), expires_at: z.string(), now: z.number() });
+type ParkPrior = z.infer<typeof parkPriorSchema>;
+
+/**
+ * Mensaje de `data.delivery` (plan, PR 7): los registros ya proyectados para un destino, con el evento original.
+ * Lo que entra en el mensaje es lo que se entrega: el mapping y el contrato son los del momento del reparto.
+ */
+const deliveryPayloadSchema = z.object({
+  product: productSchema,
+  entity: z.string(),
+  event: z.record(z.string(), z.unknown()),
+  attempt_id: z.string().nullable(),
+  prior: parkPriorSchema.nullable(),
+  items: z
+    .array(z.object({
+      src: dataPayloadSchema.shape.records.element,
+      record: z.object({ key: z.string(), version: z.number(), data: z.record(z.string(), z.unknown()) }),
+      sha: z.string(),
+    }))
+    .min(1)
+    .max(MAX_BATCH),
+});
+type DeliveryPayload = z.infer<typeof deliveryPayloadSchema>;
+
 interface Item {
   src: SourceRecord;
   record: Record<string, unknown>;
@@ -98,6 +126,13 @@ interface ProcessOptions {
   actor?: string;
   /** Distingue un reproceso del envío original: con la misma clave, el producto repetiría su respuesta anterior. */
   attemptId?: string;
+  /** Reintento de un aparcado: conserva sus intentos y su ventana de 24 horas si vuelve a aparcarse. */
+  prior?: ParkPrior;
+  /**
+   * Lo pide una persona desde la consola: se entrega en el momento, sin pasar por la cola, para que la respuesta
+   * diga lo que de verdad ha pasado.
+   */
+  inline?: boolean;
 }
 
 const metaOf = (e: Envelope): EventMeta => {
@@ -225,20 +260,8 @@ export class Pipeline {
         return items;
       }
 
-      // Un producto caído no frena a los demás; al final se relanza el error y Pub/Sub repite solo lo que falta.
-      const errors: unknown[] = [];
-      for (const product of products) {
-        try {
-          await this.deliverTo(product, event, entity, live, perProduct.get(product) ?? [], row, opts.attemptId);
-        } catch (err) {
-          errors.push(err);
-          live.forEach((i) => row(i.src.key, {
-            action: 'entrega', result: 'error', target_system: product, http_status: (err as { httpStatus?: number | null }).httpStatus ?? null,
-          }));
-          this.d.logger.warn({ err, tenant_id: tenantId, product, trace_id: event.trace_id }, 'entrega fallida');
-        }
-      }
-      if (errors.length) throw errors[0];
+      // Un mensaje de `data.delivery` por destino y lote: un destino caído solo repite lo suyo (plan, PR 7).
+      for (const product of products) await this.enqueue(product, event, entity, live, perProduct.get(product) ?? [], row, opts);
       return items;
     } finally {
       await this.d.lineage.record(rows);
@@ -310,12 +333,13 @@ export class Pipeline {
     return out;
   }
 
-  private async deliverTo(
+  /** Q07 y proyección por destino; lo que queda listo sale en mensajes de `data.delivery`. */
+  private async enqueue(
     product: ApiProduct, event: EventMeta, entity: MasterEntity, items: Item[], mapping: MappingField[],
     row: (key: string, r: Omit<LineageInput, 'component' | 'trace_id'>) => void,
-    attemptId?: string,
+    opts: ProcessOptions,
   ): Promise<void> {
-    const ready: { item: Item; record: DeliveryRecord; sha: string }[] = [];
+    const ready: DeliveryPayload['items'] = [];
     const total = entityFields(entity).length;
     const missing = entity === 'bom' ? await this.missingMaterials(event.tenant_id, product, items) : new Map<Item, string>();
     for (const item of items) {
@@ -323,7 +347,7 @@ export class Pipeline {
       const waits = missing.get(item);
       if (waits !== undefined) {
         item.outcome = 'aparcado';
-        await this.park(event, entity, item, product, waits);
+        await this.park(event, entity, item.src, product, { object: 'material', key: waits }, opts.prior);
         row(key, { action: 'qaqc', result: 'aparcado', target_system: product, target_field: 'Q07', source_field: waits });
         continue;
       }
@@ -334,17 +358,102 @@ export class Pipeline {
         row(key, { action: 'entrega', result: 'sin_cambios', target_system: product, payload_sha256: sha });
         continue;
       }
-      ready.push({ item, record: { key, version: item.src.version, data }, sha });
+      ready.push({ src: item.src, record: { key, version: item.src.version, data }, sha });
     }
-
     for (let i = 0; i < ready.length; i += MAX_BATCH) {
       const chunk = ready.slice(i, i + MAX_BATCH);
-      let results = await this.send(product, event, entity, chunk.map((c) => c.record), attemptId);
-      if (chunk.length > 1 && results.every((r) => r.status === 'rejected' && r.http_status >= 400)) {
-        // El producto rechazó el lote completo: se reenvía de uno en uno para aislar el registro malo.
-        results = [];
-        for (const c of chunk) results.push(...(await this.send(product, event, entity, [c.record], attemptId)));
+      const first = chunk[0] as DeliveryPayload['items'][number];
+      const payload: DeliveryPayload = { product, entity, event, attempt_id: opts.attemptId ?? null, prior: opts.prior ?? null, items: chunk };
+      const message = buildEnvelope({
+        event_type: 'data.delivery',
+        customer_id: event.customer_id,
+        tenant_id: event.tenant_id,
+        object: entity,
+        // Un registro: su clave, para que la clave de orden sea la del documento. Un lote: su propia clave.
+        object_key: chunk.length === 1 ? first.record.key : `lote-${hashObject(chunk.map((c) => c.record.key)).slice(0, 16)}`,
+        version: Math.max(...chunk.map((c) => c.record.version)),
+        origin: event.origin,
+        occurred_at: event.occurred_at,
+        trace_id: event.trace_id,
+        ...(event.source_id ? { source_id: event.source_id } : {}),
+        payload,
+      });
+      if (opts.inline) {
+        await this.handleDelivery(message, payload);
+        // El resultado de la entrega en el momento: rechazo (cuarentena) o aparcado por el disyuntor.
+        for (const c of chunk) {
+          const it = items.find((i) => i.src.key === c.record.key);
+          const st = (await this.d.db.recordState(event.tenant_id, entity, c.record.key).get()).data();
+          if (it && st?.delivered[product]?.sha !== c.sha) it.outcome = st?.quarantined ? 'cuarentena' : 'aparcado';
+        }
+      } else {
+        await this.d.bus.publish('data.delivery', message, { target: product });
       }
+    }
+  }
+
+  /**
+   * Entrega un mensaje de `data.delivery` a su destino. Si el disyuntor del destino está abierto, aparca sin llamar.
+   * Un fallo del destino suma al disyuntor y se relanza: Pub/Sub repite solo este mensaje.
+   */
+  async handleDelivery(message: Envelope, payload: unknown): Promise<void> {
+    const m = deliveryPayloadSchema.parse(payload);
+    const event = envelopeMeta(m.event);
+    const product = m.product as ApiProduct;
+    // El sobre del reparto y el evento original tienen que ser del mismo cliente y cliente final.
+    if (event.tenant_id !== message.tenant_id || event.customer_id !== message.customer_id || !isMaster(m.entity)) {
+      this.d.logger.error({ alert: 'security_event', trace_id: message.trace_id, event_id: message.event_id }, 'entrega con un evento de otro cliente: descartada');
+      return;
+    }
+    const entity = m.entity;
+    const rows: LineageInput[] = [];
+    const row = (key: string, r: Omit<LineageInput, 'component' | 'trace_id'>): void => {
+      rows.push({ component: 'pipeline', trace_id: event.trace_id, event_id: event.event_id, tenant_id: event.tenant_id, object: entity, object_key: key, actor: 'sistema', ...r });
+    };
+    try {
+      const breaker = (await this.d.db.breaker(product).get()).data();
+      if (breaker?.open_until && Date.parse(breaker.open_until) > Date.now()) {
+        for (const c of m.items) {
+          await this.park(event, entity, c.src, product, { object: 'destino', key: product }, m.prior ?? undefined);
+          row(c.record.key, { action: 'entrega', result: 'aparcado', target_system: product, target_field: 'disyuntor' });
+        }
+        return;
+      }
+
+      // Lo ya entregado o ya sustituido por una versión posterior no se manda otra vez.
+      const states = await Promise.all(m.items.map(async (c) => (await this.d.db.recordState(event.tenant_id, entity, c.record.key).get()).data()));
+      const chunk = m.items.filter((c, i) => {
+        const st = states[i];
+        if (st && st.version > c.record.version) {
+          row(c.record.key, { action: 'entrega', result: 'descartado', target_system: product, target_field: 'Q08' });
+          return false;
+        }
+        if (st?.delivered[product]?.sha === c.sha) {
+          row(c.record.key, { action: 'entrega', result: 'sin_cambios', target_system: product, payload_sha256: c.sha });
+          return false;
+        }
+        return true;
+      });
+      if (!chunk.length) return;
+
+      let results;
+      try {
+        results = await this.send(product, event, entity, chunk.map((c) => c.record), m.attempt_id ?? undefined);
+        if (chunk.length > 1 && results.every((r) => r.status === 'rejected' && r.http_status >= 400)) {
+          // El producto rechazó el lote completo: se reenvía de uno en uno para aislar el registro malo.
+          results = [];
+          for (const c of chunk) results.push(...(await this.send(product, event, entity, [c.record], m.attempt_id ?? undefined)));
+        }
+      } catch (err) {
+        await this.tripBreaker(product, err);
+        chunk.forEach((c) => row(c.record.key, {
+          action: 'entrega', result: 'error', target_system: product, http_status: (err as { httpStatus?: number | null }).httpStatus ?? null,
+        }));
+        this.d.logger.warn({ err, tenant_id: event.tenant_id, product, trace_id: event.trace_id }, 'entrega fallida');
+        throw err;
+      }
+      await this.resetBreaker(product);
+
       const done: { item: Item; sha: string }[] = [];
       for (const [j, c] of chunk.entries()) {
         const r = results[j];
@@ -353,21 +462,46 @@ export class Pipeline {
           action: 'entrega', result: !ok ? 'rechazado' : r.status === 'duplicate' ? 'duplicado' : 'entregado',
           target_system: product, http_status: r?.http_status ?? null, payload_sha256: c.sha,
         });
+        const item: Item = { src: c.src, record: {}, sha: c.sha, outcome: ok ? 'entregado' : 'cuarentena', state: null, cause: null };
         if (ok) {
-          done.push(c);
+          done.push({ item, sha: c.sha });
           continue;
         }
-        c.item.outcome = 'cuarentena';
-        c.item.cause = RULES.ENTREGA.cause;
         await this.quarantine(
           event.tenant_id, event, entity, c.record.key,
           { rule: 'ENTREGA', message: `${product} rechazó el registro: ${r?.error ?? 'sin detalle'}`, field: null, product: null },
-          c.item.src, null, { product },
+          c.src, null, { product },
         );
         await this.d.db.recordState(event.tenant_id, entity, c.record.key).update({ quarantined: true });
       }
       await this.markDelivered(event.tenant_id, entity, product, done);
+    } finally {
+      await this.d.lineage.record(rows);
     }
+  }
+
+  /** Un fallo más del destino; al quinto seguido, el disyuntor se abre y se avisa. */
+  private async tripBreaker(target: string, err: unknown): Promise<void> {
+    const ref = this.d.db.breaker(target);
+    const opened = await this.d.db.fs.runTransaction(async (tx) => {
+      const cur = (await tx.get(ref)).data();
+      const failures = (cur?.failures ?? 0) + 1;
+      const open = failures >= BREAKER_FAILURES && !(cur?.open_until && Date.parse(cur.open_until) > Date.now());
+      tx.set(ref, {
+        failures: open ? 0 : failures,
+        open_until: open ? iso(Date.now() + BREAKER_OPEN_MS) : (cur?.open_until ?? null),
+        last_error: errorMessage(err).slice(0, 300),
+        updated_at: iso(),
+      });
+      return open;
+    });
+    if (opened) this.d.logger.error({ alert: 'breaker_open', target_id: target }, 'disyuntor abierto: el destino falla; lo suyo espera en aparcados');
+  }
+
+  private async resetBreaker(target: string): Promise<void> {
+    const ref = this.d.db.breaker(target);
+    const cur = (await ref.get()).data();
+    if (cur && (cur.failures > 0 || cur.open_until)) await ref.set({ failures: 0, open_until: null, last_error: null, updated_at: iso() });
   }
 
   private send(product: ApiProduct, event: EventMeta, entity: string, records: DeliveryRecord[], attemptId = '') {
@@ -419,26 +553,32 @@ export class Pipeline {
     return out;
   }
 
-  private async park(event: EventMeta, entity: string, item: Item, product: ApiProduct, waitsKey: string): Promise<void> {
-    const ref = this.d.db.parked.doc(opaqueId(event.tenant_id, entity, item.src.key, product));
+  private async park(
+    event: EventMeta, entity: string, src: SourceRecord, product: ApiProduct, waits: { object: string; key: string }, prior?: ParkPrior,
+  ): Promise<void> {
+    const ref = this.d.db.parked.doc(opaqueId(event.tenant_id, entity, src.key, product));
     const cur = (await ref.get()).data();
     const same = cur && cur.event.event_id === event.event_id;
-    const stored: Stored = { event, record: item.src, patch: null };
+    const stored: Stored = { event, record: src, patch: null };
+    const now = prior?.now ?? Date.now();
+    const expiresAt = prior?.expires_at ?? (same ? cur.expires_at : iso(now + PARK_WINDOW_MS));
+    const expired = now >= Date.parse(expiresAt);
     await ref.set({
       customer_id: event.customer_id,
       tenant_id: event.tenant_id,
       object: entity,
-      document_key: item.src.key,
+      document_key: src.key,
       product,
-      waits_for: { object: 'material', key: waitsKey, product },
-      payload_ref: same ? cur.payload_ref : await this.d.payloads.put(event.tenant_id, `${event.event_id}-ap-${hashObject([item.src.key, product]).slice(0, 12)}`, stored),
+      waits_for: { ...waits, product },
+      payload_ref: same ? cur.payload_ref : await this.d.payloads.put(event.tenant_id, `${event.event_id}-ap-${hashObject([src.key, product]).slice(0, 12)}`, stored),
       event,
-      attempts: same ? cur.attempts : 0,
-      status: 'esperando',
-      created_at: same ? cur.created_at : iso(),
-      next_retry_at: iso(Date.now() + (this.d.parkRetryMs ?? PARK_RETRY_MS)),
-      expires_at: same ? cur.expires_at : iso(Date.now() + PARK_WINDOW_MS),
+      attempts: prior?.attempts ?? (same ? cur.attempts : 0),
+      status: expired ? 'caducado' : 'esperando',
+      created_at: prior?.created_at ?? (same ? cur.created_at : iso(now)),
+      next_retry_at: iso(now + (this.d.parkRetryMs ?? PARK_RETRY_MS)),
+      expires_at: expiresAt,
     });
+    if (expired) this.d.logger.error({ alert: 'parked_expired', tenant_id: event.tenant_id, object: entity }, 'documento aparcado más de 24 h');
   }
 
   /** Job cada 5 min: reintenta los aparcados vencidos y alerta de los que superan 24 h. */
@@ -458,6 +598,10 @@ export class Pipeline {
     return out;
   }
 
+  /**
+   * Reintenta un aparcado: se borra y se vuelve a repartir. Si vuelve a aparcarse (Q07 o disyuntor), lo hace con sus
+   * intentos y su ventana de 24 horas, que viajan con el reparto; pasada la ventana queda `caducado`.
+   */
   async retryOneParked(id: string, actor: string, now = Date.now()): Promise<Outcome | 'aparcado_caducado'> {
     const ref = this.d.db.parked.doc(id);
     const parked: Parked | undefined = (await ref.get()).data();
@@ -465,19 +609,19 @@ export class Pipeline {
     const stored = storedSchema.parse(await this.d.payloads.get(parked.payload_ref));
     const event = envelopeMeta(stored.event);
     if (!stored.record || !isMaster(parked.object)) throw invalid('Documento aparcado no válido');
-    await ref.update({ attempts: parked.attempts + 1, next_retry_at: iso(now + (this.d.parkRetryMs ?? PARK_RETRY_MS)) });
-    const [item] = await this.process(event, parked.object, [stored.record], { only: parked.product as ApiProduct, actor, force: true });
+    const prior: ParkPrior = { attempts: parked.attempts + 1, created_at: parked.created_at, expires_at: parked.expires_at, now };
+    // Se borra antes de repartir: si el reparto vuelve a aparcarlo, el documento nuevo no se pierde.
+    await ref.delete();
+    let item: Item | undefined;
+    try {
+      [item] = await this.process(event, parked.object, [stored.record], { only: parked.product as ApiProduct, actor, force: true, prior, inline: actor !== 'sistema' });
+    } catch (err) {
+      await ref.set({ ...parked, attempts: prior.attempts, next_retry_at: iso(now + (this.d.parkRetryMs ?? PARK_RETRY_MS)) });
+      throw err;
+    }
     const outcome = item?.outcome ?? 'descartado';
-    if (outcome !== 'aparcado') {
-      await ref.delete();
-      return outcome;
-    }
-    if (now >= Date.parse(parked.expires_at)) {
-      await ref.update({ status: 'caducado' });
-      this.d.logger.error({ alert: 'parked_expired', tenant_id: parked.tenant_id, object: parked.object }, 'documento aparcado más de 24 h');
-      return 'aparcado_caducado';
-    }
-    return 'aparcado';
+    if (outcome !== 'aparcado') return outcome;
+    return (await ref.get()).data()?.status === 'caducado' ? 'aparcado_caducado' : 'aparcado';
   }
 
   // ─── Cuarentena ────────────────────────────────────────────────────────────────────────────────
@@ -531,7 +675,7 @@ export class Pipeline {
     const event = envelopeMeta(stored.event);
     if (event.tenant_id !== q.tenant_id) throw conflict('El tenant del registro no coincide');
 
-    const [item] = await this.process(event, q.object, [stored.record], { force: true, patch, actor, attemptId: newUuid() });
+    const [item] = await this.process(event, q.object, [stored.record], { force: true, patch, actor, attemptId: newUuid(), inline: true });
     const outcome = item?.outcome ?? 'descartado';
     await this.d.lineage.record([
       {

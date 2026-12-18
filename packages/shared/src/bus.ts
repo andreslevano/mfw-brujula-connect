@@ -3,8 +3,13 @@ import type { PayloadStore } from './blobs.js';
 import { envelopeSchema, INLINE_PAYLOAD_LIMIT, type Envelope } from './envelope.js';
 import { orderingKeyOf, type Topic } from './topics.js';
 
+export interface PublishOptions {
+  /** Destino de una entrega (`data.delivery`): forma parte de la clave de orden y va en los atributos. */
+  target?: string;
+}
+
 export interface EventBus {
-  publish(topic: Topic, event: Envelope): Promise<void>;
+  publish(topic: Topic, event: Envelope, opts?: PublishOptions): Promise<void>;
 }
 
 export class PubSubBus implements EventBus {
@@ -14,19 +19,22 @@ export class PubSubBus implements EventBus {
     private readonly payloads: PayloadStore,
     private readonly client = new PubSub({ projectId: project }),
   ) {}
-  async publish(name: Topic, event: Envelope): Promise<void> {
+  async publish(name: Topic, event: Envelope, opts: PublishOptions = {}): Promise<void> {
     const e = await offloadPayload(envelopeSchema.parse(event), this.payloads);
     let topic = this.topics.get(name);
     if (!topic) {
       topic = this.client.topic(name, { messageOrdering: true, batching: { maxMilliseconds: 5 } });
       this.topics.set(name, topic);
     }
-    const orderingKey = orderingKeyOf(name, e);
+    const orderingKey = orderingKeyOf(name, e, opts.target);
     try {
       await topic.publishMessage({
         json: e,
         orderingKey,
-        attributes: { event_id: e.event_id, customer_id: e.customer_id, tenant_id: e.tenant_id, trace_id: e.trace_id, event_type: e.event_type },
+        attributes: {
+          event_id: e.event_id, customer_id: e.customer_id, tenant_id: e.tenant_id, trace_id: e.trace_id, event_type: e.event_type,
+          ...(opts.target ? { target_id: opts.target } : {}),
+        },
       });
     } catch (err) {
       // Tras un fallo el cliente bloquea la clave de orden hasta que se reanuda.
@@ -40,9 +48,9 @@ export class PubSubBus implements EventBus {
 }
 
 export class MemoryBus implements EventBus {
-  readonly published: { topic: Topic; event: Envelope }[] = [];
-  async publish(topic: Topic, event: Envelope): Promise<void> {
-    this.published.push({ topic, event: envelopeSchema.parse(event) });
+  readonly published: { topic: Topic; event: Envelope; target?: string }[] = [];
+  async publish(topic: Topic, event: Envelope, opts: PublishOptions = {}): Promise<void> {
+    this.published.push({ topic, event: envelopeSchema.parse(event), ...(opts.target ? { target: opts.target } : {}) });
   }
 }
 
