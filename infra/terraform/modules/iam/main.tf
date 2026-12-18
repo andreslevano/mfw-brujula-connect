@@ -45,6 +45,8 @@ locals {
     pipeline     = ["oauth-client-avocat", "oauth-client-norte"]
   }
   erp_secrets = "projects/${var.project_number}/secrets/erp-"
+  # Credenciales y firmas de webhook de los sistemas de cada cliente (plan, PR 6): las gestiona el orquestador.
+  sys_secrets = "projects/${var.project_number}/secrets/sys-"
 }
 
 resource "google_service_account" "this" {
@@ -149,6 +151,21 @@ resource "google_project_iam_member" "erp_secrets" {
   condition {
     title      = "solo-secretos-erp"
     expression = "resource.name.startsWith(\"${local.erp_secrets}\")"
+  }
+}
+resource "google_project_iam_member" "sys_secret_create" {
+  project = var.project
+  role    = google_project_iam_custom_role.secret_creator.id
+  member  = local.member["orchestrator"]
+}
+resource "google_project_iam_member" "sys_secrets" {
+  for_each = toset(["roles/secretmanager.secretAccessor", "roles/secretmanager.secretVersionManager"])
+  project  = var.project
+  role     = each.key
+  member   = local.member["orchestrator"]
+  condition {
+    title      = "solo-secretos-de-sistemas"
+    expression = "resource.name.startsWith(\"${local.sys_secrets}\")"
   }
 }
 resource "google_project_iam_member" "ingress_erp_hmac" {

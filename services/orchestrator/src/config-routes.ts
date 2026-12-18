@@ -36,6 +36,22 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConfigService
     return { rev: s.rev };
   });
 
+  // Credencial: solo se escribe. La respuesta lleva la caducidad, nunca el valor.
+  app.post('/internal/config/systems/:id/credential', async (req) => {
+    const { id } = z.object({ id: systemIdSchema }).parse(req.params);
+    const b = z.object({ actor, credential: z.record(z.string(), z.string().max(1000)) }).parse(req.body);
+    return config.setCredential(id, b.credential, b.actor);
+  });
+  app.post('/internal/config/systems/:id/test', async (req) => {
+    const { id } = z.object({ id: systemIdSchema }).parse(req.params);
+    return config.testSystem(id, z.object({ actor }).parse(req.body).actor);
+  });
+  // La firma del webhook se devuelve esta única vez.
+  app.post('/internal/config/systems/:id/webhook-secret', async (req) => {
+    const { id } = z.object({ id: systemIdSchema }).parse(req.params);
+    return config.issueWebhookSecret(id, z.object({ actor }).parse(req.body).actor);
+  });
+
   app.post('/internal/config/connections', async (req) => {
     const b = z.object({ actor, tenant_id: tenantIdSchema.nullable().default(null), name: z.string().min(1).max(120), source_system_id: systemIdSchema }).parse(req.body);
     if (b.tenant_id) await activeTenant(db, b.tenant_id);

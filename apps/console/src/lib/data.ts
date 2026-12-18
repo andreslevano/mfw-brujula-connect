@@ -1,3 +1,4 @@
+import { systemIdSchema, systemSchema, type System } from '@brujula/config';
 import { RULES, type RuleId } from '@brujula/canonical-model';
 import { sha256Hex } from '@brujula/shared';
 import type { ErpConnection, InitialLoad, LineageRow, Mapping, Parked, Provisioning, Quarantine, Task, Tenant } from '@brujula/shared';
@@ -149,3 +150,16 @@ export const listConnections = cache(async (customerId: string): Promise<Connect
   const erps = await Promise.all(tenants.map((t) => db.erpConnection(t.id).get()));
   return tenants.map((tenant, i) => ({ tenant, erp: erps[i]?.data() ?? null }));
 });
+
+/** Sistemas configurados del cliente de la sesión (plan, PR 5). Nunca credenciales: solo su referencia y su caducidad. */
+export const listSystems = cache(async (customerId: string): Promise<WithId<System>[]> => {
+  const snap = await services().db.fs.collection('systems').where('owner.customer_id', '==', customerId).get();
+  return snap.docs.map((d) => ({ id: d.id, ...systemSchema.parse(d.data()) })).sort((a, b) => a.name.localeCompare(b.name));
+});
+
+export async function getSystem(customerId: string, id: string): Promise<WithId<System> | null> {
+  if (!systemIdSchema.safeParse(id).success) return null;
+  const d = await services().db.fs.collection('systems').doc(id).get();
+  const parsed = systemSchema.safeParse(d.data());
+  return parsed.success && parsed.data.owner.customer_id === customerId ? { id: d.id, ...parsed.data } : null;
+}

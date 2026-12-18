@@ -83,5 +83,8 @@ export function buildOrchestrator(deps: {
   // Cloud Scheduler
   app.post('/jobs/retry-provisioning', async () => o.runRetries(newTraceId));
   app.post('/jobs/cleanup', async () => ({ purged: await o.purgeExpired() }));
+  // Revoca las firmas de webhook de origen cuyo solape de 24 horas terminó (diseño §6.3).
+  const config = deps.config;
+  if (config) app.post('/jobs/expire-webhook-secrets', async () => ({ revoked: await config.service.expireWebhookSecrets() }));
   return app;
 }

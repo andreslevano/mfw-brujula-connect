@@ -37,6 +37,14 @@ export const systemSchema = z.object({
     expires_at: isoOrNull.default(null),
     rotated_at: isoOrNull.default(null),
   }),
+  /**
+   * Firma de los webhooks de un origen (diseño §6.3): el secreto se enseña una sola vez. Al rotar, el anterior sigue
+   * valiendo hasta `previous_until` (24 horas) y después se revoca.
+   */
+  webhook: z
+    .object({ secret_ref: z.string(), previous_ref: z.string().nullable(), previous_until: isoOrNull, rotated_at: iso })
+    .nullable()
+    .default(null),
   last_test: z.object({ at: iso, ok: z.boolean(), latency_ms: z.number().int(), error: z.string().nullable() }).nullable().default(null),
   status: z.enum(['activo', 'desactivado']),
   rev: z.number().int().nonnegative(),

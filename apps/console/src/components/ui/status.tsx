@@ -76,3 +76,12 @@ export function CatalogPill({ status }: { status: CatalogStatus }) {
   const [label, tone] = CATALOG_STATUS[status];
   return <Pill tone={tone}>{label}</Pill>;
 }
+
+/** Estado de un sistema configurado: credencial, última prueba y caducidad. */
+export function SystemPill({ system }: { system: { auth: { secret_ref: string | null; expires_at: string | null }; last_test: { ok: boolean } | null; status: string } }) {
+  if (system.status !== 'activo') return <Pill tone="neutral">Desactivado</Pill>;
+  if (!system.auth.secret_ref) return <Pill tone="warning">Sin credencial</Pill>;
+  if (system.auth.expires_at && Date.parse(system.auth.expires_at) < Date.now()) return <Pill tone="danger">Credencial caducada</Pill>;
+  if (!system.last_test) return <Pill tone="info">Sin probar</Pill>;
+  return system.last_test.ok ? <Pill tone="success">Conectado</Pill> : <Pill tone="danger">Error de conexión</Pill>;
+}

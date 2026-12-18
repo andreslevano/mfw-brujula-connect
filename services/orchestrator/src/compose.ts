@@ -1,5 +1,5 @@
 import { ConfigService, createConfigAuditStore } from '@brujula/config';
-import { createProvisioningAdapters, OdooClient } from '@brujula/connectors';
+import { createProvisioningAdapters, OdooClient, PLUGINS } from '@brujula/connectors';
 import {
   BrujulaError,
   createCallerVerifier,
@@ -79,6 +79,6 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
     customers,
     payloads,
     orchestrator,
-    config: { service: new ConfigService({ fs: db.fs, audit: createConfigAuditStore(rt), allowHttp: rt.isLocal }), db },
+    config: { service: new ConfigService({ fs: db.fs, audit: createConfigAuditStore(rt), allowHttp: rt.isLocal, secrets, plugins: PLUGINS }), db },
   });
 }

@@ -10,6 +10,7 @@ import { INVITABLE_ROLES, Invitations, linkFragment } from './invitations';
 import type { Permission } from './permissions';
 import { ownsTenant } from './data';
 import { isDemo, services } from './server';
+import { SYSTEM_FORMS } from './system-forms';
 import { authorize, authorizeCustomer, ForbiddenError, type Session } from './session';
 
 /** Sesión dentro de un cliente: toda acción salvo las de plataforma. */
@@ -22,6 +23,8 @@ export interface ActionResult {
   secret?: { webhook_url: string; webhook_secret: string };
   /** Enlace de invitación. Se devuelve una sola vez, al crearla: el token no se guarda. */
   invitation?: { email: string; url: string };
+  /** A dónde ir cuando la acción sale bien (por ejemplo, al sistema recién creado). */
+  href?: string;
 }
 
 const any = z.looseObject({});
@@ -371,5 +374,58 @@ export async function setCustomerStatusAction(_: unknown, form: FormData): Promi
     const changed = await setCustomerStatus(services().db, customerId, status);
     if (changed) services().logger.info({ action: status === 'suspendido' ? 'cliente_suspendido' : 'cliente_reactivado', customer_id: customerId, actor: s.uid }, 'estado del cliente cambiado');
     return { message: status === 'suspendido' ? 'Cliente suspendido. Sus sesiones se cortan en la siguiente petición.' : 'Cliente reactivado.' };
+  });
+}
+
+/* ── Sistemas de un cliente (plan, PR 6 y 10) ───────────────────────────────────────────────────────────────────── */
+
+/** Quién actúa, con el cliente de su sesión: el orquestador no acepta otro. */
+const configActor = (s: { email: string; role: string; customerId: string }) => ({ email: s.email, role: s.role, customer_id: s.customerId });
+const systemId = z.string().regex(/^sys_[a-z0-9]{12}$/);
+const field = (form: FormData, name: string): string => String(form.get(name) ?? '').trim();
+
+export async function createSystemAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('sistemas.gestionar', async (s) => {
+    const type = z.string().parse(form.get('type'));
+    const spec = SYSTEM_FORMS[type];
+    if (!spec) throw new BrujulaError('no_disponible', 'Ese sistema aún no se puede añadir.', { status: 400 });
+    const name = z.string().trim().min(1).max(120).parse(form.get('name'));
+    const config = Object.fromEntries(spec.config.map((f) => [f.name, field(form, f.name)]));
+    const tenant = field(form, 'tenant');
+    const { id } = await services().orchestrator.call(z.object({ id: systemId }), {
+      path: '/internal/config/systems',
+      body: { actor: configActor(s), type, name, tenant_id: tenant ? await ownTenant(s, tenantIdSchema.parse(tenant)) : null, config },
+    });
+    return { message: 'Sistema añadido. Ahora guarda su credencial y prueba la conexión.', href: `/sistemas/${id}` };
+  });
+}
+
+/** La credencial solo viaja hacia el servidor: no se devuelve ni se guarda en la consola. */
+export async function setCredentialAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('sistemas.gestionar', async (s) => {
+    const id = systemId.parse(form.get('system'));
+    const spec = SYSTEM_FORMS[z.string().parse(form.get('type'))];
+    if (!spec) throw new BrujulaError('no_disponible', 'Ese sistema no admite credenciales.', { status: 400 });
+    const credential = Object.fromEntries(spec.credential.map((f) => [f.name, field(form, f.name)]));
+    await services().orchestrator.call(z.object({ expires_at: z.string() }), {
+      path: `/internal/config/systems/${id}/credential`, body: { actor: configActor(s), credential },
+    });
+    const test = await services().orchestrator.call(z.object({ ok: z.boolean(), error: z.string().nullable() }), {
+      path: `/internal/config/systems/${id}/test`, body: { actor: configActor(s) },
+    });
+    return test.ok
+      ? { message: 'Credencial guardada y conexión comprobada.' }
+      : { message: `Credencial guardada, pero la prueba falló: ${test.error ?? 'sin detalle'}` };
+  });
+}
+
+export async function testSystemAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('sistemas.gestionar', async (s) => {
+    const id = systemId.parse(form.get('system'));
+    const r = await services().orchestrator.call(z.object({ ok: z.boolean(), error: z.string().nullable(), latency_ms: z.number() }), {
+      path: `/internal/config/systems/${id}/test`, body: { actor: configActor(s) },
+    });
+    if (!r.ok) throw new BrujulaError('prueba_fallida', r.error ?? 'La prueba ha fallado.', { status: 422 });
+    return { message: `Conexión correcta (${r.latency_ms} ms).` };
   });
 }

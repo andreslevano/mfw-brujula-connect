@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
+import type { SecretStore } from '@brujula/shared';
 import type { CollectionReference, DocumentData, Firestore, FirestoreDataConverter, Transaction } from '@google-cloud/firestore';
 import { BrujulaError, MFW_CUSTOMER_ID, type Role } from '@brujula/shared';
 import type { z } from 'zod';
 import { diff, shaOf, stableJson, type ConfigAuditStore } from './audit.js';
-import { typeMeta, usableBy, type ConnectorTypeId } from './catalog.js';
+import { isSource, typeMeta, usableBy, type ConnectorTypeId } from './catalog.js';
 import {
   configEpochSchema,
   connectionSchema,
@@ -48,7 +49,25 @@ export interface ConfigServiceDeps {
   now?: () => Date;
   /** Comprobaciones con datos reales del origen (PR 5). */
   extraChecks?: ExtraCheck;
+  /** Secret Manager: credenciales y firmas de webhook de los sistemas (`sys-…`). */
+  secrets?: SecretStore;
+  /** Plugins por tipo de conector, de `@brujula/connectors`. */
+  plugins?: Readonly<Record<string, PluginPort>>;
 }
+
+/** Lo que el servicio necesita de un plugin. Se inyecta para que este paquete no dependa de los conectores. */
+export interface PluginPort {
+  credential(input: unknown): string;
+  test(input: { config: Record<string, unknown>; credential: string; allowLocal: boolean }): Promise<void>;
+}
+
+/** Caducidad de una credencial (C11) y solape al rotar la firma de un webhook (§6.3). */
+export const CREDENTIAL_DAYS = 90;
+export const WEBHOOK_OVERLAP_HOURS = 24;
+export const systemSecretNames = {
+  credential: (id: string) => `sys-${id.replace('_', '-')}-credencial`,
+  webhook: (id: string, n: number) => `sys-${id.replace('_', '-')}-webhook-hmac-${n}`,
+};
 
 const newId = (prefix: 'sys' | 'con'): string => {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -187,6 +206,128 @@ export class ConfigService {
     });
     await this.audit(actor, { object_type: 'sistema', object_id: id, tenant_id: after.owner.tenant_id, version: null, action: 'editar' }, strip(before), strip(after));
     return after;
+  }
+
+  // ── Credenciales, prueba y firma de webhook (plan, PR 6) ───────────────────────────────────
+  private deps(): { secrets: SecretStore; plugins: Readonly<Record<string, PluginPort>> } {
+    if (!this.d.secrets || !this.d.plugins) throw new BrujulaError('no_configurado', 'Las credenciales no están disponibles en este entorno', { status: 503 });
+    return { secrets: this.d.secrets, plugins: this.d.plugins };
+  }
+
+  private plugin(type: ConnectorTypeId): PluginPort {
+    const p = this.deps().plugins[type];
+    if (!p) throw invalid(`${typeMeta(type).label} aún no admite credenciales: llega cuando esté disponible`);
+    return p;
+  }
+
+  /**
+   * Guarda la credencial en Secret Manager y la referencia en el sistema. Solo se escribe: nunca se devuelve ni se
+   * registra. Caduca a los 90 días (C11).
+   */
+  async setCredential(id: string, input: unknown, actor: Actor): Promise<{ expires_at: string }> {
+    this.authorize(actor, 'sistemas.gestionar');
+    const ref = this.systems.doc(id);
+    const sys = this.own((await ref.get()).data(), actor, 'El sistema');
+    const value = this.plugin(sys.type).credential(input);
+    const name = systemSecretNames.credential(id);
+    await this.deps().secrets.set(name, value, { labels: { customer: sys.owner.customer_id.replace('_', '-'), system: id.replace('_', '-') } });
+    const now = this.now();
+    const expires = new Date(now.getTime() + CREDENTIAL_DAYS * 86_400_000).toISOString();
+    const { before, after } = await this.d.fs.runTransaction(async (tx) => {
+      const before = this.own((await tx.get(ref)).data(), actor, 'El sistema');
+      const after = systemSchema.parse({
+        ...before,
+        auth: { ...before.auth, secret_ref: name, expires_at: expires, rotated_at: now.toISOString() },
+        last_test: null,
+        rev: before.rev + 1,
+        updated_at: now.toISOString(),
+        updated_by: actor.email,
+      });
+      tx.set(ref, after);
+      return { before, after };
+    });
+    await this.audit(actor, { object_type: 'sistema', object_id: id, tenant_id: sys.owner.tenant_id, version: null, action: 'credencial' }, strip(before), strip(after));
+    return { expires_at: expires };
+  }
+
+  /** Prueba la conexión con la credencial guardada. El resultado queda en el sistema. */
+  async testSystem(id: string, actor: Actor): Promise<NonNullable<System['last_test']>> {
+    this.authorize(actor, 'sistemas.gestionar');
+    const ref = this.systems.doc(id);
+    const sys = this.own((await ref.get()).data(), actor, 'El sistema');
+    const plugin = this.plugin(sys.type);
+    if (!sys.auth.secret_ref) throw invalid('Guarda antes la credencial');
+    const credential = await this.deps().secrets.get(sys.auth.secret_ref);
+    if (!credential) throw invalid('La credencial no está disponible: vuelve a guardarla');
+    const started = this.now().getTime();
+    let error: string | null = null;
+    try {
+      await plugin.test({ config: sys.config, credential, allowLocal: this.d.allowHttp ?? false });
+    } catch (e) {
+      error = e instanceof BrujulaError && e.status < 500 ? e.message : 'No se pudo completar la prueba.';
+    }
+    const result = { at: this.now().toISOString(), ok: error === null, latency_ms: Math.max(0, this.now().getTime() - started), error };
+    await this.d.fs.runTransaction(async (tx) => {
+      const current = this.own((await tx.get(ref)).data(), actor, 'El sistema');
+      tx.set(ref, systemSchema.parse({ ...current, last_test: result }));
+    });
+    await this.audit(actor, { object_type: 'sistema', object_id: id, tenant_id: sys.owner.tenant_id, version: null, action: result.ok ? 'probar' : 'probar_con_error' }, null, { ok: result.ok });
+    return result;
+  }
+
+  /**
+   * Genera la firma de los webhooks de un origen y la devuelve una sola vez. Si ya había una, la anterior sigue
+   * valiendo 24 horas, para que dé tiempo a cambiarla en el origen sin perder eventos.
+   */
+  async issueWebhookSecret(id: string, actor: Actor): Promise<{ secret: string; previous_until: string | null }> {
+    this.authorize(actor, 'sistemas.gestionar');
+    const ref = this.systems.doc(id);
+    const sys = this.own((await ref.get()).data(), actor, 'El sistema');
+    if (!isSource(sys.type)) throw invalid(`${typeMeta(sys.type).label} no es un origen: no envía webhooks`);
+    const { secrets } = this.deps();
+    const n = sys.webhook ? Number(sys.webhook.secret_ref.split('-').at(-1)) + 1 : 1;
+    const name = systemSecretNames.webhook(id, n);
+    const secret = randomBytes(32).toString('hex');
+    await secrets.set(name, secret, { labels: { customer: sys.owner.customer_id.replace('_', '-'), system: id.replace('_', '-') } });
+    const now = this.now();
+    const previousUntil = sys.webhook ? new Date(now.getTime() + WEBHOOK_OVERLAP_HOURS * 3_600_000).toISOString() : null;
+    const { before, after } = await this.d.fs.runTransaction(async (tx) => {
+      const before = this.own((await tx.get(ref)).data(), actor, 'El sistema');
+      const after = systemSchema.parse({
+        ...before,
+        webhook: { secret_ref: name, previous_ref: before.webhook?.secret_ref ?? null, previous_until: previousUntil, rotated_at: now.toISOString() },
+        rev: before.rev + 1,
+        updated_at: now.toISOString(),
+        updated_by: actor.email,
+      });
+      tx.set(ref, after);
+      return { before, after };
+    });
+    // Una firma que ya había quedado sustituida antes no tiene solape: se revoca ahora.
+    const stale = before.webhook?.previous_ref;
+    if (stale) await secrets.disable(stale);
+    await this.audit(actor, { object_type: 'sistema', object_id: id, tenant_id: sys.owner.tenant_id, version: null, action: before.webhook ? 'rotar_firma' : 'crear_firma' }, strip(before), strip(after));
+    return { secret, previous_until: previousUntil };
+  }
+
+  /** Revoca las firmas anteriores cuyo solape terminó. Lo llama un job periódico. */
+  async expireWebhookSecrets(): Promise<number> {
+    const { secrets } = this.deps();
+    const now = this.now().toISOString();
+    const due = await this.systems.where('webhook.previous_until', '<=', now).get();
+    let n = 0;
+    for (const doc of due.docs) {
+      const prev = doc.data().webhook?.previous_ref;
+      if (!prev) continue;
+      await secrets.disable(prev);
+      await this.d.fs.runTransaction(async (tx) => {
+        const cur = (await tx.get(doc.ref)).data();
+        if (!cur?.webhook || cur.webhook.previous_ref !== prev) return;
+        tx.set(doc.ref, systemSchema.parse({ ...cur, webhook: { ...cur.webhook, previous_ref: null, previous_until: null } }));
+      });
+      n++;
+    }
+    return n;
   }
 
   // ── Conexiones y versiones ──────────────────────────────────────────────────────────────────
