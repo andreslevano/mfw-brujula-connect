@@ -115,7 +115,10 @@ export class FakeProduct {
         const body = { results };
         this.idempotency.set(cacheKey, body);
         if (object === 'material' && this.results && this.autoResults) {
-          for (const key of fresh.slice(0, 5)) setTimeout(() => void this.sendFootprint(req.params.id, key), this.results.delayMs);
+          // El resultado automático puede salir cuando el entorno ya se está cerrando: un fallo aquí no debe tumbar el proceso.
+          for (const key of fresh.slice(0, 5)) {
+            setTimeout(() => void this.sendFootprint(req.params.id, key).catch(() => undefined), this.results.delayMs);
+          }
         }
         return body;
       },
