@@ -1,6 +1,7 @@
-import { MASTER_ENTITIES } from '@brujula/canonical-model';
+import { dataPayloadSchema, MASTER_ENTITIES } from '@brujula/canonical-model';
+import { filterSchema, specMappingSchema, systemIdSchema, targetIdSchema } from '@brujula/config';
 import {
-  createServer, newTraceId, notFound, registerPush, requireCaller, tenantIdSchema,
+  API_PRODUCTS, createServer, customerIdSchema, newTraceId, notFound, registerPush, requireCaller, tenantIdSchema,
   type CallerVerifier, type Db, type Logger, type PayloadStore, type ProcessedEvents, type CustomerRegistry,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
@@ -38,6 +39,35 @@ export function buildPipeline(deps: {
     if (!tenant) throw notFound('El cliente');
     await deps.mappings.ensure(tenant.customer_id, tenantId, object, samples, tenant.contracted);
     return { ok: true };
+  });
+
+  // Propuestas de mapping para el borrador de una conexión (plan, PR 10). No guarda nada: lo guarda la consola en el borrador.
+  app.post('/internal/mappings/propose', async (req) => {
+    const b = z.object({
+      entity: z.enum(MASTER_ENTITIES),
+      samples: z.record(z.string().regex(/^x_[a-z0-9_]{1,80}$/), z.unknown()),
+      products: z.array(z.enum(API_PRODUCTS)).max(10),
+      taken: z.array(z.string().max(100)).max(300).default([]),
+    }).parse(req.body);
+    return { proposals: await deps.mappings.proposeFor(b.entity, b.samples, b.products, b.taken) };
+  });
+
+  // Simulación de una conexión con registros de muestra: sin escribir ni entregar nada (plan, PR 10).
+  app.post('/internal/simulate', async (req) => {
+    const b = z.object({
+      customer_id: customerIdSchema,
+      tenant_id: tenantIdSchema,
+      entity: z.enum(MASTER_ENTITIES),
+      records: dataPayloadSchema.shape.records.max(10),
+      targets: z.array(z.object({
+        target_id: targetIdSchema,
+        system_id: systemIdSchema,
+        fields: z.array(z.string().min(1).max(100)).max(200),
+        filters: z.array(filterSchema).max(20).default([]),
+        mapping: z.array(specMappingSchema).max(300).default([]),
+      })).min(1).max(20),
+    }).parse(req.body);
+    return { rows: await p.simulate(b) };
   });
 
   app.post('/internal/mappings/:id/decide', async (req) => {

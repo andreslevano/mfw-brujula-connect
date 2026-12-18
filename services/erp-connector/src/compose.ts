@@ -1,3 +1,4 @@
+import { PublishedConfigReader } from '@brujula/config';
 import {
   createCallerVerifier,
   createDb,
@@ -44,6 +45,7 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
           await pipeline.call(z.looseObject({}), { path: `/internal/tenants/${tenantId}/mappings/${object}/ensure`, body: { samples } });
         },
       },
+      config: new PublishedConfigReader(db.fs),
       allowLocalOdoo: rt.isLocal,
       pollMs: rt.isLocal ? 300 : 2_000,
     }),

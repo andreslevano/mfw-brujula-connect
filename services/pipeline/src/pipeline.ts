@@ -49,10 +49,10 @@ import {
   type RecordState,
   type Tenant,
 } from '@brujula/shared';
-import type { Filter, PublishedConfigReader } from '@brujula/config';
+import type { Filter, PublishedConfigReader, SpecMapping } from '@brujula/config';
 import { CATALOG } from '@brujula/shared/catalog';
 import { z } from 'zod';
-import { MappingService } from './mappings.js';
+import { connectionFields, MappingService } from './mappings.js';
 import { suggestCorrection } from './suggestions.js';
 
 export const PARK_RETRY_MS = 5 * 60_000;
@@ -79,6 +79,23 @@ interface Route {
   version: number;
   fields: string[];
   filters: Filter[];
+  mapping: SpecMapping[];
+}
+
+/** Un destino de la conexión que se simula, tal como está en el borrador. */
+export interface SimulationTarget {
+  target_id: string;
+  system_id: string;
+  fields: string[];
+  filters: Filter[];
+  mapping: SpecMapping[];
+}
+export type SimulationOutcome = 'se_envia' | 'filtrado' | 'cuarentena' | 'tarea_manual';
+/** Lo que pasaría con cada registro: sin valores, solo resultados, causas y nombres de campo. */
+export interface SimulationRow {
+  key: string;
+  cause: string | null;
+  targets: { target_id: string; outcome: SimulationOutcome; cause: string | null; fields: string[] }[];
 }
 
 type EventMeta = Omit<Envelope, 'payload' | 'payload_ref'>;
@@ -222,7 +239,10 @@ export class Pipeline {
       const waiting = routes ? routed.waiting.filter((p) => routes.has(p)) : routed.waiting;
       const products = opts.only ? active.filter((p) => p === opts.only) : active;
       const perProduct = new Map<ApiProduct, MappingField[]>();
-      for (const p of active) perProduct.set(p, await this.d.mappings.get(tenantId, entity, p));
+      for (const p of active) {
+        const route = routes?.get(p);
+        perProduct.set(p, route ? connectionFields(entity, p, route.mapping) : await this.d.mappings.get(tenantId, entity, p));
+      }
       const mapping = MappingService.union(entity, [...perProduct.values()]);
 
       const items = records.map((src): Item => {
@@ -524,10 +544,50 @@ export class Pipeline {
         const sys = (await this.d.db.fs.collection('systems').doc(t.system_id).get()).data() as { type?: string } | undefined;
         const product = CATALOG.find((e) => e.type === sys?.type)?.product;
         if (!product || !(API_PRODUCTS as readonly string[]).includes(product) || routes.has(product as ApiProduct)) continue;
-        routes.set(product as ApiProduct, { connection_id: c.connection_id, version: c.version, fields: obj.fields, filters: obj.filters });
+        routes.set(product as ApiProduct, { connection_id: c.connection_id, version: c.version, fields: obj.fields, filters: obj.filters, mapping: obj.mapping });
       }
     }
     return routes;
+  }
+
+  /**
+   * Simula una conexión con registros de muestra del origen (plan, PR 10): canoniza, pasa QAQC, filtros y contrato,
+   * y dice qué pasaría en cada destino. No escribe nada, no entrega nada y no devuelve valores.
+   * Los destinos tienen que ser sistemas del mismo cliente; el cliente final, suyo y activo.
+   */
+  async simulate(input: { customer_id: string; tenant_id: string; entity: MasterEntity; records: SourceRecord[]; targets: SimulationTarget[] }): Promise<SimulationRow[]> {
+    const tenant = await this.d.db.activeTenant(input.tenant_id);
+    if (!tenant || tenant.customer_id !== input.customer_id) throw notFound('El cliente final');
+    const resolved: { t: SimulationTarget; product: ApiProduct | null }[] = [];
+    for (const t of input.targets) {
+      const sys = (await this.d.db.fs.collection('systems').doc(t.system_id).get()).data() as
+        | { type?: string; owner?: { customer_id?: string } }
+        | undefined;
+      if (!sys || sys.owner?.customer_id !== input.customer_id) throw notFound('El destino');
+      const product = CATALOG.find((e) => e.type === sys.type)?.product;
+      resolved.push({ t, product: product && (API_PRODUCTS as readonly string[]).includes(product) ? (product as ApiProduct) : null });
+    }
+    const perProduct = new Map<ApiProduct, MappingField[]>();
+    for (const { t, product } of resolved) if (product) perProduct.set(product, connectionFields(input.entity, product, t.mapping));
+    const mapping = MappingService.union(input.entity, [...perProduct.values()]);
+
+    return input.records.map((src): SimulationRow => {
+      const record = canonicalize(src.raw, mapping, { tenant_id: input.tenant_id, version: src.version, source_ref: `${input.entity}:${src.source_id}` });
+      const findings = checkRecord(input.entity, record, tenant.contracted);
+      const block = findings.find((f) => f.product === null);
+      return {
+        key: src.key,
+        cause: block ? RULES[block.rule].cause : null,
+        targets: resolved.map(({ t, product }) => {
+          if (!product) return { target_id: t.target_id, outcome: 'tarea_manual', cause: null, fields: [] };
+          // Los hallazgos parciales solo afectan a Sur, que no es un destino de API: aquí cuenta el que bloquea.
+          if (block) return { target_id: t.target_id, outcome: 'cuarentena', cause: RULES[block.rule].cause, fields: [] };
+          if (!matchesFilters(record, t.filters)) return { target_id: t.target_id, outcome: 'filtrado', cause: null, fields: [] };
+          const data = this.project(product, input.entity, onlyFields(record, t.fields), perProduct.get(product) ?? []);
+          return { target_id: t.target_id, outcome: 'se_envia', cause: null, fields: leafPaths(data) };
+        }),
+      };
+    });
   }
 
   /** Un fallo más del destino; al quinto seguido, el disyuntor se abre y se avisa. */
@@ -826,6 +886,13 @@ export class Pipeline {
 
 /** Reconstruye y valida el sobre guardado junto a un registro en cuarentena o aparcado. */
 /** Todos los filtros de un objeto, con Y. Un campo ausente no cumple nada salvo `ne` y `not_in`. */
+/** Rutas de las hojas de un objeto (`envase.material`), para enseñar qué campos salen sin enseñar sus valores. */
+function leafPaths(o: Record<string, unknown>, prefix = ''): string[] {
+  return Object.entries(o).flatMap(([k, v]) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? leafPaths(v as Record<string, unknown>, `${prefix}${k}.`) : [`${prefix}${k}`],
+  );
+}
+
 export function matchesFilters(record: Record<string, unknown>, filters: readonly Filter[]): boolean {
   return filters.every((f) => {
     const v = getPath(record, f.field);

@@ -130,6 +130,88 @@ describe('origen configurado desde la consola', () => {
     p.odoo.setWebhook(DB, { url: `${ingress()}/hooks/source/${systemId}`, secret });
   });
 
+  it('la muestra del origen enmascara los campos propios y solo se da a su cliente y cliente final', async () => {
+    await p.odoo.save(DB, 'product.product', material(40, { name: 'Con envase', x_packaging_material: 'PET', x_recycled_pct: 30 }));
+    const sample = await p.call('erp-connector', `/internal/systems/${systemId}/sample`, { customer_id: MFW_CUSTOMER_ID, tenant_id: A, entity: 'material', limit: 3 });
+    expect(sample.status, JSON.stringify(sample.body)).toBe(200);
+    const body = sample.body as { samples: Record<string, unknown>; records: unknown[] };
+    expect(Object.keys(body.samples)).toEqual(expect.arrayContaining(['x_packaging_material', 'x_recycled_pct']));
+    expect(JSON.stringify(body.samples)).not.toContain('PET');
+    expect(body.records.length).toBeGreaterThan(0);
+    const foreign = await p.call('erp-connector', `/internal/systems/${systemId}/sample`, { customer_id: 'cus_test-only-ajeno', tenant_id: A, entity: 'material' });
+    expect(foreign.status).toBe(404);
+    const otherTenant = await p.call('erp-connector', `/internal/systems/${systemId}/sample`, { customer_id: MFW_CUSTOMER_ID, tenant_id: 'tn_bodega-uno', entity: 'material' });
+    expect(otherTenant.status).toBe(404);
+  });
+
+  it('la IA propone hacia lo que aceptan los destinos, y lo poco seguro queda por decidir', async () => {
+    const r = await p.call('pipeline', '/internal/mappings/propose', {
+      entity: 'material', samples: { x_packaging_material: 'Xxx', x_recycled_pct: 0, x_brujula_estado: 'x' }, products: ['norte'], taken: [],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.proposals).toEqual(expect.arrayContaining([
+      { source: 'x_packaging_material', canonical: 'envase.material', confidence: 88, status: 'propuesto' },
+      { source: 'x_recycled_pct', canonical: 'envase.pct_reciclado', confidence: 81, status: 'propuesto' },
+    ]));
+    expect(JSON.stringify(r.body)).not.toContain('x_brujula_');
+    // Avocat no acepta envase: nada que proponerle.
+    expect((await p.call('pipeline', '/internal/mappings/propose', { entity: 'material', samples: { x_packaging_material: 'Xxx' }, products: ['avocat'] })).body.proposals).toEqual([]);
+  });
+
+  it('con el mapping aprobado en la conexión, el campo propio se lee del origen y llega a Norte; lo rechazado no', async () => {
+    const cur = (await p.db.fs.collection('connections').doc(connectionId).get()).data() as { rev: number; published_version: number };
+    const pub = (await p.db.fs.collection('connections').doc(connectionId).collection('versions').doc(String(cur.published_version)).get()).data() as {
+      spec: { targets: { objects: { fields: string[]; mapping: unknown[] }[] }[] };
+    };
+    const spec = structuredClone(pub.spec);
+    const obj = spec.targets[0]?.objects[0];
+    if (!obj) throw new Error('Falta el objeto');
+    obj.fields = ['codigo', 'nombre', 'envase'];
+    obj.mapping = [
+      { source: 'x_packaging_material', canonical: 'envase.material', status: 'aprobado', confidence: 88, decided_by: admin.email },
+      { source: 'x_recycled_pct', canonical: 'envase.pct_reciclado', status: 'rechazado', confidence: 81, decided_by: admin.email },
+    ];
+    const d = await p.call('orchestrator', `/internal/config/connections/${connectionId}/draft`, { actor: admin, rev: cur.rev, spec });
+    const v = await p.call('orchestrator', `/internal/config/connections/${connectionId}/validate`, { actor: admin, rev: d.body.rev });
+    expect(v.body.ok, JSON.stringify(v.body.findings)).toBe(true);
+    expect((await p.call('orchestrator', `/internal/config/connections/${connectionId}/publish`, { actor: admin, rev: v.body.rev })).status).toBe(200);
+
+    await p.odoo.save(DB, 'product.product', material(41, { name: 'Envase PET', x_packaging_material: 'PET', x_recycled_pct: 30 }));
+    const rec = await waitFor('entrega con envase', async () => p.norte.record(A, 'material', 'MAT-00041'));
+    expect(rec.data).toEqual({ codigo: 'MAT-00041', nombre: 'Envase PET', envase: { material: 'PET' } });
+  });
+
+  it('la simulación dice qué pasaría en cada destino, sin valores y sin entregar nada', async () => {
+    const norteId = String((await p.db.fs.collection('systems').where('type', '==', 'norte').limit(1).get()).docs[0]?.id);
+    const before = p.norte.batches.length;
+    const raw = (id: number, over: Record<string, unknown>) => ({
+      source_id: id, key: `MAT-SIM-${id}`, version: 1,
+      raw: { ...material(900 + id, { default_code: `MAT-SIM-${id}`, name: `Simulado ${id}`, write_date: '2026-12-18 10:00:00' }), ...over },
+    });
+    const body = {
+      customer_id: MFW_CUSTOMER_ID, tenant_id: A, entity: 'material',
+      records: [raw(1, {}), raw(2, { name: 'No enviar' }), raw(3, { x_recycled_pct: 130 })],
+      targets: [{
+        target_id: 'norte', system_id: norteId, fields: ['codigo', 'nombre', 'envase'],
+        filters: [{ field: 'nombre', op: 'ne', value: 'No enviar' }],
+        mapping: [{ source: 'x_recycled_pct', canonical: 'envase.pct_reciclado', status: 'aprobado' }],
+      }],
+    };
+    const r = await p.call('pipeline', '/internal/simulate', body);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    type SimRow = { targets: { outcome: string; cause: string | null; fields: string[] }[] };
+    const [ok, filtered, quarantined] = (r.body as { rows: SimRow[] }).rows;
+    // Sin valor en el origen, el campo aprobado sale vacío, como en una entrega real.
+    expect(ok?.targets[0]).toMatchObject({ outcome: 'se_envia', fields: ['codigo', 'nombre', 'envase.pct_reciclado'] });
+    expect(filtered?.targets[0]).toMatchObject({ outcome: 'filtrado', fields: [] });
+    expect(quarantined?.targets[0]).toMatchObject({ outcome: 'cuarentena', cause: 'Valor fuera de rango' });
+    expect(JSON.stringify(r.body)).not.toContain('Simulado');
+    expect(p.norte.batches.length).toBe(before);
+    expect((await p.lineage.query({ tenantId: A, limit: 50_000 })).some((x) => x.object_key?.startsWith('MAT-SIM-'))).toBe(false);
+    // Un destino o un cliente final de otro cliente: como si no existiera.
+    expect((await p.call('pipeline', '/internal/simulate', { ...body, customer_id: 'cus_test-only-ajeno' })).status).toBe(404);
+  });
+
   it('nada de la credencial ni de la firma en los logs', async () => {
     const { readFile } = await import('node:fs/promises');
     const logs = await readFile(p.logFile, 'utf8');
