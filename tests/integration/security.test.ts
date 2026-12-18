@@ -56,8 +56,8 @@ describe('seguridad de punta a punta', () => {
       m.ack();
     });
     await topic.publishMessage({ json: { roto: true } });
-    await waitFor('mensaje en la DLQ', async () => received.length > 0, 90_000);
-    expect(JSON.parse(received[0] as string)).toEqual({ roto: true });
+    // La DLQ es compartida: se busca este mensaje, no el primero que llegue.
+    await waitFor('mensaje en la DLQ', async () => received.some((r) => r === JSON.stringify({ roto: true })), 90_000);
     await sub.close();
     await client.close();
   });

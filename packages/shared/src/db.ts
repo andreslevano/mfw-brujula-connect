@@ -174,6 +174,33 @@ export const breakerSchema = z.object({
 });
 export type Breaker = z.infer<typeof breakerSchema>;
 
+/**
+ * Mensaje que agotó sus reintentos y acabó en una DLQ. Aquí solo metadatos; el sobre completo, con el
+ * dato del ERP, va a Storage (`payload_ref`). Un id por topic, evento y destino: si vuelve a fallar tras reenviarlo,
+ * se reabre el mismo documento.
+ */
+export const failedMessageSchema = z.object({
+  topic: z.string(),
+  event_id: z.string(),
+  event_type: z.string().nullable(),
+  customer_id: z.string().nullable(),
+  tenant_id: z.string().nullable(),
+  object: z.string().nullable(),
+  object_key: z.string().nullable(),
+  target_id: z.string().nullable(),
+  source_id: z.string().nullable(),
+  first_failed_at: iso,
+  last_failed_at: iso,
+  times: z.number().int().positive(),
+  /** Id del último mensaje de Pub/Sub recogido: la entrega es al menos una vez y el mismo puede llegar dos veces. */
+  last_message_id: z.string().nullable().default(null),
+  status: z.enum(['pendiente', 'reenviado', 'descartado']),
+  payload_ref: z.string().nullable(),
+  decided_by: z.string().nullable(),
+  decided_at: iso.nullable(),
+});
+export type FailedMessage = z.infer<typeof failedMessageSchema>;
+
 export const mappingFieldSchema = z.object({
   source: z.string(),
   canonical: z.string(),
@@ -285,6 +312,9 @@ export class Db {
   /** Un documento por destino (`breakers/{destino}`). */
   breaker(target: string): DocumentReference<Breaker> {
     return this.col('breakers', breakerSchema).doc(target);
+  }
+  get failedMessages(): CollectionReference<FailedMessage> {
+    return this.col('failed_messages', failedMessageSchema);
   }
   get mappings(): CollectionReference<Mapping> {
     return this.col('mappings', mappingSchema);

@@ -99,4 +99,6 @@ export type AlertLabel =
   | 'parked_expired'
   | 'erp_key_expiring'
   | 'erp_connection_error'
-  | 'security_event';
+  | 'security_event'
+  | 'breaker_open'
+  | 'failed_messages';

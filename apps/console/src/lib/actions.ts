@@ -45,7 +45,7 @@ async function ownTenant(s: Scoped, tenantId: string): Promise<string> {
   return tenantId;
 }
 
-type ScopedCollection = 'quarantine' | 'parked' | 'tasks' | 'mappings';
+type ScopedCollection = 'quarantine' | 'parked' | 'tasks' | 'mappings' | 'failedMessages';
 async function ownDoc(s: Scoped, collection: ScopedCollection, id: string): Promise<string> {
   const doc = (await services().db[collection].doc(id).get()).data();
   if (doc?.customer_id !== s.customerId) throw new ForbiddenError(NOT_FOUND);
@@ -118,6 +118,39 @@ export async function reprocessQuarantine(_: unknown, form: FormData): Promise<A
       body: { actor: s.email, apply_suggestion: form.get('apply') === '1' },
     });
     return { message: OUTCOME[outcome] ?? outcome };
+  });
+}
+
+/* ── Entregas fallidas ─────────────────────────────────────────────────────────────────────────────────────────── */
+
+export async function replayFailedAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('fallidos.gestionar', async (s) => {
+    const id = await ownDoc(s, 'failedMessages', docIdSchema.parse(form.get('id')));
+    await services().pipeline.call(any, { path: `/internal/failed/${encodeURIComponent(id)}/replay`, body: { actor: s.email, customer_id: s.customerId } });
+    return { message: 'Reenviado. Si vuelve a fallar 10 veces, volverá a aparecer aquí.' };
+  });
+}
+
+export async function discardFailedAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('fallidos.gestionar', async (s) => {
+    const id = await ownDoc(s, 'failedMessages', docIdSchema.parse(form.get('id')));
+    await services().pipeline.call(any, { path: `/internal/failed/${encodeURIComponent(id)}/discard`, body: { actor: s.email, customer_id: s.customerId } });
+    return { message: 'Descartado. No se volverá a intentar.' };
+  });
+}
+
+/** Reenvía todo lo pendiente de un destino (o lo que no tiene destino), hasta 100 a la vez. */
+export async function replayFailedTargetAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('fallidos.gestionar', async (s) => {
+    const target = z.string().max(40).parse(form.get('target') ?? '');
+    const snap = await services().db.failedMessages.where('customer_id', '==', s.customerId).where('status', '==', 'pendiente').limit(500).get();
+    const ids = snap.docs.filter((d) => (d.data().target_id ?? '') === target && d.data().topic.startsWith('data.')).slice(0, 100).map((d) => d.id);
+    let done = 0;
+    for (const id of ids) {
+      await services().pipeline.call(any, { path: `/internal/failed/${encodeURIComponent(id)}/replay`, body: { actor: s.email, customer_id: s.customerId } });
+      done++;
+    }
+    return { message: done ? `${plural(done, 'mensaje reenviado', 'mensajes reenviados')}.` : 'No había nada pendiente que reenviar.' };
   });
 }
 

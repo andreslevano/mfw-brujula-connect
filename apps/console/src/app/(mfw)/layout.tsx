@@ -20,6 +20,7 @@ export default async function MfwLayout({ children }: { children: ReactNode }) {
         ...(isDemo() && can(session.role, 'demo.alta') ? [{ href: '/alta', label: 'Alta simulada' }] : []),
         { href: '/flujos', label: 'Flujos de datos' },
         { href: '/cuarentena', label: 'Cuarentena', badge: n.quarantine + n.parked },
+        { href: '/entregas-fallidas', label: 'Entregas fallidas', badge: n.failed },
         { href: '/tareas', label: 'Tareas manuales', badge: n.tasks },
       ],
     },
