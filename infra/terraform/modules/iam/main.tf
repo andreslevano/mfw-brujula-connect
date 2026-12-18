@@ -35,7 +35,7 @@ locals {
 
   topic_publishers = {
     ingress         = ["control.cliente", "data.erp.changed", "data.resultado"]
-    pipeline        = ["data.writeback"]
+    pipeline        = ["data.writeback", "data.delivery"]
     "erp-connector" = ["data.material", "data.proveedor", "data.bom", "data.almacen"]
   }
 

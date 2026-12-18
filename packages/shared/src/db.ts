@@ -162,6 +162,18 @@ export const parkedSchema = z.object({
 });
 export type Parked = z.infer<typeof parkedSchema>;
 
+/**
+ * Disyuntor de un destino (plan, PR 7; ADR 0023). Lo comparten todas las instancias del pipeline: tras 5 fallos
+ * seguidos se abre 5 minutos y, mientras tanto, lo que va a ese destino espera en aparcados.
+ */
+export const breakerSchema = z.object({
+  failures: z.number().int().nonnegative(),
+  open_until: iso.nullable(),
+  last_error: z.string().max(300).nullable(),
+  updated_at: iso,
+});
+export type Breaker = z.infer<typeof breakerSchema>;
+
 export const mappingFieldSchema = z.object({
   source: z.string(),
   canonical: z.string(),
@@ -269,6 +281,10 @@ export class Db {
   }
   get parked(): CollectionReference<Parked> {
     return this.col('parked', parkedSchema);
+  }
+  /** Un documento por destino (`breakers/{destino}`). */
+  breaker(target: string): DocumentReference<Breaker> {
+    return this.col('breakers', breakerSchema).doc(target);
   }
   get mappings(): CollectionReference<Mapping> {
     return this.col('mappings', mappingSchema);
