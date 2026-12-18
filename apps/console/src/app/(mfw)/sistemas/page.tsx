@@ -2,9 +2,11 @@ import { CATALOG, catalogOf, visibleTo, type CatalogEntry, type CatalogRole } fr
 import { PRODUCTS, type Product } from '@brujula/shared/domain';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Card, Empty, PageHead, Section } from '@/components/ui';
-import { CatalogPill, ErpPill } from '@/components/ui/status';
-import { listConnections } from '@/lib/data';
+import { buttonClass, Card, Empty, PageHead, Section } from '@/components/ui';
+import { CatalogPill, ErpPill, SystemPill } from '@/components/ui/status';
+import { listConnections, listSystems } from '@/lib/data';
+import { can } from '@/lib/permissions';
+import { SYSTEM_FORMS } from '@/lib/system-forms';
 import { fmtDateTime, plural } from '@/lib/format';
 import { requireCustomer } from '@/lib/session';
 
@@ -14,12 +16,14 @@ const ROLE_TITLE: Record<CatalogRole, string> = { origen: 'Orígenes', destino: 
 const ORDER = { LIVE: 0, WAITING_API: 1, PLANNED: 2 } as const;
 
 /**
- * Sistemas del cliente de la sesión y catálogo (plan, PR 9; ADR 0030). Solo lectura para todos los roles de cliente:
- * dar de alta sistemas y credenciales llega con los PR 5 y 6. Cada cliente ve solo su catálogo (C9).
+ * Sistemas del cliente de la sesión y catálogo (plan, PR 9 y 10; ADR 0030). El administrador añade sistemas desde
+ * el catálogo; el resto de roles solo los ve. Cada cliente ve solo su catálogo (C9).
  */
 export default async function Sistemas() {
-  const { customerId } = await requireCustomer();
-  const connections = await listConnections(customerId);
+  const session = await requireCustomer();
+  const { customerId } = session;
+  const manage = can(session.role, 'sistemas.gestionar');
+  const [connections, configured] = await Promise.all([listConnections(customerId), listSystems(customerId)]);
   const sources = connections.flatMap((c) => (c.erp ? [{ tenant: c.tenant, erp: c.erp }] : []));
   const inUse = PRODUCTS.flatMap((p) => {
     const active = connections.filter((c) => c.tenant.provisioning.some((x) => x.product === p && x.state === 'activo')).length;
@@ -33,8 +37,21 @@ export default async function Sistemas() {
     <>
       <PageHead title="Sistemas" intro="Los sistemas de los que lees y a los que entregas, y lo que puedes añadir. Las credenciales nunca se muestran." />
 
-      <Section title="Tus sistemas">
-        {sources.length + inUse.length === 0 ? (
+      <Section title="Tus sistemas" note={manage ? 'Añade sistemas desde el catálogo de abajo.' : undefined}>
+        {configured.length > 0 && (
+          <ul className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {configured.map((sys) => (
+              <li key={sys.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border bg-surface p-4">
+                <div className="min-w-0">
+                  <Link className="font-semibold text-link underline" href={`/sistemas/${sys.id}`}>{sys.name}</Link>
+                  <p className="text-secondary text-text-muted">{CATALOG.find((e) => e.type === sys.type)?.name ?? sys.type}</p>
+                </div>
+                <SystemPill system={sys} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {configured.length + sources.length + inUse.length === 0 ? (
           <Empty>Aún no tienes sistemas conectados.</Empty>
         ) : (
           <div className="grid gap-5 lg:grid-cols-2">
@@ -76,10 +93,10 @@ export default async function Sistemas() {
         )}
       </Section>
 
-      <Section title="Catálogo" note="Añadir sistemas desde aquí llega en una próxima versión. Los nombres de terceros son marcas de sus dueños.">
+      <Section title="Catálogo" note="Los sistemas previstos o a la espera de la API del fabricante aún no se pueden añadir. Los nombres de terceros son marcas de sus dueños.">
         <div className="grid gap-6">
           {(['origen', 'destino'] as const).map((role) => (
-            <CatalogGroup key={role} title={ROLE_TITLE[role]} entries={catalog.filter((e) => e.roles.includes(role)).sort((a, b) => ORDER[a.status] - ORDER[b.status])} />
+            <CatalogGroup key={role} title={ROLE_TITLE[role]} manage={manage} entries={catalog.filter((e) => e.roles.includes(role)).sort((a, b) => ORDER[a.status] - ORDER[b.status])} />
           ))}
         </div>
       </Section>
@@ -87,7 +104,7 @@ export default async function Sistemas() {
   );
 }
 
-function CatalogGroup({ title, entries }: { title: string; entries: CatalogEntry[] }) {
+function CatalogGroup({ title, entries, manage }: { title: string; entries: CatalogEntry[]; manage: boolean }) {
   const id = `catalogo-${title.toLowerCase()}`;
   return (
     <div>
@@ -99,6 +116,9 @@ function CatalogGroup({ title, entries }: { title: string; entries: CatalogEntry
           <li key={e.type} className={`flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border p-4 ${e.status === 'LIVE' ? 'bg-surface' : 'bg-surface-muted'}`}>
             <p className="font-semibold">{e.name}</p>
             <CatalogPill status={e.status} />
+            {manage && e.status === 'LIVE' && SYSTEM_FORMS[e.type] && (
+              <Link href={`/sistemas/nuevo?tipo=${e.type}`} className={`${buttonClass.secondary} w-full text-center`} aria-label={`Añadir ${e.name}`}>Añadir</Link>
+            )}
           </li>
         ))}
       </ul>

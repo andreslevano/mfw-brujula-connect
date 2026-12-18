@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@brujula/canonical-model": "*",
+    "@brujula/config": "*",
     "@brujula/shared": "*",
     "clsx": "^2.1.0",
     "firebase": "^11.10.0",
