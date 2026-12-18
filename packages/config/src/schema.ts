@@ -1,10 +1,10 @@
 import { entitySchema, MASTER_ENTITIES } from '@brujula/canonical-model';
-import { tenantIdSchema } from '@brujula/shared';
+import { customerIdSchema, tenantIdSchema } from '@brujula/shared';
 import { z } from 'zod';
 import { AUTH_METHODS, connectorTypeSchema } from './catalog.js';
 
 /**
- * Modelo de configuración de conexiones (docs/diseno/DS-Y-CONEXIONES.md §2.3, ADR 0021).
+ * Modelo de configuración de conexiones (ADR 0021 y diseño multicliente §5 y §6): todo es de un cliente.
  * Ningún secreto: las credenciales viven en Secret Manager y aquí solo hay su referencia.
  */
 const iso = z.string();
@@ -17,10 +17,11 @@ export const connectionIdSchema = z.string().regex(/^con_[a-z0-9]{12}$/, 'Identi
 export const targetIdSchema = z.string().regex(/^[a-z0-9][a-z0-9_-]{1,39}$/, 'Identificador de destino no válido');
 const masterEntitySchema = z.enum(MASTER_ENTITIES);
 
-export const ownerSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('mfw') }),
-  z.object({ kind: z.literal('client'), tenant_id: tenantIdSchema }),
-]);
+/**
+ * Dueño de un sistema (diseño multicliente §5.1): siempre un cliente y, si es de uno de sus clientes finales, también
+ * ese cliente final. Sale de la sesión, nunca de lo que diga el formulario.
+ */
+export const ownerSchema = z.object({ customer_id: customerIdSchema, tenant_id: tenantIdSchema.nullable() });
 export type Owner = z.infer<typeof ownerSchema>;
 
 export const systemSchema = z.object({
@@ -129,7 +130,9 @@ export const versionSchema = z.object({
 export type Version = z.infer<typeof versionSchema>;
 
 export const connectionSchema = z.object({
-  tenant_id: tenantIdSchema,
+  customer_id: customerIdSchema,
+  /** Cliente final al que pertenece la conexión, o `null` si es del propio cliente. */
+  tenant_id: tenantIdSchema.nullable(),
   name: z.string().min(1).max(120),
   source_system_id: systemIdSchema,
   published_version: z.number().int().positive().nullable(),

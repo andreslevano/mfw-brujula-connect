@@ -1,3 +1,4 @@
+import { CATALOG } from '@brujula/shared/catalog';
 import { describe, expect, it } from 'vitest';
 import {
   CONFIG_PERMISSIONS,
@@ -19,16 +20,22 @@ const sys = (type: System['type'], owner: System['owner'], extra: Partial<System
     type, name: type, owner, config: {}, auth: { method: 'api_key' }, status: 'activo', rev: 0,
     created_at: ts, created_by: 'test-only@mfw.example', updated_at: ts, updated_by: 'test-only@mfw.example', ...extra,
   });
+const MFW = 'cus_mobilityforwork';
+const OTHER = 'cus_test-only-otro';
 const TENANT = 'tn_agricola-los-andes';
+const mfw = { customer_id: MFW, tenant_id: null };
 const systems = new Map<string, System>([
-  ['sys_odoo00000000', sys('odoo19', { kind: 'client', tenant_id: TENANT })],
-  ['sys_norte0000000', sys('norte', { kind: 'mfw' })],
-  ['sys_avocat000000', sys('avocat', { kind: 'mfw' })],
-  ['sys_sur000000000', sys('sur', { kind: 'mfw' })],
-  ['sys_ajeno0000000', sys('generic_webhook', { kind: 'client', tenant_id: 'tn_otro-cliente' })],
-  ['sys_odooajeno000', sys('odoo19', { kind: 'client', tenant_id: 'tn_otro-cliente' })],
+  ['sys_odoo00000000', sys('odoo-19', { customer_id: MFW, tenant_id: TENANT })],
+  ['sys_norte0000000', sys('norte', mfw)],
+  ['sys_avocat000000', sys('avocat', mfw)],
+  ['sys_sur000000000', sys('sur', mfw)],
+  ['sys_ajeno0000000', sys('webhook', { customer_id: MFW, tenant_id: 'tn_otro-cliente' })],
+  ['sys_odooajeno000', sys('odoo-19', { customer_id: MFW, tenant_id: 'tn_otro-cliente' })],
+  ['sys_otrocliente0', sys('odoo-19', { customer_id: OTHER, tenant_id: null })],
+  ['sys_nortedeotro0', sys('norte', { customer_id: OTHER, tenant_id: null })],
+  ['sys_webhookmfw00', sys('webhook', mfw)],
 ]);
-const ctx = (source = 'sys_odoo00000000') => ({ connection: { tenant_id: TENANT, source_system_id: source }, systems });
+const ctx = (source = 'sys_odoo00000000', customer = MFW, tenant: string | null = TENANT) => ({ connection: { customer_id: customer, tenant_id: tenant, source_system_id: source }, systems });
 const spec = (over: Partial<ConnectionSpec> = {}): ConnectionSpec =>
   connectionSpecSchema.parse({
     objects: ['material', 'proveedor'],
@@ -52,7 +59,7 @@ describe('validación estructural de una versión', () => {
   });
 
   it('Sur, WM Suite y Manglai son solo de provisión: no pueden ser destino de datos (ADR 0024)', () => {
-    for (const t of ['sur', 'wm_suite', 'manglai'] as const) expect(isDataTarget(t)).toBe(false);
+    for (const t of ['sur', 'wm-suite', 'manglai'] as const) expect(isDataTarget(t)).toBe(false);
     const s = spec({ targets: [{ target_id: 'sur', system_id: 'sys_sur000000000', objects: [{ entity: 'material', fields: ['codigo'], filters: [], mapping: [] }], returns: [] }] });
     expect(codes(s)).toContain('solo_provision');
   });
@@ -61,6 +68,19 @@ describe('validación estructural de una versión', () => {
     const s = spec({ targets: [{ target_id: 'fuera', system_id: 'sys_ajeno0000000', objects: [{ entity: 'material', fields: ['codigo'], filters: [], mapping: [] }], returns: [] }] });
     expect(codes(s)).toContain('destino_ajeno');
     expect(codes(spec(), ctx('sys_odooajeno000'))).toContain('origen_ajeno');
+  });
+
+  it('un cliente no usa sistemas de otro cliente, ni los productos de MobilityForWork aunque los registre (C9)', () => {
+    // Otro cliente con su propio Odoo: Norte y Avocat de MobilityForWork le son ajenos.
+    expect(codes(spec(), ctx('sys_otrocliente0', OTHER, null))).toContain('destino_ajeno');
+    // Y un Norte a su nombre tampoco vale: el catálogo no se lo enseña.
+    const own = spec({ targets: [{ target_id: 'norte', system_id: 'sys_nortedeotro0', objects: [{ entity: 'material', fields: ['codigo'], filters: [], mapping: [] }], returns: [] }] });
+    expect(codes(own, ctx('sys_otrocliente0', OTHER, null))).toContain('destino_ajeno');
+  });
+
+  it('un sistema que aún no está disponible (PLANNED o WAITING_API) cabe en un borrador, pero no se publica', () => {
+    const s = spec({ targets: [{ target_id: 'webhook', system_id: 'sys_webhookmfw00', objects: [{ entity: 'material', fields: ['codigo'], filters: [], mapping: [] }], returns: [] }] });
+    expect(codes(s)).toContain('sistema_no_disponible');
   });
 
   it('el contrato, los filtros y el mapping solo usan campos del modelo canónico', () => {
@@ -123,16 +143,20 @@ describe('catálogo y permisos', () => {
     }
   });
   it('el webhook genérico solo acepta https, también en local', () => {
-    expect(CONNECTOR_TYPES.generic_webhook.config(true).safeParse({ url: 'http://127.0.0.1:9000' }).success).toBe(false);
+    expect(CONNECTOR_TYPES.webhook.config(true).safeParse({ url: 'http://127.0.0.1:9000' }).success).toBe(false);
     expect(CONNECTOR_TYPES.norte.config(true).safeParse({ url: 'http://127.0.0.1:9000' }).success).toBe(true);
     expect(CONNECTOR_TYPES.norte.config(false).safeParse({ url: 'http://norte.example' }).success).toBe(false);
   });
-  it('solo mfw_admin edita y publica; el operador solo opera destinos; client_admin y viewer nada', () => {
+  it('solo customer_admin edita y publica; el operador solo opera destinos; viewer, portal y plataforma nada', () => {
     expect(CONFIG_PERMISSIONS).toEqual({
-      'sistemas.gestionar': ['mfw_admin'],
-      'conexiones.editar': ['mfw_admin'],
-      'conexiones.publicar': ['mfw_admin'],
-      'conexiones.operar': ['mfw_admin', 'mfw_operator'],
+      'sistemas.gestionar': ['customer_admin'],
+      'conexiones.editar': ['customer_admin'],
+      'conexiones.publicar': ['customer_admin'],
+      'conexiones.operar': ['customer_admin', 'customer_operator'],
     });
+  });
+  it('todo tipo de conector tiene su ficha en el catálogo compartido, y toda ficha con plugin tiene su tipo', () => {
+    for (const id of Object.keys(CONNECTOR_TYPES)) expect(CATALOG.some((e) => e.type === id), id).toBe(true);
+    for (const e of CATALOG.filter((x) => x.plugin)) expect(Object.keys(CONNECTOR_TYPES), e.type).toContain(e.type);
   });
 });

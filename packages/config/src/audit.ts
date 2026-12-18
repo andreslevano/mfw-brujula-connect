@@ -13,6 +13,8 @@ export const configChangeSchema = z
     ts: z.iso.datetime({ offset: true }),
     actor: z.string(),
     role: z.string(),
+    /** Cliente dueño de lo que cambió (diseño multicliente §5.2). */
+    customer_id: z.string(),
     object_type: z.enum(['sistema', 'conexion', 'destino']),
     object_id: z.string(),
     tenant_id: z.string().nullable(),
@@ -29,7 +31,7 @@ export type ConfigChange = z.infer<typeof configChangeSchema>;
 export interface ConfigAuditStore {
   record(row: ConfigChange): Promise<void>;
   /** De más reciente a más antigua. */
-  query(q: { objectId?: string; tenantId?: string; limit?: number }): Promise<ConfigChange[]>;
+  query(q: { customerId: string; objectId?: string; tenantId?: string; limit?: number }): Promise<ConfigChange[]>;
 }
 
 const SENSITIVE = /(password|token|api_?key|client_secret|secret_value)$/i;
@@ -72,7 +74,7 @@ export class MemoryConfigAuditStore implements ConfigAuditStore {
   async record(row: ConfigChange): Promise<void> {
     this.rows.push(configChangeSchema.parse(row));
   }
-  async query(q: { objectId?: string; tenantId?: string; limit?: number }): Promise<ConfigChange[]> {
+  async query(q: { customerId: string; objectId?: string; tenantId?: string; limit?: number }): Promise<ConfigChange[]> {
     return filter(this.rows, q);
   }
 }
@@ -84,16 +86,16 @@ export class FileConfigAuditStore implements ConfigAuditStore {
     await mkdir(dirname(this.path), { recursive: true });
     await appendFile(this.path, `${JSON.stringify(configChangeSchema.parse(row))}\n`);
   }
-  async query(q: { objectId?: string; tenantId?: string; limit?: number }): Promise<ConfigChange[]> {
+  async query(q: { customerId: string; objectId?: string; tenantId?: string; limit?: number }): Promise<ConfigChange[]> {
     const text = await readFile(this.path, 'utf8').catch(() => '');
     return filter(text.split('\n').filter(Boolean).map((l) => configChangeSchema.parse(JSON.parse(l))), q);
   }
 }
 
-function filter(rows: ConfigChange[], q: { objectId?: string; tenantId?: string; limit?: number }): ConfigChange[] {
+function filter(rows: ConfigChange[], q: { customerId: string; objectId?: string; tenantId?: string; limit?: number }): ConfigChange[] {
   return rows
     .map((r, i) => ({ r, i }))
-    .filter(({ r }) => (!q.objectId || r.object_id === q.objectId) && (!q.tenantId || r.tenant_id === q.tenantId))
+    .filter(({ r }) => r.customer_id === q.customerId && (!q.objectId || r.object_id === q.objectId) && (!q.tenantId || r.tenant_id === q.tenantId))
     .sort((a, b) => (a.r.ts === b.r.ts ? b.i - a.i : a.r.ts < b.r.ts ? 1 : -1))
     .slice(0, q.limit ?? 200)
     .map(({ r }) => r);
@@ -107,9 +109,10 @@ export class BigQueryConfigAuditStore implements ConfigAuditStore {
   async record(row: ConfigChange): Promise<void> {
     await this.bq.dataset('audit').table('config_changes').insert([configChangeSchema.parse(row)]);
   }
-  async query(q: { objectId?: string; tenantId?: string; limit?: number }): Promise<ConfigChange[]> {
-    const where = ['ts >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 730 DAY)'];
-    const params: Record<string, unknown> = { limit: Math.min(q.limit ?? 200, 5_000) };
+  async query(q: { customerId: string; objectId?: string; tenantId?: string; limit?: number }): Promise<ConfigChange[]> {
+    // Siempre filtrado por cliente: la consulta no puede devolver lo de otro.
+    const where = ['ts >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 730 DAY)', 'customer_id = @customerId'];
+    const params: Record<string, unknown> = { limit: Math.min(q.limit ?? 200, 5_000), customerId: q.customerId };
     if (q.objectId) {
       where.push('object_id = @objectId');
       params.objectId = q.objectId;

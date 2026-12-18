@@ -1,21 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import type { CollectionReference, DocumentData, Firestore, FirestoreDataConverter, Transaction } from '@google-cloud/firestore';
-import { BrujulaError, type Role } from '@brujula/shared';
+import { BrujulaError, MFW_CUSTOMER_ID, type Role } from '@brujula/shared';
 import type { z } from 'zod';
 import { diff, shaOf, stableJson, type ConfigAuditStore } from './audit.js';
-import { typeMeta, type ConnectorTypeId } from './catalog.js';
+import { typeMeta, usableBy, type ConnectorTypeId } from './catalog.js';
 import {
   configEpochSchema,
   connectionSchema,
   connectionSpecSchema,
-  ownerSchema,
   systemSchema,
   targetStateSchema,
   versionSchema,
   type Connection,
   type ConnectionSpec,
   type Finding,
-  type Owner,
   type System,
   type TargetState,
   type Version,
@@ -23,21 +21,23 @@ import {
 import { hasErrors, validateSpec, type ExtraCheck } from './validate.js';
 
 /**
- * Quién puede hacer qué con la configuración (docs/diseno/DS-Y-CONEXIONES.md §2.6).
+ * Quién puede hacer qué con la configuración de su cliente (diseño multicliente §3 y §6.2).
  * La consola lo comprueba antes de llamar; el servicio lo vuelve a comprobar con el rol que recibe.
- * `client_admin` no tiene acceso a la configuración de conexiones en la v1.
+ * Ni el portal ni la plataforma tocan la configuración de un cliente.
  */
 export const CONFIG_PERMISSIONS = {
-  'sistemas.gestionar': ['mfw_admin'],
-  'conexiones.editar': ['mfw_admin'],
-  'conexiones.publicar': ['mfw_admin'],
-  'conexiones.operar': ['mfw_admin', 'mfw_operator'],
+  'sistemas.gestionar': ['customer_admin'],
+  'conexiones.editar': ['customer_admin'],
+  'conexiones.publicar': ['customer_admin'],
+  'conexiones.operar': ['customer_admin', 'customer_operator'],
 } as const satisfies Record<string, readonly Role[]>;
 export type ConfigPermission = keyof typeof CONFIG_PERMISSIONS;
 
 export interface Actor {
   email: string;
   role: Role;
+  /** Cliente de la sesión. Todo lo que el actor crea es suyo, y nada de otro cliente existe para él. */
+  customerId: string;
 }
 
 export interface ConfigServiceDeps {
@@ -83,8 +83,22 @@ export class ConfigService {
   targets(connectionId: string): CollectionReference<TargetState> {
     return this.connections.doc(connectionId).collection('targets').withConverter(converter(targetStateSchema));
   }
-  private epochRef(tenantId: string) {
-    return this.d.fs.collection('config_epoch').doc(tenantId).withConverter(converter(configEpochSchema));
+  /** Una época por cliente final, o por cliente si la conexión es suya. */
+  private epochRef(c: Pick<Connection, 'customer_id' | 'tenant_id'>) {
+    return this.d.fs.collection('config_epoch').doc(c.tenant_id ?? c.customer_id).withConverter(converter(configEpochSchema));
+  }
+
+  /** Lo de otro cliente responde como si no existiera. */
+  private own<T extends { customer_id: string } | { owner: { customer_id: string } }>(value: T | undefined, actor: Actor, what: string): T {
+    const owner = value ? ('owner' in value ? value.owner.customer_id : value.customer_id) : null;
+    if (!value || owner !== actor.customerId) throw notFound(what);
+    return value;
+  }
+
+  /** El cliente final tiene que ser del cliente de la sesión. Los documentos antiguos sin cliente son de MobilityForWork. */
+  private async ownTenant(tenantId: string, actor: Actor): Promise<void> {
+    const t = (await this.d.fs.collection('tenants').doc(tenantId).get()).data() as { customer_id?: string } | undefined;
+    if (!t || (t.customer_id ?? MFW_CUSTOMER_ID) !== actor.customerId) throw notFound('El cliente final');
   }
 
   private authorize(actor: Actor, permission: ConfigPermission): void {
@@ -103,6 +117,7 @@ export class ConfigService {
       ts: this.now().toISOString(),
       actor: actor.email,
       role: actor.role,
+      customer_id: actor.customerId,
       ...row,
       before_sha256: shaOf(before),
       after_sha256: shaOf(after),
@@ -118,16 +133,19 @@ export class ConfigService {
   }
 
   async createSystem(
-    input: { type: ConnectorTypeId; name: string; owner: Owner; config: unknown },
+    input: { type: ConnectorTypeId; name: string; tenant_id?: string | null; config: unknown },
     actor: Actor,
   ): Promise<{ id: string; system: System }> {
     this.authorize(actor, 'sistemas.gestionar');
+    if (!usableBy(input.type, actor.customerId)) throw invalid('Ese sistema no está disponible para tu empresa');
+    const tenantId = input.tenant_id ?? null;
+    if (tenantId) await this.ownTenant(tenantId, actor);
     const meta = typeMeta(input.type);
     const ts = this.now().toISOString();
     const system = systemSchema.parse({
       type: input.type,
       name: input.name,
-      owner: ownerSchema.parse(input.owner),
+      owner: { customer_id: actor.customerId, tenant_id: tenantId },
       config: this.parseConfig(input.type, input.config),
       auth: { method: meta.auth[0], secret_ref: null },
       status: 'activo',
@@ -139,7 +157,7 @@ export class ConfigService {
     });
     const id = newId('sys');
     await this.systems.doc(id).create(system);
-    await this.audit(actor, { object_type: 'sistema', object_id: id, tenant_id: ownerTenant(system.owner), version: null, action: 'crear' }, null, system);
+    await this.audit(actor, { object_type: 'sistema', object_id: id, tenant_id: system.owner.tenant_id, version: null, action: 'crear' }, null, system);
     return { id, system };
   }
 
@@ -153,8 +171,7 @@ export class ConfigService {
     this.authorize(actor, 'sistemas.gestionar');
     const ref = this.systems.doc(id);
     const { before, after } = await this.d.fs.runTransaction(async (tx) => {
-      const before = (await tx.get(ref)).data();
-      if (!before) throw notFound('El sistema');
+      const before = this.own((await tx.get(ref)).data(), actor, 'El sistema');
       if (before.rev !== expectedRev) throw conflict();
       const after = systemSchema.parse({
         ...before,
@@ -168,21 +185,23 @@ export class ConfigService {
       tx.set(ref, after);
       return { before, after };
     });
-    await this.audit(actor, { object_type: 'sistema', object_id: id, tenant_id: ownerTenant(after.owner), version: null, action: 'editar' }, strip(before), strip(after));
+    await this.audit(actor, { object_type: 'sistema', object_id: id, tenant_id: after.owner.tenant_id, version: null, action: 'editar' }, strip(before), strip(after));
     return after;
   }
 
   // ── Conexiones y versiones ──────────────────────────────────────────────────────────────────
-  async createConnection(input: { tenant_id: string; name: string; source_system_id: string; spec?: ConnectionSpec }, actor: Actor): Promise<{ id: string }> {
+  async createConnection(input: { tenant_id?: string | null; name: string; source_system_id: string; spec?: ConnectionSpec }, actor: Actor): Promise<{ id: string }> {
     this.authorize(actor, 'conexiones.editar');
-    const source = (await this.systems.doc(input.source_system_id).get()).data();
-    if (!source) throw notFound('El sistema de origen');
-    if (source.owner.kind !== 'client' || source.owner.tenant_id !== input.tenant_id) throw invalid('El origen tiene que ser un sistema de este cliente');
+    const tenantId = input.tenant_id ?? null;
+    if (tenantId) await this.ownTenant(tenantId, actor);
+    const source = this.own((await this.systems.doc(input.source_system_id).get()).data(), actor, 'El sistema de origen');
+    if (source.owner.tenant_id !== tenantId) throw invalid('El origen tiene que ser un sistema de esta conexión');
     const ts = this.now().toISOString();
     const id = newId('con');
     const spec = connectionSpecSchema.parse(input.spec ?? { objects: [], trigger: { kind: 'webhook' }, targets: [] });
     const connection = connectionSchema.parse({
-      tenant_id: input.tenant_id,
+      customer_id: actor.customerId,
+      tenant_id: tenantId,
       name: input.name,
       source_system_id: input.source_system_id,
       published_version: null,
@@ -201,7 +220,7 @@ export class ConfigService {
     batch.create(this.connections.doc(id), connection);
     batch.create(this.versions(id).doc('1'), version);
     await batch.commit();
-    await this.audit(actor, { object_type: 'conexion', object_id: id, tenant_id: input.tenant_id, version: 1, action: 'crear' }, null, { ...connection, spec });
+    await this.audit(actor, { object_type: 'conexion', object_id: id, tenant_id: tenantId, version: 1, action: 'crear' }, null, { ...connection, spec });
     return { id };
   }
 
@@ -220,9 +239,8 @@ export class ConfigService {
     });
   }
 
-  private async locked(tx: Transaction, connectionId: string, expectedRev: number): Promise<Connection> {
-    const c = (await tx.get(this.connections.doc(connectionId))).data();
-    if (!c) throw notFound('La conexión');
+  private async locked(tx: Transaction, connectionId: string, expectedRev: number, actor: Actor): Promise<Connection> {
+    const c = this.own((await tx.get(this.connections.doc(connectionId))).data(), actor, 'La conexión');
     if (c.rev !== expectedRev) throw conflict();
     return c;
   }
@@ -240,7 +258,7 @@ export class ConfigService {
     const spec = connectionSpecSchema.parse(specInput);
     const ts = this.now().toISOString();
     const result = await this.d.fs.runTransaction(async (tx) => {
-      const c = await this.locked(tx, connectionId, expectedRev);
+      const c = await this.locked(tx, connectionId, expectedRev, actor);
       const draftRef = c.draft_version ? this.versions(connectionId).doc(String(c.draft_version)) : null;
       const before = draftRef ? (await tx.get(draftRef)).data() : undefined;
       const n = c.draft_version ?? c.last_version + 1;
@@ -264,8 +282,7 @@ export class ConfigService {
   /** Valida el borrador. Con errores sigue en borrador; sin errores pasa a `validada` y queda congelado por su hash. */
   async validate(connectionId: string, expectedRev: number, actor: Actor): Promise<{ ok: boolean; findings: Finding[]; rev: number }> {
     this.authorize(actor, 'conexiones.editar');
-    const c = (await this.connections.doc(connectionId).get()).data();
-    if (!c) throw notFound('La conexión');
+    const c = this.own((await this.connections.doc(connectionId).get()).data(), actor, 'La conexión');
     if (c.rev !== expectedRev) throw conflict();
     if (!c.draft_version) throw invalid('No hay ningún borrador que validar');
     const draft = (await this.versions(connectionId).doc(String(c.draft_version)).get()).data();
@@ -281,7 +298,7 @@ export class ConfigService {
     const ts = this.now().toISOString();
 
     const rev = await this.d.fs.runTransaction(async (tx) => {
-      const current = await this.locked(tx, connectionId, expectedRev);
+      const current = await this.locked(tx, connectionId, expectedRev, actor);
       const ref = this.versions(connectionId).doc(String(draft.n));
       const v = (await tx.get(ref)).data();
       // Si el borrador cambió mientras se validaba, el resultado no vale.
@@ -314,7 +331,7 @@ export class ConfigService {
     this.authorize(actor, 'conexiones.publicar');
     const ts = this.now().toISOString();
     const r = await this.d.fs.runTransaction(async (tx) => {
-      const c = await this.locked(tx, connectionId, expectedRev);
+      const c = await this.locked(tx, connectionId, expectedRev, actor);
       if (!c.draft_version) throw invalid('No hay ningún borrador que publicar');
       if (c.status === 'desactivada') throw invalid('La conexión está desactivada');
       const draftRef = this.versions(connectionId).doc(String(c.draft_version));
@@ -325,7 +342,7 @@ export class ConfigService {
       }
       const prevRef = c.published_version ? this.versions(connectionId).doc(String(c.published_version)) : null;
       const prev = prevRef ? (await tx.get(prevRef)).data() : undefined;
-      const epoch = (await tx.get(this.epochRef(c.tenant_id))).data();
+      const epoch = (await tx.get(this.epochRef(c))).data();
 
       if (prevRef && prev) tx.set(prevRef, versionSchema.parse({ ...prev, state: 'sustituida', updated_at: ts, updated_by: actor.email }));
       tx.set(draftRef, versionSchema.parse({ ...draft, state: 'publicada', published: { at: ts, by: actor.email }, updated_at: ts, updated_by: actor.email }));
@@ -336,7 +353,7 @@ export class ConfigService {
         status: 'publicada',
       });
       tx.set(this.connections.doc(connectionId), next);
-      tx.set(this.epochRef(c.tenant_id), { epoch: (epoch?.epoch ?? 0) + 1, updated_at: ts });
+      tx.set(this.epochRef(c), { epoch: (epoch?.epoch ?? 0) + 1, updated_at: ts });
       return { c, n: draft.n, before: prev?.spec ?? null, after: draft.spec, rev: next.rev };
     });
     await this.audit(actor, { object_type: 'conexion', object_id: connectionId, tenant_id: r.c.tenant_id, version: r.n, action: 'publicar' }, r.before, r.after);
@@ -348,7 +365,7 @@ export class ConfigService {
     this.authorize(actor, 'conexiones.publicar');
     const ts = this.now().toISOString();
     const r = await this.d.fs.runTransaction(async (tx) => {
-      const c = await this.locked(tx, connectionId, expectedRev);
+      const c = await this.locked(tx, connectionId, expectedRev, actor);
       const history = c.publish_history;
       const current = history.at(-1);
       const target = history.at(-2);
@@ -356,13 +373,13 @@ export class ConfigService {
       const curRef = this.versions(connectionId).doc(String(current));
       const tgtRef = this.versions(connectionId).doc(String(target));
       const [cur, tgt] = [(await tx.get(curRef)).data(), (await tx.get(tgtRef)).data()];
-      const epoch = (await tx.get(this.epochRef(c.tenant_id))).data();
+      const epoch = (await tx.get(this.epochRef(c))).data();
       if (!cur || !tgt) throw notFound('La versión');
       tx.set(curRef, versionSchema.parse({ ...cur, state: 'sustituida', updated_at: ts, updated_by: actor.email }));
       tx.set(tgtRef, versionSchema.parse({ ...tgt, state: 'publicada', published: { at: ts, by: actor.email }, updated_at: ts, updated_by: actor.email }));
       const next = this.bump(c, actor, { published_version: target, publish_history: history.slice(0, -1) });
       tx.set(this.connections.doc(connectionId), next);
-      tx.set(this.epochRef(c.tenant_id), { epoch: (epoch?.epoch ?? 0) + 1, updated_at: ts });
+      tx.set(this.epochRef(c), { epoch: (epoch?.epoch ?? 0) + 1, updated_at: ts });
       return { c, n: target, before: cur.spec, after: tgt.spec, rev: next.rev };
     });
     await this.audit(actor, { object_type: 'conexion', object_id: connectionId, tenant_id: r.c.tenant_id, version: r.n, action: 'rollback' }, r.before, r.after);
@@ -373,12 +390,12 @@ export class ConfigService {
   async setConnectionActive(connectionId: string, active: boolean, expectedRev: number, actor: Actor): Promise<{ rev: number }> {
     this.authorize(actor, 'conexiones.publicar');
     const r = await this.d.fs.runTransaction(async (tx) => {
-      const c = await this.locked(tx, connectionId, expectedRev);
-      const epoch = (await tx.get(this.epochRef(c.tenant_id))).data();
+      const c = await this.locked(tx, connectionId, expectedRev, actor);
+      const epoch = (await tx.get(this.epochRef(c))).data();
       const status: Connection['status'] = active ? (c.published_version ? 'publicada' : 'borrador') : 'desactivada';
       const next = this.bump(c, actor, { status });
       tx.set(this.connections.doc(connectionId), next);
-      tx.set(this.epochRef(c.tenant_id), { epoch: (epoch?.epoch ?? 0) + 1, updated_at: this.now().toISOString() });
+      tx.set(this.epochRef(c), { epoch: (epoch?.epoch ?? 0) + 1, updated_at: this.now().toISOString() });
       return { c, next };
     });
     await this.audit(
@@ -393,8 +410,7 @@ export class ConfigService {
   /** Activa o desactiva un destino de la versión publicada. Es estado de ejecución: no crea versión. */
   async setTargetEnabled(connectionId: string, targetId: string, enabled: boolean, actor: Actor): Promise<TargetState> {
     this.authorize(actor, 'conexiones.operar');
-    const c = (await this.connections.doc(connectionId).get()).data();
-    if (!c) throw notFound('La conexión');
+    const c = this.own((await this.connections.doc(connectionId).get()).data(), actor, 'La conexión');
     if (!c.published_version) throw invalid('La conexión no tiene versión publicada');
     const v = (await this.versions(connectionId).doc(String(c.published_version)).get()).data();
     if (!v?.spec.targets.some((t) => t.target_id === targetId)) throw notFound('El destino');
@@ -402,9 +418,9 @@ export class ConfigService {
     const state = targetStateSchema.parse({ enabled, changed_by: actor.email, changed_at: this.now().toISOString() });
     const before = await this.d.fs.runTransaction(async (tx) => {
       const prev = (await tx.get(ref)).data();
-      const epoch = (await tx.get(this.epochRef(c.tenant_id))).data();
+      const epoch = (await tx.get(this.epochRef(c))).data();
       tx.set(ref, state);
-      tx.set(this.epochRef(c.tenant_id), { epoch: (epoch?.epoch ?? 0) + 1, updated_at: state.changed_at });
+      tx.set(this.epochRef(c), { epoch: (epoch?.epoch ?? 0) + 1, updated_at: state.changed_at });
       return prev;
     });
     await this.audit(
@@ -417,7 +433,6 @@ export class ConfigService {
   }
 }
 
-const ownerTenant = (o: Owner): string | null => (o.kind === 'client' ? o.tenant_id : null);
 /** Sin `rev` ni marcas de tiempo, para que el diff muestre solo lo que cambió de verdad. */
 const strip = (s: System): Record<string, unknown> => {
   const { rev: _rev, updated_at: _u, updated_by: _b, ...rest } = s;

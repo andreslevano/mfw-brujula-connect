@@ -137,11 +137,11 @@ tenants/{tenantId}
   initial_load/{runId}/batches  cursor, recuentos, informe
 quarantine/{id}  parked/{id}  mappings/{tenant}_{objeto}_{producto}  tasks/{id}
 record_state/{id}  writeback_state/{id}                  técnicas (ADR 0017)
-systems/{sysId}                  sistema: tipo, dueño, config y referencia al secreto (ADR 0021)
-connections/{conId}              origen, versión publicada, historial, rev
+systems/{sysId}                  sistema: tipo, dueño {customer_id, tenant_id|null}, config y referencia al secreto
+connections/{conId}              customer_id, tenant_id|null, origen, versión publicada, historial, rev
   versions/{n}                   borrador | validada | publicada | sustituida
   targets/{targetId}             destino activo o no (estado de ejecución)
-config_epoch/{tenantId}          sube al publicar: invalida cachés
+config_epoch/{tenantId o customerId}  sube al publicar: invalida cachés
 processed_events/{consumidor}__{evento}  nonces/{id}     con TTL
 customers/{cus}
   members/{uid}                 rol y estado de cada persona del cliente

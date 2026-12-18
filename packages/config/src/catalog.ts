@@ -1,10 +1,14 @@
 import { ENTITIES, MASTER_ENTITIES, type Entity } from '@brujula/canonical-model';
+import { CATALOG, visibleTo, type CatalogEntry } from '@brujula/shared/catalog';
 import { z } from 'zod';
 
 /**
  * Catálogo de tipos de conector (ADR 0021 y 0024): qué papel puede tener cada tipo, qué objetos admite y qué
  * configuración pide. Es metadato; la implementación de cada tipo (lectura, entrega, prueba) es un plugin de
  * `@brujula/connectors` que se registra con el mismo `id`. Un tipo nuevo es código; un sistema nuevo, solo datos.
+ *
+ * Los ids son los `type` del catálogo de `@brujula/shared/catalog`, que dice el estado (LIVE, WAITING_API, PLANNED) y
+ * qué clientes ven cada ficha: un test comprueba que todo tipo de aquí tiene su ficha.
  */
 export const AUTH_METHODS = ['api_key', 'oauth_client_credentials', 'hmac', 'ninguna'] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
@@ -35,8 +39,8 @@ const none = (_allowHttp: boolean): z.ZodType<Record<string, unknown>> => z.stri
 const PROVISION_ONLY = 'Sin API de datos. Cuando exponga un endpoint, se conecta con un webhook firmado.';
 
 export const CONNECTOR_TYPES = {
-  odoo19: {
-    id: 'odoo19',
+  'odoo-19': {
+    id: 'odoo-19',
     label: 'Odoo 19 (JSON-2)',
     roles: ['source'],
     auth: ['api_key'],
@@ -59,8 +63,8 @@ export const CONNECTOR_TYPES = {
     entities: { read: [], deliver: ['cliente', 'proveedor', 'material', 'bom'], returns: ['huella'] },
     config: (h) => z.strictObject({ url: endpointUrl(h) }),
   },
-  generic_webhook: {
-    id: 'generic_webhook',
+  webhook: {
+    id: 'webhook',
     label: 'Webhook firmado',
     roles: ['target'],
     auth: ['hmac'],
@@ -68,7 +72,7 @@ export const CONNECTOR_TYPES = {
     config: (_allowHttp: boolean) => z.strictObject({ url: endpointUrl(false), batch_size: z.number().int().min(1).max(200).default(50) }),
   },
   sur: { id: 'sur', label: 'Sur', roles: ['provision'], auth: ['ninguna'], entities: { read: [], deliver: [], returns: [] }, note: PROVISION_ONLY, config: none },
-  wm_suite: { id: 'wm_suite', label: 'WM Suite', roles: ['provision'], auth: ['ninguna'], entities: { read: [], deliver: [], returns: [] }, note: PROVISION_ONLY, config: none },
+  'wm-suite': { id: 'wm-suite', label: 'WM Suite', roles: ['provision'], auth: ['ninguna'], entities: { read: [], deliver: [], returns: [] }, note: PROVISION_ONLY, config: none },
   manglai: { id: 'manglai', label: 'Manglai', roles: ['provision'], auth: ['ninguna'], entities: { read: [], deliver: [], returns: [] }, note: PROVISION_ONLY, config: none },
 } as const satisfies Record<string, ConnectorTypeMeta>;
 
@@ -87,3 +91,16 @@ export const isDataTarget = (t: ConnectorTypeId): boolean => (typeMeta(t).roles 
 export const isSource = (t: ConnectorTypeId): boolean => (typeMeta(t).roles as readonly string[]).includes('source');
 
 export { ENTITIES };
+
+/** Ficha del catálogo de un tipo: estado y a quién se le muestra. */
+export const catalogEntry = (t: ConnectorTypeId): CatalogEntry | undefined => CATALOG.find((e) => e.type === t);
+/** Lo puede usar este cliente (C9): los productos de MobilityForWork, solo MobilityForWork. */
+export const usableBy = (t: ConnectorTypeId, customerId: string): boolean => {
+  const e = catalogEntry(t);
+  return !!e && visibleTo(e, customerId);
+};
+/** Se puede publicar una conexión con él: LIVE y con plugin. PLANNED y WAITING_API solo en borrador. */
+export const publishable = (t: ConnectorTypeId): boolean => {
+  const e = catalogEntry(t);
+  return !!e && e.status === 'LIVE' && e.plugin;
+};

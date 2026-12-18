@@ -10,10 +10,15 @@ import {
 
 // Ciclo de vida de la configuración contra el emulador de Firestore (demo-brujula).
 const fs = new Firestore({ projectId: 'demo-brujula' });
-const admin: Actor = { email: 'test-only-admin@mfw.example', role: 'mfw_admin' };
-const operator: Actor = { email: 'test-only-operador@mfw.example', role: 'mfw_operator' };
-const viewer: Actor = { email: 'test-only-auditor@mfw.example', role: 'mfw_viewer' };
-const client: Actor = { email: 'test-only-cliente@cliente.example', role: 'client_admin' };
+const MFW = 'cus_mobilityforwork';
+const OTHER = 'cus_test-only-otro-config';
+const admin: Actor = { email: 'test-only-admin@mfw.example', role: 'customer_admin', customerId: MFW };
+const operator: Actor = { email: 'test-only-operador@mfw.example', role: 'customer_operator', customerId: MFW };
+const viewer: Actor = { email: 'test-only-auditor@mfw.example', role: 'customer_viewer', customerId: MFW };
+const client: Actor = { email: 'test-only-cliente@cliente.example', role: 'end_client_admin', customerId: MFW };
+const owner: Actor = { email: 'test-only-propietario@plataforma.example', role: 'platform_owner', customerId: MFW };
+/** Administrador de otro cliente: para él, lo de MobilityForWork no existe. */
+const otherAdmin: Actor = { email: 'test-only-admin@otro.example', role: 'customer_admin', customerId: OTHER };
 
 let audit: MemoryConfigAuditStore;
 let svc: ConfigService;
@@ -31,9 +36,9 @@ const spec = (sys: { odoo: string; norte: string; avocat: string }, fields = ['c
 });
 
 async function setup(): Promise<{ id: string; sys: { odoo: string; norte: string; avocat: string } }> {
-  const odoo = (await svc.createSystem({ type: 'odoo19', name: 'Odoo cliente', owner: { kind: 'client', tenant_id: tenant }, config: { url: 'http://127.0.0.1:9001', service_user: 'brujula' } }, admin)).id;
-  const norte = (await svc.createSystem({ type: 'norte', name: 'Norte', owner: { kind: 'mfw' }, config: { url: 'http://127.0.0.1:9002' } }, admin)).id;
-  const avocat = (await svc.createSystem({ type: 'avocat', name: 'Avocat', owner: { kind: 'mfw' }, config: { url: 'http://127.0.0.1:9003' } }, admin)).id;
+  const odoo = (await svc.createSystem({ type: 'odoo-19', name: 'Odoo cliente', tenant_id: tenant, config: { url: 'http://127.0.0.1:9001', service_user: 'brujula' } }, admin)).id;
+  const norte = (await svc.createSystem({ type: 'norte', name: 'Norte', config: { url: 'http://127.0.0.1:9002' } }, admin)).id;
+  const avocat = (await svc.createSystem({ type: 'avocat', name: 'Avocat', config: { url: 'http://127.0.0.1:9003' } }, admin)).id;
   const sys = { odoo, norte, avocat };
   const { id } = await svc.createConnection({ tenant_id: tenant, name: 'Odoo → productos', source_system_id: odoo, spec: spec(sys) }, admin);
   return { id, sys };
@@ -47,11 +52,13 @@ async function publishDraft(id: string): Promise<number> {
   return (await svc.publish(id, v.rev, admin)).version;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   audit = new MemoryConfigAuditStore();
   svc = new ConfigService({ fs, audit, allowHttp: true });
   reader = new PublishedConfigReader(fs);
   tenant = `tn_config-${Date.now().toString(36)}-${seq++}`;
+  // Solo lo que la comprobación de dueño necesita: el cliente final es de MobilityForWork.
+  await fs.collection('tenants').doc(tenant).set({ customer_id: MFW, name: 'Cliente final de prueba' });
 });
 
 describe('ciclo de vida de una conexión', () => {
@@ -157,10 +164,10 @@ describe('concurrencia', () => {
 });
 
 describe('permisos', () => {
-  it('mfw_admin crea, edita y publica; operador, auditor y cliente no', async () => {
+  it('customer_admin crea, edita y publica; operador, auditor, portal y plataforma no', async () => {
     const { id, sys } = await setup();
-    for (const who of [operator, viewer, client]) {
-      await expect(svc.createSystem({ type: 'norte', name: 'x', owner: { kind: 'mfw' }, config: { url: 'http://127.0.0.1:9' } }, who)).rejects.toMatchObject({ status: 403 });
+    for (const who of [operator, viewer, client, owner]) {
+      await expect(svc.createSystem({ type: 'norte', name: 'x', config: { url: 'http://127.0.0.1:9' } }, who)).rejects.toMatchObject({ status: 403 });
       await expect(svc.saveDraft(id, spec(sys), await rev(id), who)).rejects.toMatchObject({ status: 403 });
       await expect(svc.validate(id, await rev(id), who)).rejects.toMatchObject({ status: 403 });
       await expect(svc.publish(id, await rev(id), who)).rejects.toMatchObject({ status: 403 });
@@ -173,8 +180,40 @@ describe('permisos', () => {
     await publishDraft(id);
     await svc.setTargetEnabled(id, 'avocat', false, operator);
     expect((await reader.forTenant(tenant))[0]?.disabled_targets).toEqual(['avocat']);
-    for (const who of [viewer, client]) await expect(svc.setTargetEnabled(id, 'avocat', true, who)).rejects.toMatchObject({ status: 403 });
+    for (const who of [viewer, client, owner]) await expect(svc.setTargetEnabled(id, 'avocat', true, who)).rejects.toMatchObject({ status: 403 });
     await expect(svc.setTargetEnabled(id, 'no-existe', true, operator)).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('aislamiento entre clientes', () => {
+  it('el administrador de otro cliente no ve ni toca nada de MobilityForWork: responde como si no existiera', async () => {
+    const { id, sys } = await setup();
+    await publishDraft(id);
+    const notFound = { status: 404 };
+    await expect(svc.saveDraft(id, spec(sys), await rev(id), otherAdmin)).rejects.toMatchObject(notFound);
+    await expect(svc.validate(id, await rev(id), otherAdmin)).rejects.toMatchObject(notFound);
+    await expect(svc.publish(id, await rev(id), otherAdmin)).rejects.toMatchObject(notFound);
+    await expect(svc.rollback(id, await rev(id), otherAdmin)).rejects.toMatchObject(notFound);
+    await expect(svc.setConnectionActive(id, false, await rev(id), otherAdmin)).rejects.toMatchObject(notFound);
+    await expect(svc.updateSystem(sys.odoo, { name: 'robado' }, 0, otherAdmin)).rejects.toMatchObject(notFound);
+    // Ni una conexión suya con un origen de MobilityForWork, ni sistemas en un cliente final ajeno.
+    await expect(svc.createConnection({ name: 'x', source_system_id: sys.odoo }, otherAdmin)).rejects.toMatchObject(notFound);
+    await expect(svc.createSystem({ type: 'odoo-19', name: 'x', tenant_id: tenant, config: { url: 'http://127.0.0.1:9', service_user: 'x' } }, otherAdmin)).rejects.toMatchObject(notFound);
+    expect((await reader.forTenant(tenant))[0]?.version).toBe(1);
+  });
+
+  it('los productos de MobilityForWork no se pueden registrar desde otro cliente (C9)', async () => {
+    for (const type of ['norte', 'avocat', 'sur'] as const) {
+      await expect(svc.createSystem({ type, name: type, config: { url: 'http://127.0.0.1:9' } }, otherAdmin)).rejects.toMatchObject({ status: 400 });
+    }
+    const own = await svc.createSystem({ type: 'odoo-19', name: 'Odoo propio', config: { url: 'http://127.0.0.1:9', service_user: 'x' } }, otherAdmin);
+    expect(own.system.owner).toEqual({ customer_id: OTHER, tenant_id: null });
+  });
+
+  it('la auditoría lleva el cliente, y solo se consulta por cliente', async () => {
+    const { id } = await setup();
+    expect(audit.rows.filter((r) => r.object_id === id).every((r) => r.customer_id === MFW)).toBe(true);
+    expect(await audit.query({ customerId: OTHER, objectId: id })).toEqual([]);
   });
 });
 

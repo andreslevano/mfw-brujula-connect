@@ -1,10 +1,10 @@
 import { entityFields, type Entity } from '@brujula/canonical-model';
-import { canDeliver, canRead, canReturn, isDataTarget, isSource, typeMeta } from './catalog.js';
+import { canDeliver, canRead, canReturn, isDataTarget, isSource, publishable, typeMeta, usableBy } from './catalog.js';
 import type { Connection, ConnectionSpec, Finding, System } from './schema.js';
 
 /** Lo que la validación necesita saber del entorno: los sistemas a los que apunta la versión. */
 export interface ValidationContext {
-  connection: Pick<Connection, 'tenant_id' | 'source_system_id'>;
+  connection: Pick<Connection, 'customer_id' | 'tenant_id' | 'source_system_id'>;
   systems: ReadonlyMap<string, System>;
 }
 
@@ -26,7 +26,11 @@ const f = (code: string, message: string, extra: Partial<Pick<Finding, 'target_i
 /** Validación estructural de una versión. Sin errores, la versión puede pasar a `validada`. */
 export function validateSpec(spec: ConnectionSpec, ctx: ValidationContext): Finding[] {
   const out: Finding[] = [];
-  const tenant = ctx.connection.tenant_id;
+  const { customer_id: customer, tenant_id: tenant } = ctx.connection;
+  /** Disponible para publicar: LIVE y con plugin. PLANNED y WAITING_API se quedan en borrador (diseño §6.1). */
+  const available = (sys: System, at: Partial<Pick<Finding, 'target_id'>>): void => {
+    if (!publishable(sys.type)) out.push(f('sistema_no_disponible', `${typeMeta(sys.type).label} aún no está disponible: la conexión no se puede publicar con él`, at));
+  };
 
   // Origen: existe, está activo, es del cliente y su tipo lee lo que se pide.
   const source = ctx.systems.get(ctx.connection.source_system_id);
@@ -34,9 +38,10 @@ export function validateSpec(spec: ConnectionSpec, ctx: ValidationContext): Find
   else {
     if (source.status !== 'activo') out.push(f('origen_desactivado', `El origen ${source.name} está desactivado`));
     if (!isSource(source.type)) out.push(f('origen_no_valido', `${typeMeta(source.type).label} no puede ser origen`));
-    if (source.owner.kind !== 'client' || source.owner.tenant_id !== tenant) {
-      out.push(f('origen_ajeno', 'El origen tiene que ser un sistema de este cliente'));
+    if (source.owner.customer_id !== customer || source.owner.tenant_id !== tenant || !usableBy(source.type, customer)) {
+      out.push(f('origen_ajeno', 'El origen tiene que ser un sistema de esta conexión'));
     }
+    available(source, {});
     for (const e of spec.objects) if (!canRead(source.type, e)) out.push(f('objeto_no_legible', `${typeMeta(source.type).label} no lee ${e}`, { entity: e }));
   }
 
@@ -62,8 +67,11 @@ export function validateSpec(spec: ConnectionSpec, ctx: ValidationContext): Find
     if (sys.status !== 'activo') out.push(f('destino_desactivado', `${sys.name} está desactivado`, at));
     // ADR 0024: Sur, WM Suite y Manglai son solo de provisión.
     if (!isDataTarget(sys.type)) out.push(f('solo_provision', `${label} es solo de provisión: no recibe datos`, at));
-    // Los datos de un cliente solo van a sistemas de MFW o a sistemas del propio cliente.
-    if (sys.owner.kind === 'client' && sys.owner.tenant_id !== tenant) out.push(f('destino_ajeno', 'El destino es un sistema de otro cliente', at));
+    // Los datos solo van a sistemas del mismo cliente: suyos, o del mismo cliente final de la conexión.
+    if (sys.owner.customer_id !== customer || (sys.owner.tenant_id !== null && sys.owner.tenant_id !== tenant) || !usableBy(sys.type, customer)) {
+      out.push(f('destino_ajeno', 'El destino es un sistema de otro cliente', at));
+    }
+    available(sys, at);
     if (!t.objects.length && !t.returns.length) out.push(f('destino_vacio', 'El destino no recibe ni devuelve nada', at));
 
     const seen = new Set<string>();

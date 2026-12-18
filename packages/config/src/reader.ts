@@ -4,7 +4,8 @@ import { connectionSchema, targetStateSchema, versionSchema, type Connection, ty
 /** Lo que corre de una conexión: su versión publicada y qué destinos están activos. */
 export interface PublishedConnection {
   connection_id: string;
-  tenant_id: string;
+  customer_id: string;
+  tenant_id: string | null;
   source_system_id: string;
   version: number;
   spec: ConnectionSpec;
@@ -48,6 +49,6 @@ export class PublishedConfigReader {
     if (!(v.state === 'publicada' || (allowReplaced && v.state === 'sustituida' && v.published))) return null;
     const targets = await ref.collection('targets').get();
     const disabled = targets.docs.filter((t) => !targetStateSchema.parse(t.data()).enabled).map((t) => t.id);
-    return { connection_id: id, tenant_id: c.tenant_id, source_system_id: c.source_system_id, version: v.n, spec: v.spec, disabled_targets: disabled };
+    return { connection_id: id, customer_id: c.customer_id, tenant_id: c.tenant_id, source_system_id: c.source_system_id, version: v.n, spec: v.spec, disabled_targets: disabled };
   }
 }

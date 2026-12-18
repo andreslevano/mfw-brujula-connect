@@ -34,7 +34,7 @@ resource "google_bigquery_table" "config_changes" {
   table_id            = "config_changes"
   deletion_protection = true
   encryption_configuration { kms_key_name = var.kms_key_id }
-  clustering = ["tenant_id", "object_id"]
+  clustering = ["customer_id", "tenant_id", "object_id"]
   time_partitioning {
     type          = "DAY"
     field         = "ts"
