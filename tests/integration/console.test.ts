@@ -241,6 +241,8 @@ describe('aislamiento entre clientes en la consola', () => {
       }
       expect((await actions.saveDraftAction(null, form({ connection: FOREIGN_CON, rev: '0', spec: '{"objects":[],"trigger":{"kind":"webhook"},"targets":[]}' }))).ok).toBe(false);
       expect(await actions.createConnectionAction(null, form({ name: 'x', source: FOREIGN_SYS }))).toEqual({ ok: false, message: NOT_FOUND });
+      expect(await actions.proposeMappingAction(null, form({ connection: FOREIGN_CON, rev: '0', entity: 'material' }))).toEqual({ ok: false, message: NOT_FOUND });
+      expect(await actions.simulateConnectionAction(null, form({ connection: FOREIGN_CON, entity: 'material' }))).toEqual({ ok: false, message: NOT_FOUND });
       expect((await p.db.fs.collection('connections').doc(FOREIGN_CON).get()).data()).toMatchObject({ rev: 0, status: 'borrador' });
     });
 
@@ -248,6 +250,8 @@ describe('aislamiento entre clientes en la consola', () => {
       await login('customer_operator');
       expect(await actions.publishConnectionAction(null, form({ connection: FOREIGN_CON, rev: '0' }))).toEqual({ ok: false, message: DENIED });
       expect(await actions.saveDraftAction(null, form({ connection: FOREIGN_CON, rev: '0', spec: '{}' }))).toEqual({ ok: false, message: DENIED });
+      expect(await actions.proposeMappingAction(null, form({ connection: FOREIGN_CON, rev: '0', entity: 'material' }))).toEqual({ ok: false, message: DENIED });
+      expect(await actions.simulateConnectionAction(null, form({ connection: FOREIGN_CON, entity: 'material' }))).toEqual({ ok: false, message: DENIED });
       await login('customer_viewer');
       expect(await actions.setTargetEnabledAction(null, form({ connection: FOREIGN_CON, target: 'norte', enabled: 'false' }))).toEqual({ ok: false, message: DENIED });
     });

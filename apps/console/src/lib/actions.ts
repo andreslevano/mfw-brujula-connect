@@ -4,11 +4,13 @@ import { BrujulaError, createCustomer, ensureAccess, isBrujulaError, setCustomer
 import { customerIdSchema, customerRoleSchema, PRODUCTS, tenantIdSchema } from '@brujula/shared/domain';
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
+import { MASTER_ENTITIES, type MasterEntity } from '@brujula/canonical-model';
+import { CATALOG } from '@brujula/shared/catalog';
 import { z, ZodError } from 'zod';
 import { activeAdmins, changeRole, invitationBlocker, removeMember } from './accounts';
 import { INVITABLE_ROLES, Invitations, linkFragment } from './invitations';
 import type { Permission } from './permissions';
-import { getSystem, ownsTenant } from './data';
+import { getConnection, getSystem, ownsTenant } from './data';
 import { isDemo, services } from './server';
 import { SYSTEM_FORMS } from './system-forms';
 import { fmtDateTime, plural } from './format';
@@ -477,10 +479,139 @@ export async function saveDraftAction(_: unknown, form: FormData): Promise<Actio
       throw new BrujulaError('no_valido', 'El borrador no se pudo leer. Recarga la página.', { status: 400 });
     }
     await services().orchestrator.call(revResult, {
-      path: `/internal/config/connections/${id}/draft`, body: { actor: configActor(s), rev: revOf(form), spec },
+      path: `/internal/config/connections/${id}/draft`, body: { actor: configActor(s), rev: revOf(form), spec: signDecisions(spec, s.email) },
     });
     return { message: 'Borrador guardado. Valídalo para poder publicarlo.', href: `/conexiones/${id}` };
   });
+}
+
+/** Quien guarda firma los campos del mapping que ha aprobado o rechazado en el editor (llegan sin `decided_by`). */
+function signDecisions(spec: unknown, email: string): unknown {
+  const parsed = z.looseObject({ targets: z.array(z.looseObject({ objects: z.array(z.looseObject({ mapping: z.array(z.looseObject({})).optional() })) })) }).safeParse(spec);
+  if (!parsed.success) return spec;
+  return {
+    ...parsed.data,
+    targets: parsed.data.targets.map((t) => ({
+      ...t,
+      objects: t.objects.map((o) => ({
+        ...o,
+        mapping: (o.mapping ?? []).map((m) => (m.status !== 'propuesto' && !m.decided_by ? { ...m, decided_by: email } : m)),
+      })),
+    })),
+  };
+}
+
+const masterEntity = z.enum(MASTER_ENTITIES);
+const draftMapping = z.object({ source: z.string(), canonical: z.string(), status: z.string(), confidence: z.number().optional(), decided_by: z.string().nullable().optional() });
+const draftSpec = z.looseObject({
+  targets: z.array(z.looseObject({ system_id: z.string(), target_id: z.string(), objects: z.array(z.looseObject({
+    entity: z.string(), fields: z.array(z.string()), filters: z.array(z.unknown()).default([]), mapping: z.array(draftMapping).default([]),
+  })) })).default([]),
+});
+
+/** La conexión del cliente de la sesión y la versión que se edita (borrador o, si no hay, la publicada). */
+async function editableSpec(s: Scoped, form: FormData) {
+  const id = connectionId.parse(form.get('connection'));
+  const detail = await getConnection(s.customerId, id);
+  if (!detail) throw new ForbiddenError(NOT_FOUND);
+  const c = detail.connection;
+  const base = detail.versions.find((v) => v.n === c.draft_version) ?? detail.versions.find((v) => v.n === c.published_version) ?? null;
+  if (!base) throw new BrujulaError('conflicto', 'Guarda antes un borrador con algún destino.', { status: 409 });
+  return { id, c, spec: draftSpec.parse(base.spec) };
+}
+
+/** Producto de API de un sistema destino del cliente, o `null` si se entrega con tareas manuales. */
+async function apiProductOf(s: Scoped, systemId: string): Promise<'avocat' | 'norte' | null> {
+  const sys = await getSystem(s.customerId, systemId);
+  if (!sys) throw new ForbiddenError(NOT_FOUND);
+  const product = CATALOG.find((e) => e.type === sys.type)?.product;
+  return product === 'avocat' || product === 'norte' ? product : null;
+}
+
+const sampleResult = z.object({
+  samples: z.record(z.string(), z.unknown()),
+  records: z.array(z.object({ source_id: z.number(), key: z.string(), version: z.number(), raw: z.record(z.string(), z.unknown()) })),
+});
+
+/**
+ * Propuestas de la IA para los campos propios (`x_*`) del origen (plan, PR 10). A la IA solo llegan nombres de campo
+ * y ejemplos enmascarados (regla 10). Las seguras entran aprobadas; el resto, propuestas para aprobar en el editor.
+ */
+export async function proposeMappingAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.editar', async (s) => {
+    const { id, c, spec } = await editableSpec(s, form);
+    const entity = masterEntity.parse(form.get('entity'));
+    const objects = spec.targets.flatMap((t) => t.objects.filter((o) => o.entity === entity).map((o) => ({ t, o })));
+    if (!objects.length) throw new BrujulaError('no_valido', 'Ningún destino recibe este objeto todavía.', { status: 400 });
+    const products = [...new Set((await Promise.all(objects.map(({ t }) => apiProductOf(s, t.system_id)))).filter((p) => p !== null))];
+    const { samples } = await services().connector.call(sampleResult, {
+      path: `/internal/systems/${c.source_system_id}/sample`, body: { customer_id: s.customerId, tenant_id: c.tenant_id, entity, limit: 1 },
+    });
+    const taken = objects.flatMap(({ o }) => o.mapping.filter((m) => m.status !== 'rechazado').map((m) => m.canonical));
+    const { proposals } = await services().pipeline.call(
+      z.object({ proposals: z.array(z.object({ source: z.string(), canonical: z.string(), confidence: z.number(), status: z.enum(['aprobado', 'propuesto']) })) }),
+      { path: '/internal/mappings/propose', body: { entity, samples, products, taken } },
+    );
+    if (!proposals.length) return { message: Object.keys(samples).length ? 'La IA no ha encontrado nada nuevo que proponer.' : 'El origen no tiene campos propios (x_) en este objeto.' };
+    const root = (path: string): string => path.split('.')[0] ?? path;
+    const next = {
+      ...spec,
+      targets: spec.targets.map((t) => ({
+        ...t,
+        objects: t.objects.map((o) => {
+          if (o.entity !== entity) return o;
+          const add = proposals
+            .filter((p) => o.fields.includes(root(p.canonical)) && !o.mapping.some((m) => m.source === p.source || m.canonical === p.canonical))
+            .map((p) => ({ ...p, decided_by: p.status === 'aprobado' ? 'sistema' : null }));
+          return { ...o, mapping: [...o.mapping, ...add] };
+        }),
+      })),
+    };
+    await services().orchestrator.call(revResult, {
+      path: `/internal/config/connections/${id}/draft`, body: { actor: configActor(s), rev: revOf(form), spec: next },
+    });
+    const auto = proposals.filter((p) => p.status === 'aprobado').length;
+    return {
+      message: `${plural(proposals.length, 'propuesta', 'propuestas')} de la IA${auto ? `, ${auto} aprobada${auto === 1 ? '' : 's'} por su confianza` : ''}. Revísalas antes de validar.`,
+      href: `/conexiones/${id}`,
+    };
+  });
+}
+
+export interface SimulationState {
+  ok: boolean;
+  message: string;
+  entity?: MasterEntity;
+  rows?: { key: string; cause: string | null; targets: { target_id: string; outcome: 'se_envia' | 'filtrado' | 'cuarentena' | 'tarea_manual'; cause: string | null; fields: string[] }[] }[];
+}
+
+/**
+ * Simula la versión que se edita con unos registros reales del origen, sin escribir ni entregar nada (plan, PR 10).
+ * Lo que vuelve son resultados, causas y nombres de campo; los valores no salen del servidor.
+ */
+export async function simulateConnectionAction(_: unknown, form: FormData): Promise<SimulationState> {
+  let rows: SimulationState['rows'];
+  let entity: MasterEntity | undefined;
+  const r = await run('conexiones.editar', async (s) => {
+    const { c, spec } = await editableSpec(s, form);
+    entity = masterEntity.parse(form.get('entity'));
+    const e = entity;
+    const targets = spec.targets.flatMap((t) => t.objects.filter((o) => o.entity === e).map((o) => ({
+      target_id: t.target_id, system_id: t.system_id, fields: o.fields, filters: o.filters, mapping: o.mapping,
+    })));
+    if (!targets.length) throw new BrujulaError('no_valido', 'Ningún destino recibe este objeto todavía.', { status: 400 });
+    const { records } = await services().connector.call(sampleResult, {
+      path: `/internal/systems/${c.source_system_id}/sample`, body: { customer_id: s.customerId, tenant_id: c.tenant_id, entity: e, limit: 5 },
+    });
+    if (!records.length) return { message: 'El origen no tiene registros de este objeto.' };
+    const out = await services().pipeline.call(z.object({ rows: z.array(z.object({
+      key: z.string(), cause: z.string().nullable(),
+      targets: z.array(z.object({ target_id: z.string(), outcome: z.enum(['se_envia', 'filtrado', 'cuarentena', 'tarea_manual']), cause: z.string().nullable(), fields: z.array(z.string()) })),
+    })) }), { path: '/internal/simulate', body: { customer_id: s.customerId, tenant_id: c.tenant_id, entity: e, records, targets } });
+    rows = out.rows;
+    return { message: `Simulación con ${plural(records.length, 'registro', 'registros')} del origen. No se ha enviado nada.` };
+  });
+  return { ...r, ...(r.ok && rows ? { rows, entity } : {}) };
 }
 
 export async function validateConnectionAction(_: unknown, form: FormData): Promise<ActionResult> {

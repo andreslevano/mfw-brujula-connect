@@ -8,6 +8,7 @@ import {
   writebackPayloadSchema,
   type MasterEntity,
 } from '@brujula/canonical-model';
+import type { PublishedConfigReader } from '@brujula/config';
 import { OdooClient, parseOdooUrl } from '@brujula/connectors';
 import {
   BrujulaError,
@@ -78,6 +79,8 @@ export interface ConnectorDeps {
   lineage: LineageStore;
   logger: Logger;
   pipeline: PipelineApi;
+  /** Conexiones publicadas: qué campos `x_*` hay que leer de un origen configurado (plan, PR 10). */
+  config?: PublishedConfigReader;
   allowLocalOdoo: boolean;
   /** Espera entre comprobaciones mientras el pipeline valida la carga. */
   pollMs?: number;
@@ -279,7 +282,7 @@ export class ErpConnector {
     const reader = new MasterReader(source ? source.odoo : await this.client(c as ErpConnection));
     let records;
     try {
-      records = await reader.byIds(entity, [notice.id], await this.extraFields(event.tenant_id, entity));
+      records = await reader.byIds(entity, [notice.id], await this.extraFields(event.tenant_id, entity, event.source_id));
     } catch (err) {
       if (!source && isAuthError(err)) await this.markBroken(event.tenant_id, err);
       throw err;
@@ -314,7 +317,7 @@ export class ErpConnector {
    * Cliente de Odoo de un origen configurado. El sistema tiene que seguir activo y ser del mismo cliente y cliente
    * final que el evento: si no, el aviso se descarta (y queda en el lineage), sin leer nada.
    */
-  private async sourceClient(id: string, event: Envelope): Promise<{ odoo: OdooClient } | { discard: string }> {
+  private async sourceClient(id: string, event: { customer_id: string; tenant_id: string }): Promise<{ odoo: OdooClient } | { discard: string }> {
     const parsed = sourceSystemSchema.safeParse((await this.d.db.fs.collection('systems').doc(id).get()).data());
     if (!parsed.success || parsed.data.status !== 'activo') return { discard: 'sistema_no_activo' };
     const sys = parsed.data;
@@ -330,8 +333,47 @@ export class ErpConnector {
     this.d.logger.error({ err, alert: 'erp_connection_error', tenant_id: tenantId }, 'el ERP rechaza la credencial');
   }
 
-  /** Campos `x_*` con mapping aprobado en algún producto. */
-  private async extraFields(tenantId: string, entity: MasterEntity): Promise<string[]> {
+  /**
+   * Registros de muestra de un origen configurado, para proponer el mapping y simular una conexión (plan, PR 10).
+   * El sistema tiene que ser del cliente y cliente final que pide. `samples` lleva los `x_*` propios del cliente con su
+   * ejemplo ya enmascarado, que es lo único que puede llegar a la IA; `records` son los registros tal como los leería
+   * un aviso, con esos `x_*`, y solo sirven para simular: no se guardan.
+   */
+  async sampleFromSource(
+    systemId: string,
+    owner: { customer_id: string; tenant_id: string },
+    entity: MasterEntity,
+    limit: number,
+  ): Promise<{ samples: Record<string, unknown>; records: Awaited<ReturnType<MasterReader['byIds']>> }> {
+    const source = await this.sourceClient(systemId, owner);
+    if ('discard' in source) {
+      if (source.discard === 'sistema_no_activo' || source.discard === 'sistema_ajeno') throw notFound('El sistema');
+      throw conflict(source.discard === 'sin_credencial' ? 'Guarda antes la clave del origen.' : 'Este origen no admite muestras.');
+    }
+    const reader = new MasterReader(source.odoo);
+    const sample = await reader.fieldSample(entity);
+    const own = Object.entries(sample).filter(([k]) => /^x_[a-z0-9_]{1,80}$/.test(k) && !k.startsWith('x_brujula_'));
+    const { records } = await reader.page(entity, 0, limit, own.map(([k]) => k));
+    return { samples: Object.fromEntries(own.map(([k, v]) => [k, maskSample(v)])), records };
+  }
+
+  /**
+   * Campos `x_*` con mapping aprobado en algún producto. Para un origen configurado, los que aprueban sus conexiones
+   * publicadas, que son las que deciden qué se entrega.
+   */
+  private async extraFields(tenantId: string, entity: MasterEntity, sourceId?: string): Promise<string[]> {
+    if (sourceId) {
+      const published = (await this.d.config?.forTenant(tenantId)) ?? [];
+      return [
+        ...new Set(
+          published
+            .filter((c) => c.source_system_id === sourceId)
+            .flatMap((c) => c.spec.targets.flatMap((t) => t.objects.filter((o) => o.entity === entity).flatMap((o) => o.mapping)))
+            .filter((m) => m.status === 'aprobado' && m.source.startsWith('x_') && !m.source.startsWith('x_brujula_'))
+            .map((m) => m.source),
+        ),
+      ];
+    }
     const docs = await this.d.db.mappings.where('tenant_id', '==', tenantId).where('object', '==', entity).get();
     return [
       ...new Set(

@@ -5,7 +5,8 @@ import {
   type FieldMapping,
   type MasterEntity,
 } from '@brujula/canonical-model';
-import { API_PRODUCTS, conflict, isApiProduct, notFound, type ApiProduct, type Db, type LineageStore, type Mapping, type MappingField } from '@brujula/shared';
+import { API_PRODUCTS, conflict, isApiProduct, maskSample, notFound, type ApiProduct, type Db, type LineageStore, type Mapping, type MappingField } from '@brujula/shared';
+import type { SpecMapping } from '@brujula/config';
 import { AUTO_APPROVE, type FieldMapper } from './mapper.js';
 
 const now = (): string => new Date().toISOString();
@@ -17,6 +18,21 @@ export function defaultFields(entity: MasterEntity, product: ApiProduct): Mappin
     .filter((m) => allowed.includes(root(m.canonical)))
     .map((m) => ({ source: m.source, canonical: m.canonical, target: m.canonical, confidence: 100, status: 'aprobado', decided_by: 'sistema' }));
 }
+
+/**
+ * Mapping de un destino dentro de una conexión publicada (plan, PR 10): el estándar más lo que la conexión aprueba.
+ * Sustituye al mapping por cliente final y producto de la v1; lo propuesto o rechazado no cuenta.
+ */
+export function connectionFields(entity: MasterEntity, product: ApiProduct, mapping: readonly SpecMapping[]): MappingField[] {
+  const base = defaultFields(entity, product);
+  const allowed = contractFields(product, entity) ?? [];
+  const extra = mapping
+    .filter((m) => m.status === 'aprobado' && allowed.includes(root(m.canonical)) && !base.some((b) => b.canonical === m.canonical))
+    .map((m): MappingField => ({ source: m.source, canonical: m.canonical, target: m.canonical, confidence: m.confidence, status: 'aprobado', decided_by: m.decided_by }));
+  return [...base, ...extra];
+}
+
+export interface MappingProposal { source: string; canonical: string; confidence: number; status: 'aprobado' | 'propuesto' }
 
 export class MappingService {
   constructor(
@@ -101,6 +117,26 @@ export class MappingService {
         target_field: mapping.fields.find((f) => f.source === source)?.canonical ?? null, actor,
       },
     ]);
+  }
+
+  /**
+   * Propuestas para una conexión: solo campos `x_*` con su ejemplo enmascarado (regla 10), hacia los campos canónicos
+   * que acepta alguno de sus destinos y que aún no estén cogidos. Una propuesta por campo canónico, la más segura.
+   */
+  async proposeFor(entity: MasterEntity, samples: Record<string, unknown>, products: readonly ApiProduct[], taken: readonly string[]): Promise<MappingProposal[]> {
+    const allowed = new Set(products.flatMap((p) => contractFields(p, entity) ?? []));
+    const candidates = MAPPABLE_FIELDS[entity].filter((c) => allowed.has(root(c)) && !taken.includes(c));
+    const fields = Object.entries(samples)
+      .filter(([name]) => name.startsWith('x_') && !name.startsWith('x_brujula_'))
+      .map(([name, value]) => ({ name, masked_sample: maskSample(value) }));
+    if (!fields.length || !candidates.length) return [];
+    const best = new Map<string, MappingProposal>();
+    for (const p of await this.mapper.propose({ entity, fields, candidates })) {
+      if (!candidates.includes(p.canonical) || !fields.some((f) => f.name === p.source)) continue;
+      if (p.confidence <= (best.get(p.canonical)?.confidence ?? -1)) continue;
+      best.set(p.canonical, { ...p, status: p.confidence >= AUTO_APPROVE ? 'aprobado' : 'propuesto' });
+    }
+    return [...best.values()];
   }
 
   static isDeliverable(product: string): product is ApiProduct {

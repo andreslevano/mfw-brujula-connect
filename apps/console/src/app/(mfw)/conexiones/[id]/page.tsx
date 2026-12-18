@@ -4,13 +4,15 @@ import { notFound } from 'next/navigation';
 import { Card, Facts, PageHead, Pill, Table } from '@/components/ui';
 import { ActionForm } from '@/components/ui/action-form';
 import {
-  publishConnectionAction, rollbackConnectionAction, saveDraftAction, setConnectionActiveAction, setTargetEnabledAction, validateConnectionAction,
+  proposeMappingAction, publishConnectionAction, rollbackConnectionAction, saveDraftAction, setConnectionActiveAction, setTargetEnabledAction, validateConnectionAction,
 } from '@/lib/actions';
 import { destinationOptions, ENTITY_LABEL } from '@/lib/connection-options';
+import { MASTER_ENTITIES as ENTITY_ORDER } from '@brujula/canonical-model';
 import { getConnection, listSystems, listTenants } from '@/lib/data';
 import { fmtDateTime } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { requireCustomer } from '@/lib/session';
+import { SimulationPanel } from './simulation';
 import { SpecEditor, type SpecDraft } from './spec-editor';
 
 export const metadata: Metadata = { title: 'Conexión' };
@@ -48,6 +50,7 @@ export default async function Conexion({ params }: { params: { id: string } }) {
   const options = destinationOptions(systems.filter((s) => s.id !== c.source_system_id));
   const findings = draft?.validation?.findings ?? [];
   const hidden = { connection: c.id, rev: String(c.rev) };
+  const simEntities = ENTITY_ORDER.filter((e) => base?.spec.targets.some((t) => t.objects.some((o) => o.entity === e)));
 
   return (
     <>
@@ -99,7 +102,29 @@ export default async function Conexion({ params }: { params: { id: string } }) {
           )}
         </Card>
 
-        <div className="grid gap-4">
+        {edit && base && simEntities.length > 0 && (
+          <Card title="Campos propios y simulación" className="lg:col-start-1">
+            <p className="mb-3 text-secondary text-text-muted">
+              La IA mira los campos propios del origen (los <span className="font-mono">x_</span>) con ejemplos enmascarados y propone a qué campo
+              corresponden. Guarda antes los cambios del editor: la propuesta se añade al borrador.
+            </p>
+            <div className="mb-5 flex flex-wrap items-start gap-3">
+              {simEntities.map((e) => (
+                <ActionForm key={e} action={proposeMappingAction} label={`Proponer con IA · ${ENTITY_LABEL[e]}`} hidden={{ ...hidden, entity: e }} />
+              ))}
+            </div>
+            <h3 className="mb-2 font-heading text-subsection">Simular</h3>
+            <p className="mb-3 text-secondary text-text-muted">Pasa unos registros del origen por esta versión, sin enviar ni guardar nada.</p>
+            <SimulationPanel
+              connection={c.id}
+              entities={simEntities}
+              labels={ENTITY_LABEL}
+              targets={Object.fromEntries(base.spec.targets.map((t) => [t.target_id, options.find((o) => o.system_id === t.system_id)?.name ?? t.target_id]))}
+            />
+          </Card>
+        )}
+
+        <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
           <Card title="En uso">
             <Facts items={[
               ['Versión publicada', published ? `${published.n} · ${fmtDateTime(published.published?.at ?? null)}` : 'Ninguna'],

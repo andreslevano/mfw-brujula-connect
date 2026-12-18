@@ -39,6 +39,19 @@ export class MasterReader {
     return { records: await this.shape(entity, rows), lastId: rows.at(-1)?.id ?? afterId, done: rows.length < limit };
   }
 
+  /**
+   * Varios registros con todos sus campos, para descubrir los `x_*` propios del cliente: el primero puede no tenerlos
+   * rellenos. Por campo, el primer valor que no está vacío.
+   */
+  async fieldSample(entity: MasterEntity, limit = 20): Promise<Record<string, unknown>> {
+    const s = ODOO_SOURCES[entity];
+    const out: Record<string, unknown> = {};
+    for (const r of await this.odoo.searchRead(s.model, { domain: s.domain, limit })) {
+      for (const [k, v] of Object.entries(r)) if (out[k] === undefined || out[k] === false || out[k] === null) out[k] = v;
+    }
+    return out;
+  }
+
   /** Un registro con todos sus campos, para descubrir los `x_*` propios del cliente. */
   async sample(entity: MasterEntity): Promise<OdooRecord | null> {
     const s = ODOO_SOURCES[entity];
