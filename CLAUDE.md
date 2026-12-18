@@ -119,6 +119,7 @@ Todo mensaje lleva el sobre de la sección 6.1 (`packages/shared/src/envelope.ts
 | `data.material`, `data.proveedor`, `data.bom`, `data.almacen` | erp-connector → pipeline |
 | `data.resultado` | ingress → pipeline |
 | `data.writeback` | pipeline → erp-connector |
+| `data.delivery` | pipeline → pipeline: una entrega a un destino; clave de orden `destino:tenant:objeto:clave` |
 
 - Cada topic tiene su `-dlq`, tras 10 intentos. La tabla está en `packages/shared/src/topics.ts` y en `infra/terraform/modules/pubsub-topics/topics.json`; un test las compara.
 - Entrega al menos una vez: todo consumidor pasa por `ProcessedEvents`.
@@ -143,6 +144,7 @@ connections/{conId}              customer_id, tenant_id|null, origen, versión p
   targets/{targetId}             destino activo o no (estado de ejecución)
 config_epoch/{tenantId o customerId}  sube al publicar: invalida cachés
 processed_events/{consumidor}__{evento}  nonces/{id}     con TTL
+breakers/{destino}                                       disyuntor por destino (5 fallos → 5 min)
 customers/{cus}
   members/{uid}                 rol y estado de cada persona del cliente
   invitations/{sha256 del token}  invitaciones del cliente, con TTL (ADR 0025 y 0028)

@@ -1,3 +1,4 @@
+import { SourceRegistry } from './sources.js';
 import {
   CachedSecretReader,
   createDb,
@@ -27,6 +28,7 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
     nonces: new FirestoreNonceStore(db.fs),
     lineage: withCustomers(createLineageStore(rt), customers),
     customers,
+    sources: new SourceRegistry(db.fs, rt.isLocal ? 1_000 : 30_000),
     quarantineForeignTenant: firestoreForeignTenantQuarantine(db, payloads),
     trustedProxies: rt.isLocal ? 0 : 1,
     rateLimitPerMinute: rt.isLocal ? 100_000 : 600,

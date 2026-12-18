@@ -10,6 +10,8 @@ export const TOPICS = [
   'data.almacen',
   'data.resultado',
   'data.writeback',
+  /** Una entrega a un destino (plan, PR 7): un fallo solo repite ese mensaje y solo frena a ese destino. */
+  'data.delivery',
 ] as const;
 export type Topic = (typeof TOPICS)[number];
 
@@ -27,12 +29,19 @@ export const SUBSCRIPTIONS: Record<Topic, { service: ConsumerService; path: stri
   'data.almacen': { service: 'pipeline', path: '/pubsub/data.almacen' },
   'data.resultado': { service: 'pipeline', path: '/pubsub/data.resultado' },
   'data.writeback': { service: 'erp-connector', path: '/pubsub/data.writeback' },
+  'data.delivery': { service: 'pipeline', path: '/pubsub/data.delivery' },
 };
 
 export const dlqOf = (topic: Topic): string => `${topic}-dlq`;
 
-export function orderingKeyOf(topic: Topic, e: Pick<Envelope, 'tenant_id' | 'object' | 'object_key'>): string {
+/**
+ * En `data.delivery` la clave empieza por el destino: un documento que falla solo frena a ese documento en ese
+ * destino, nunca a otro destino ni a otro cliente final.
+ */
+export function orderingKeyOf(topic: Topic, e: Pick<Envelope, 'tenant_id' | 'object' | 'object_key'>, target?: string): string {
   switch (topic) {
+    case 'data.delivery':
+      return `${target ?? 'sin-destino'}:${e.tenant_id}:${e.object}:${e.object_key}`;
     case 'control.cliente':
       return e.tenant_id;
     case 'data.erp.changed':

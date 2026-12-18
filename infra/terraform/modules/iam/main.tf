@@ -35,7 +35,7 @@ locals {
 
   topic_publishers = {
     ingress         = ["control.cliente", "data.erp.changed", "data.resultado"]
-    pipeline        = ["data.writeback"]
+    pipeline        = ["data.writeback", "data.delivery"]
     "erp-connector" = ["data.material", "data.proveedor", "data.bom", "data.almacen"]
   }
 
@@ -165,6 +165,25 @@ resource "google_project_iam_member" "sys_secrets" {
   member   = local.member["orchestrator"]
   condition {
     title      = "solo-secretos-de-sistemas"
+    expression = "resource.name.startsWith(\"${local.sys_secrets}\")"
+  }
+}
+# Orígenes configurados (plan, PR 7): ingress verifica sus firmas y el erp-connector lee con su credencial.
+resource "google_project_iam_member" "ingress_sys_hmac" {
+  project = var.project
+  role    = "roles/secretmanager.secretAccessor"
+  member  = local.member["ingress"]
+  condition {
+    title      = "solo-firmas-de-sistemas"
+    expression = "resource.name.startsWith(\"${local.sys_secrets}\") && resource.name.extract(\"secrets/{name}/versions\").endsWith(\"-webhook-hmac\")"
+  }
+}
+resource "google_project_iam_member" "erp_connector_sys_read" {
+  project = var.project
+  role    = "roles/secretmanager.secretAccessor"
+  member  = local.member["erp-connector"]
+  condition {
+    title      = "solo-lectura-de-sistemas"
     expression = "resource.name.startsWith(\"${local.sys_secrets}\")"
   }
 }

@@ -29,6 +29,7 @@ export function buildPipeline(deps: {
     registerPush(app, `data.${entity}`, deps, (event, payload) => p.handleData(event, payload));
   }
   registerPush(app, 'data.resultado', deps, (event, payload) => p.handleResult(event, payload));
+  registerPush(app, 'data.delivery', deps, (event, payload) => p.handleDelivery(event, payload));
 
   app.post('/internal/tenants/:tenantId/mappings/:object/ensure', async (req) => {
     const { tenantId, object } = z.object({ tenantId: tenantIdSchema, object: z.enum(MASTER_ENTITIES) }).parse(req.params);
