@@ -76,8 +76,8 @@ export function ActionForm({
       {result?.secret && (
         <div className="grid gap-2 rounded-md bg-accent p-4 text-on-accent">
           <p className="font-semibold">Copia estos datos en el módulo Brújula Connector de tu Odoo. El secreto no se vuelve a mostrar.</p>
-          <p>URL: <Code>{result.secret.webhook_url}</Code></p>
-          <p>Secreto: <Code>{result.secret.webhook_secret}</Code></p>
+          <p className="break-all">URL: <Code>{result.secret.webhook_url}</Code></p>
+          <p className="break-all">Secreto: <Code>{result.secret.webhook_secret}</Code></p>
           <div><button type="button" className={buttonClass.secondary} onClick={() => window.location.reload()}>Ya lo he copiado</button></div>
         </div>
       )}

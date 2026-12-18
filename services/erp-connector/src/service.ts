@@ -39,6 +39,15 @@ import {
 import { z } from 'zod';
 import { MasterReader } from './reader.js';
 
+/** Lo que el conector necesita de `systems/{id}`. El esquema completo está en `@brujula/config`. */
+const sourceSystemSchema = z.object({
+  type: z.string(),
+  status: z.string(),
+  owner: z.object({ customer_id: z.string(), tenant_id: z.string().nullable() }),
+  config: z.record(z.string(), z.unknown()),
+  auth: z.object({ secret_ref: z.string().nullable() }),
+});
+
 const DAY_MS = 86_400_000;
 export const KEY_LIFE_DAYS = 90;
 export const ROTATE_AT_DAYS = 80;
@@ -253,8 +262,11 @@ export class ErpConnector {
     if (notice.tenant_id !== event.tenant_id) throw invalid('El tenant del aviso no coincide con el del sobre');
     const tenant = await this.d.db.activeTenant(event.tenant_id);
     if (!tenant) return discard('cliente_no_activo');
-    const c = (await this.d.db.erpConnection(event.tenant_id).get()).data();
-    if (!c || c.status === 'revocado') return discard('conexion_revocada');
+    // Un origen configurado (plan, PR 7) se lee con su propia credencial; el resto, con la conexión ERP de la v1.
+    const c = event.source_id ? null : (await this.d.db.erpConnection(event.tenant_id).get()).data();
+    if (!event.source_id && (!c || c.status === 'revocado')) return discard('conexion_revocada');
+    const source = event.source_id ? await this.sourceClient(event.source_id, event) : null;
+    if (source && 'discard' in source) return discard(source.discard);
     if (!contractedMasters(tenant.contracted).includes(entity)) return discard('sin_destino');
     // TODO(brujula): el contrato 7.2 no tiene operación de borrado; falta decidir con Avocat y Norte qué hacer.
     if (notice.action === 'unlink') return discard('borrado_en_erp');
@@ -264,15 +276,15 @@ export class ErpConnector {
       if (own) return discard('eco_descartado');
     }
 
-    const reader = new MasterReader(await this.client(c));
+    const reader = new MasterReader(source ? source.odoo : await this.client(c as ErpConnection));
     let records;
     try {
       records = await reader.byIds(entity, [notice.id], await this.extraFields(event.tenant_id, entity));
     } catch (err) {
-      if (isAuthError(err)) await this.markBroken(event.tenant_id, err);
+      if (!source && isAuthError(err)) await this.markBroken(event.tenant_id, err);
       throw err;
     }
-    await this.d.db.erpConnection(event.tenant_id).update({ last_event_at: iso() });
+    if (!source) await this.d.db.erpConnection(event.tenant_id).update({ last_event_at: iso() });
     const record = records[0];
     if (!record) return discard('no_aplica');
 
@@ -289,12 +301,28 @@ export class ErpConnector {
         occurred_at: event.occurred_at,
         received_at: event.received_at,
         trace_id: event.trace_id,
+        ...(event.source_id ? { source_id: event.source_id } : {}),
         payload: dataPayloadSchema.parse({ credential_tenant_id: event.tenant_id, load: null, records: [record] }),
       }),
     );
     await this.d.lineage.record([
       { ...base, object_key: record.key, action: 'lectura_erp', result: 'ok', http_status: 200, payload_sha256: hashObject(record.raw) },
     ]);
+  }
+
+  /**
+   * Cliente de Odoo de un origen configurado. El sistema tiene que seguir activo y ser del mismo cliente y cliente
+   * final que el evento: si no, el aviso se descarta (y queda en el lineage), sin leer nada.
+   */
+  private async sourceClient(id: string, event: Envelope): Promise<{ odoo: OdooClient } | { discard: string }> {
+    const parsed = sourceSystemSchema.safeParse((await this.d.db.fs.collection('systems').doc(id).get()).data());
+    if (!parsed.success || parsed.data.status !== 'activo') return { discard: 'sistema_no_activo' };
+    const sys = parsed.data;
+    if (sys.owner.customer_id !== event.customer_id || sys.owner.tenant_id !== event.tenant_id) return { discard: 'sistema_ajeno' };
+    if (sys.type !== 'odoo-19') return { discard: 'tipo_no_admitido' };
+    const apiKey = sys.auth.secret_ref ? await this.d.secrets.get(sys.auth.secret_ref) : null;
+    if (!apiKey) return { discard: 'sin_credencial' };
+    return { odoo: new OdooClient({ url: z.string().parse(sys.config.url), apiKey, allowLocal: this.d.allowLocalOdoo }) };
   }
 
   private async markBroken(tenantId: string, err: unknown): Promise<void> {

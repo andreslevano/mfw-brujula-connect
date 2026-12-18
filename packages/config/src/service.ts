@@ -66,8 +66,10 @@ export const CREDENTIAL_DAYS = 90;
 export const WEBHOOK_OVERLAP_HOURS = 24;
 export const systemSecretNames = {
   credential: (id: string) => `sys-${id.replace('_', '-')}-credencial`,
-  webhook: (id: string, n: number) => `sys-${id.replace('_', '-')}-webhook-hmac-${n}`,
+  /** Termina en `-webhook-hmac`: ingress solo puede leer secretos con ese final (IAM). */
+  webhook: (id: string, n: number) => `sys-${id.replace('_', '-')}-${n}-webhook-hmac`,
 };
+const webhookSerial = (ref: string): number => Number(/-(\d+)-webhook-hmac$/.exec(ref)?.[1] ?? 0);
 
 const newId = (prefix: 'sys' | 'con'): string => {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -284,8 +286,10 @@ export class ConfigService {
     const ref = this.systems.doc(id);
     const sys = this.own((await ref.get()).data(), actor, 'El sistema');
     if (!isSource(sys.type)) throw invalid(`${typeMeta(sys.type).label} no es un origen: no envía webhooks`);
+    // Los eventos de datos son siempre de un cliente final: sin él, el aviso no tendría a quién pertenecer.
+    if (!sys.owner.tenant_id) throw invalid('Solo los sistemas de un cliente final reciben cambios por webhook');
     const { secrets } = this.deps();
-    const n = sys.webhook ? Number(sys.webhook.secret_ref.split('-').at(-1)) + 1 : 1;
+    const n = sys.webhook ? webhookSerial(sys.webhook.secret_ref) + 1 : 1;
     const name = systemSecretNames.webhook(id, n);
     const secret = randomBytes(32).toString('hex');
     await secrets.set(name, secret, { labels: { customer: sys.owner.customer_id.replace('_', '-'), system: id.replace('_', '-') } });

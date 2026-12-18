@@ -1,11 +1,12 @@
 import { CATALOG } from '@brujula/shared/catalog';
+import { isSource } from '@brujula/config';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Card, Code, Facts, Field, inputClass, PageHead } from '@/components/ui';
 import { ActionForm } from '@/components/ui/action-form';
 import { SystemPill } from '@/components/ui/status';
-import { setCredentialAction, testSystemAction } from '@/lib/actions';
+import { issueWebhookSecretAction, setCredentialAction, testSystemAction } from '@/lib/actions';
 import { getSystem } from '@/lib/data';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { can } from '@/lib/permissions';
@@ -55,6 +56,34 @@ export default async function Sistema({ params }: { params: { id: string } }) {
                 </Field>
               ))}
             </ActionForm>
+          </Card>
+        )}
+        {isSource(sys.type) && (
+          <Card title="Avisos de cambios (webhook)">
+            {sys.owner.tenant_id ? (
+              <>
+                <p className="mb-4 text-secondary text-text-muted">
+                  Tu Odoo avisa a Brújula cada vez que cambia un dato, firmando el aviso con esta clave. Se enseña una sola vez:
+                  cópiala en el módulo Brújula Connector. Al generar otra, la anterior sigue valiendo 24 horas.
+                </p>
+                <Facts items={[
+                  ['Firma', sys.webhook ? `Generada el ${fmtDateTime(sys.webhook.rotated_at)}` : 'Sin generar'],
+                  ...(sys.webhook?.previous_until ? [['Firma anterior', `Válida hasta el ${fmtDateTime(sys.webhook.previous_until)}`] as [string, string]] : []),
+                ]} />
+                {manage && (
+                  <div className="mt-4">
+                    <ActionForm
+                      action={issueWebhookSecretAction}
+                      label={sys.webhook ? 'Generar otra firma' : 'Generar la firma'}
+                      hidden={{ system: sys.id }}
+                      {...(sys.webhook ? { confirm: { title: 'Generar otra firma', body: 'La firma actual seguirá valiendo 24 horas. Después, solo valdrá la nueva: cámbiala en tu Odoo antes.' } } : {})}
+                    />
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-secondary text-text-muted">Solo los sistemas de un cliente final envían avisos de cambios. Para recibirlos, añade el sistema eligiendo su cliente final.</p>
+            )}
           </Card>
         )}
       </div>

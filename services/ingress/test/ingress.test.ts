@@ -12,6 +12,14 @@ const TENANT_A = 'test-only-secret-a';
 const notice = { model: 'product.product', id: 4812, write_date: '2026-12-13 10:24:08', action: 'write' };
 const partner = { ...notice, model: 'res.partner' };
 
+/** Orígenes configurados: uno con la firma rotada (dos válidas) y otro cuyo cliente final ya no es de su dueño. */
+const SRC = 'sys_aaaaaaaaaaaa';
+const SRC_FOREIGN = 'sys_bbbbbbbbbbbb';
+const SOURCES: Record<string, { customer_id: string; tenant_id: string; type: string; secret_refs: string[] }> = {
+  [SRC]: { customer_id: MFW_CUSTOMER_ID, tenant_id: 'tn_a', type: 'odoo-19', secret_refs: ['sys-src-2-webhook-hmac', 'sys-src-1-webhook-hmac'] },
+  [SRC_FOREIGN]: { customer_id: MFW_CUSTOMER_ID, tenant_id: 'tn_b', type: 'odoo-19', secret_refs: ['sys-src-3-webhook-hmac'] },
+};
+
 let app: FastifyInstance;
 let bus: MemoryBus;
 let lineage: MemoryLineageStore;
@@ -27,6 +35,9 @@ beforeEach(async () => {
   await secrets.set('odoo-mfw-webhook-hmac', MFW);
   await secrets.set('erp-tn_a-webhook-hmac', TENANT_A);
   await secrets.set('product-norte-webhook-hmac', 'test-only-secret-norte');
+  await secrets.set('sys-src-1-webhook-hmac', 'test-only-firma-anterior');
+  await secrets.set('sys-src-2-webhook-hmac', 'test-only-firma-vigente');
+  await secrets.set('sys-src-3-webhook-hmac', 'test-only-firma-ajena');
   const logger: Logger = createLogger('ingress', { write: (l: string) => void logs.push(l) });
   app = await buildIngress({
     logger,
@@ -35,6 +46,7 @@ beforeEach(async () => {
     nonces: new MemoryNonceStore(),
     lineage,
     customers: { customerOf: async (t: string) => OWNERS[t] ?? null },
+    sources: { get: async (id: string) => SOURCES[id] ?? null },
     quarantineForeignTenant: quarantine,
     rateLimitPerMinute: 50,
   });
@@ -173,5 +185,56 @@ describe('rutas y validación', () => {
     const all = logs.join('');
     expect(all).not.toContain('test-only');
     expect(all).not.toContain('f'.repeat(64));
+  });
+});
+
+describe('orígenes configurados: /hooks/source/{id} (plan, PR 7)', () => {
+  const body = JSON.stringify(notice);
+
+  it('firma vigente: 202, evento con el cliente y el cliente final del sistema y su source_id', async () => {
+    const res = await post(`/hooks/source/${SRC}`, body, signedHeaders('test-only-firma-vigente', body));
+    expect(res.statusCode).toBe(202);
+    expect(bus.published[0]).toMatchObject({
+      topic: 'data.erp.changed',
+      event: { customer_id: MFW_CUSTOMER_ID, tenant_id: 'tn_a', source_id: SRC, object: 'material', object_key: '4812' },
+    });
+  });
+
+  it('durante el solape vale también la firma anterior', async () => {
+    const res = await post(`/hooks/source/${SRC}`, body, signedHeaders('test-only-firma-anterior', body));
+    expect(res.statusCode).toBe(202);
+  });
+
+  it('sistema desconocido o mal escrito: el mismo 401 que una firma incorrecta', async () => {
+    for (const id of ['sys_cccccccccccc', 'no-es-un-id']) {
+      const res = await post(`/hooks/source/${id}`, body, signedHeaders('test-only-firma-vigente', body));
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toEqual((await post(`/hooks/source/${SRC}`, body, signedHeaders('test-only-otra', body))).json());
+    }
+    expect(bus.published).toHaveLength(0);
+  });
+
+  it('la firma de un sistema no vale para otro', async () => {
+    const res = await post(`/hooks/source/${SRC_FOREIGN}`, body, signedHeaders('test-only-firma-vigente', body));
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('si el cliente final ya no es del dueño del sistema, no entra', async () => {
+    const res = await post(`/hooks/source/${SRC_FOREIGN}`, body, signedHeaders('test-only-firma-ajena', body));
+    expect(res.statusCode).toBe(400);
+    expect(bus.published).toHaveLength(0);
+  });
+
+  it('un aviso que dice ser de otro cliente final va a cuarentena y no se publica', async () => {
+    const claimed = JSON.stringify({ ...notice, tenant_id: 'tn_b' });
+    const res = await post(`/hooks/source/${SRC}`, claimed, signedHeaders('test-only-firma-vigente', claimed));
+    expect(res.statusCode).toBe(401);
+    expect(quarantine).toHaveBeenCalledOnce();
+    expect(bus.published).toHaveLength(0);
+  });
+
+  it('nada del secreto en los logs', async () => {
+    await post(`/hooks/source/${SRC}`, body, signedHeaders('test-only-firma-vigente', body));
+    expect(logs.join('\n')).not.toContain('test-only-firma');
   });
 });

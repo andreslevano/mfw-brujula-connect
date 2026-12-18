@@ -27,6 +27,8 @@ export const envelopeSchema = z
     trace_id: z.string().regex(/^[0-9a-f]{32}$/),
     payload_ref: z.string().min(1).optional(),
     payload: z.unknown().optional(),
+    /** Sistema de origen configurado (plan, PR 7). Lo pone ingress desde la ruta firmada, nunca desde el cuerpo. */
+    source_id: z.string().regex(/^sys_[a-z0-9]{12}$/).optional(),
   })
   .strict()
   .refine((e) => e.payload !== undefined || e.payload_ref !== undefined, {
@@ -47,6 +49,7 @@ export interface NewEnvelope {
   received_at?: string;
   trace_id?: string;
   event_id?: string;
+  source_id?: string;
 }
 
 export function buildEnvelope(input: NewEnvelope, now: Date = new Date()): Envelope {

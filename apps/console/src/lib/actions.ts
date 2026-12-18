@@ -11,6 +11,7 @@ import type { Permission } from './permissions';
 import { ownsTenant } from './data';
 import { isDemo, services } from './server';
 import { SYSTEM_FORMS } from './system-forms';
+import { fmtDateTime } from './format';
 import { authorize, authorizeCustomer, ForbiddenError, type Session } from './session';
 
 /** Sesión dentro de un cliente: toda acción salvo las de plataforma. */
@@ -427,5 +428,22 @@ export async function testSystemAction(_: unknown, form: FormData): Promise<Acti
     });
     if (!r.ok) throw new BrujulaError('prueba_fallida', r.error ?? 'La prueba ha fallado.', { status: 422 });
     return { message: `Conexión correcta (${r.latency_ms} ms).` };
+  });
+}
+
+/** La firma de los webhooks de un origen: se enseña una sola vez, con la URL a la que tiene que llamar. */
+export async function issueWebhookSecretAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('sistemas.gestionar', async (s) => {
+    const id = systemId.parse(form.get('system'));
+    const r = await services().orchestrator.call(z.object({ secret: z.string(), previous_until: z.string().nullable() }), {
+      path: `/internal/config/systems/${id}/webhook-secret`, body: { actor: configActor(s) },
+    });
+    const hooks = process.env.HOOKS_PUBLIC_URL ?? process.env.INGRESS_URL ?? '';
+    return {
+      message: r.previous_until
+        ? `Firma nueva generada. La anterior sigue valiendo hasta el ${fmtDateTime(r.previous_until)}.`
+        : 'Firma generada.',
+      secret: { webhook_url: `${hooks}/hooks/source/${id}`, webhook_secret: r.secret },
+    };
   });
 }
