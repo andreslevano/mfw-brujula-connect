@@ -49,6 +49,8 @@ import {
   type RecordState,
   type Tenant,
 } from '@brujula/shared';
+import type { Filter, PublishedConfigReader } from '@brujula/config';
+import { CATALOG } from '@brujula/shared/catalog';
 import { z } from 'zod';
 import { MappingService } from './mappings.js';
 import { suggestCorrection } from './suggestions.js';
@@ -67,6 +69,16 @@ export interface PipelineDeps {
   mappings: MappingService;
   logger: Logger;
   parkRetryMs?: number;
+  /** Conexiones publicadas (plan, PR 7): deciden los destinos de lo que llega de un origen configurado. */
+  config?: Pick<PublishedConfigReader, 'forTenant'>;
+}
+
+/** Lo que una conexión publicada dice de un destino para una entidad. */
+interface Route {
+  connection_id: string;
+  version: number;
+  fields: string[];
+  filters: Filter[];
 }
 
 type EventMeta = Omit<Envelope, 'payload' | 'payload_ref'>;
@@ -97,6 +109,8 @@ const deliveryPayloadSchema = z.object({
   event: z.record(z.string(), z.unknown()),
   attempt_id: z.string().nullable(),
   prior: parkPriorSchema.nullable(),
+  /** Conexión y versión con las que se repartió: el mensaje se entrega con ellas aunque después se publique otra. */
+  connection: z.object({ id: z.string(), version: z.number().int() }).nullable().default(null),
   items: z
     .array(z.object({
       src: dataPayloadSchema.shape.records.element,
@@ -201,7 +215,11 @@ export class Pipeline {
         records.forEach((r) => row(r.key, { action: 'qaqc', result: 'cliente_no_activo' }));
         return records.map((src) => ({ src, record: {}, sha: '', outcome: 'descartado', state: null, cause: null }));
       }
-      const { active, waiting } = await this.destinations(tenantId, tenant, entity);
+      const routed = await this.destinations(tenantId, tenant, entity);
+      // Un origen configurado solo entrega a lo que dice su conexión publicada; sin conexión publicada, a nada.
+      const routes = event.source_id ? await this.routesFor(event, entity) : null;
+      const active = routes ? routed.active.filter((p) => routes.has(p)) : routed.active;
+      const waiting = routes ? routed.waiting.filter((p) => routes.has(p)) : routed.waiting;
       const products = opts.only ? active.filter((p) => p === opts.only) : active;
       const perProduct = new Map<ApiProduct, MappingField[]>();
       for (const p of active) perProduct.set(p, await this.d.mappings.get(tenantId, entity, p));
@@ -261,7 +279,7 @@ export class Pipeline {
       }
 
       // Un mensaje de `data.delivery` por destino y lote: un destino caído solo repite lo suyo (plan, PR 7).
-      for (const product of products) await this.enqueue(product, event, entity, live, perProduct.get(product) ?? [], row, opts);
+      for (const product of products) await this.enqueue(product, event, entity, live, perProduct.get(product) ?? [], row, opts, routes?.get(product));
       return items;
     } finally {
       await this.d.lineage.record(rows);
@@ -338,8 +356,10 @@ export class Pipeline {
     product: ApiProduct, event: EventMeta, entity: MasterEntity, items: Item[], mapping: MappingField[],
     row: (key: string, r: Omit<LineageInput, 'component' | 'trace_id'>) => void,
     opts: ProcessOptions,
+    route?: Route,
   ): Promise<void> {
     const ready: DeliveryPayload['items'] = [];
+    const via = route ? ` · ${route.connection_id} v${route.version}` : '';
     const total = entityFields(entity).length;
     const missing = entity === 'bom' ? await this.missingMaterials(event.tenant_id, product, items) : new Map<Item, string>();
     for (const item of items) {
@@ -351,9 +371,13 @@ export class Pipeline {
         row(key, { action: 'qaqc', result: 'aparcado', target_system: product, target_field: 'Q07', source_field: waits });
         continue;
       }
-      const data = this.project(product, entity, item.record, mapping);
+      if (route && !matchesFilters(item.record, route.filters)) {
+        row(key, { action: 'enrutado', result: 'filtrado', target_system: product, target_field: `filtro${via}` });
+        continue;
+      }
+      const data = this.project(product, entity, route ? onlyFields(item.record, route.fields) : item.record, mapping);
       const sha = hashObject(data);
-      row(key, { action: 'enrutado', result: 'ok', target_system: product, target_field: `${Object.keys(data).length} de ${total} campos` });
+      row(key, { action: 'enrutado', result: 'ok', target_system: product, target_field: `${Object.keys(data).length} de ${total} campos${via}` });
       if (item.state?.delivered[product]?.sha === sha) {
         row(key, { action: 'entrega', result: 'sin_cambios', target_system: product, payload_sha256: sha });
         continue;
@@ -363,7 +387,10 @@ export class Pipeline {
     for (let i = 0; i < ready.length; i += MAX_BATCH) {
       const chunk = ready.slice(i, i + MAX_BATCH);
       const first = chunk[0] as DeliveryPayload['items'][number];
-      const payload: DeliveryPayload = { product, entity, event, attempt_id: opts.attemptId ?? null, prior: opts.prior ?? null, items: chunk };
+      const payload: DeliveryPayload = {
+        product, entity, event, attempt_id: opts.attemptId ?? null, prior: opts.prior ?? null, items: chunk,
+        connection: route ? { id: route.connection_id, version: route.version } : null,
+      };
       const message = buildEnvelope({
         event_type: 'data.delivery',
         customer_id: event.customer_id,
@@ -478,6 +505,29 @@ export class Pipeline {
     } finally {
       await this.d.lineage.record(rows);
     }
+  }
+
+  /**
+   * Destinos de un origen configurado para una entidad, según sus conexiones publicadas. Solo conexiones del mismo
+   * cliente y cliente final que el evento, y destinos activos; el producto sale del tipo del sistema destino.
+   */
+  private async routesFor(event: EventMeta, entity: MasterEntity): Promise<Map<ApiProduct, Route>> {
+    const routes = new Map<ApiProduct, Route>();
+    if (!this.d.config) return routes;
+    const published = (await this.d.config.forTenant(event.tenant_id))
+      .filter((c) => c.source_system_id === event.source_id && c.customer_id === event.customer_id && c.tenant_id === event.tenant_id);
+    for (const c of published) {
+      for (const t of c.spec.targets) {
+        if (c.disabled_targets.includes(t.target_id)) continue;
+        const obj = t.objects.find((o) => o.entity === entity);
+        if (!obj) continue;
+        const sys = (await this.d.db.fs.collection('systems').doc(t.system_id).get()).data() as { type?: string } | undefined;
+        const product = CATALOG.find((e) => e.type === sys?.type)?.product;
+        if (!product || !(API_PRODUCTS as readonly string[]).includes(product) || routes.has(product as ApiProduct)) continue;
+        routes.set(product as ApiProduct, { connection_id: c.connection_id, version: c.version, fields: obj.fields, filters: obj.filters });
+      }
+    }
+    return routes;
   }
 
   /** Un fallo más del destino; al quinto seguido, el disyuntor se abre y se avisa. */
@@ -775,6 +825,33 @@ export class Pipeline {
 }
 
 /** Reconstruye y valida el sobre guardado junto a un registro en cuarentena o aparcado. */
+/** Todos los filtros de un objeto, con Y. Un campo ausente no cumple nada salvo `ne` y `not_in`. */
+export function matchesFilters(record: Record<string, unknown>, filters: readonly Filter[]): boolean {
+  return filters.every((f) => {
+    const v = getPath(record, f.field);
+    switch (f.op) {
+      case 'exists': return v !== undefined && v !== null;
+      case 'eq': return v === f.value;
+      case 'ne': return v !== f.value;
+      case 'in': return Array.isArray(f.value) && f.value.includes(v as never);
+      case 'not_in': return Array.isArray(f.value) && !f.value.includes(v as never);
+      case 'gt': return typeof v === 'number' && typeof f.value === 'number' && v > f.value;
+      case 'lt': return typeof v === 'number' && typeof f.value === 'number' && v < f.value;
+    }
+  });
+}
+
+/** Contrato de la conexión: solo los campos canónicos elegidos (y los de control) siguen hacia el destino. */
+function onlyFields(record: Record<string, unknown>, fields: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of META) if (record[k] !== undefined) out[k] = record[k];
+  for (const f of fields) {
+    const v = getPath(record, f);
+    if (v !== undefined) setPath(out, f, v);
+  }
+  return out;
+}
+
 function envelopeMeta(raw: unknown): EventMeta {
   return metaOf(envelopeSchema.parse({ ...(raw as object), payload: {} }));
 }

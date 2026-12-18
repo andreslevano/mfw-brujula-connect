@@ -1,3 +1,4 @@
+import { PublishedConfigReader } from '@brujula/config';
 import { ContractDeliveryAdapter } from '@brujula/connectors';
 import {
   createCallerVerifier,
@@ -56,6 +57,7 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
       bus: new PubSubBus(rt.project, payloads),
       delivery: new ContractDeliveryAdapter(urls, new OAuthTokenProvider(createSecretStore(rt), urls)),
       parkRetryMs: c.PARK_RETRY_MS,
+      config: new PublishedConfigReader(db.fs),
     }),
   });
 }
