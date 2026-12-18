@@ -84,7 +84,7 @@ async function main(): Promise<void> {
   await seed(fakes, DEV_PORTS);
 
   // Sustituye a Cloud Scheduler.
-  const jobs = [`${env.ORCHESTRATOR_URL}/jobs/retry-provisioning`, `${env.PIPELINE_URL}/jobs/retry-parked`, `${env.ERP_CONNECTOR_URL}/jobs/resume-loads`];
+  const jobs = [`${env.ORCHESTRATOR_URL}/jobs/retry-provisioning`, `${env.PIPELINE_URL}/jobs/retry-parked`, `${env.PIPELINE_URL}/jobs/collect-failed`, `${env.ERP_CONNECTOR_URL}/jobs/resume-loads`];
   setInterval(() => jobs.forEach((url) => void fetch(url, { method: 'POST' }).catch(() => undefined)), 10_000).unref();
 
   console.log('▸ Consola');

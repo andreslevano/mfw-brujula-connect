@@ -496,10 +496,13 @@ export class Pipeline {
         chunk.forEach((c) => row(c.record.key, {
           action: 'entrega', result: 'error', target_system: product, http_status: (err as { httpStatus?: number | null }).httpStatus ?? null,
         }));
-        this.d.logger.warn({ err, tenant_id: event.tenant_id, product, trace_id: event.trace_id }, 'entrega fallida');
+        this.d.logger.warn({ err, tenant_id: event.tenant_id, product, trace_id: event.trace_id, metric: 'entrega', target_id: product, result: 'error', records: chunk.length }, 'entrega fallida');
         throw err;
       }
       await this.resetBreaker(product);
+      const rejected = results.filter((r) => r.status === 'rejected').length;
+      // Métrica por destino (Cloud Logging → `brujula/entregas`): un registro por lote, con su resultado.
+      this.d.logger.info({ metric: 'entrega', target_id: product, result: rejected ? 'rechazado' : 'ok', records: chunk.length, rejected }, 'lote entregado');
 
       const done: { item: Item; sha: string }[] = [];
       for (const [j, c] of chunk.entries()) {

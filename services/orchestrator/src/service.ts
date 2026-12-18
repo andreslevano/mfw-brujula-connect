@@ -511,7 +511,7 @@ export class Orchestrator implements WorkflowSteps {
     for (const t of snap.docs) {
       const tenant = t.data();
       if (!tenant.baja_completed_at || tenant.baja_completed_at > limit) continue;
-      for (const name of ['quarantine', 'parked', 'mappings', 'tasks', 'record_state', 'writeback_state']) {
+      for (const name of ['quarantine', 'parked', 'mappings', 'tasks', 'record_state', 'writeback_state', 'failed_messages']) {
         const writer = db.fs.bulkWriter();
         const docs = await db.fs.collection(name).where('tenant_id', '==', t.id).select().get();
         docs.docs.forEach((d) => void writer.delete(d.ref));

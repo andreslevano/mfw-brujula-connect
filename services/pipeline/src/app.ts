@@ -6,6 +6,7 @@ import {
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { FailedMessages } from './failed.js';
 import type { MappingService } from './mappings.js';
 import type { Pipeline } from './pipeline.js';
 
@@ -21,6 +22,7 @@ export function buildPipeline(deps: {
   db: Db;
   pipeline: Pipeline;
   mappings: MappingService;
+  failed: FailedMessages;
 }): FastifyInstance {
   const p = deps.pipeline;
   const app = createServer(deps.logger);
@@ -88,5 +90,19 @@ export function buildPipeline(deps: {
   }));
 
   app.post('/jobs/retry-parked', async () => p.retryParked());
+  app.post('/jobs/collect-failed', async () => deps.failed.collect());
+
+  // Entregas fallidas desde la consola: el cliente llega de la sesión y se compara con el del mensaje.
+  const failedBody = actor.extend({ customer_id: customerIdSchema });
+  app.post('/internal/failed/:id/replay', async (req) => {
+    const b = failedBody.parse(req.body);
+    await deps.failed.replay(id(req.params), b.customer_id, b.actor);
+    return { ok: true };
+  });
+  app.post('/internal/failed/:id/discard', async (req) => {
+    const b = failedBody.parse(req.body);
+    await deps.failed.discard(id(req.params), b.customer_id, b.actor);
+    return { ok: true };
+  });
   return app;
 }

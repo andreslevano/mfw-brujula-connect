@@ -137,6 +137,7 @@ tenants/{tenantId}
   erp_connection/current        URL y referencias a secretos
   initial_load/{runId}/batches  cursor, recuentos, informe
 quarantine/{id}  parked/{id}  mappings/{tenant}_{objeto}_{producto}  tasks/{id}
+failed_messages/{topic}__{evento}__{destino}   entregas fallidas: metadatos; el mensaje, en Storage
 record_state/{id}  writeback_state/{id}                  técnicas (ADR 0017)
 systems/{sysId}                  sistema: tipo, dueño {customer_id, tenant_id|null}, config y referencia al secreto
 connections/{conId}              customer_id, tenant_id|null, origen, versión publicada, historial, rev

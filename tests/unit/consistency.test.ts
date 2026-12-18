@@ -28,7 +28,7 @@ describe('Terraform y código dicen lo mismo', () => {
   it('jobs programados que existen en los servicios', () => {
     const tf = read('infra/terraform/modules/scheduler/main.tf');
     const jobs = [...tf.matchAll(/service = "([\w-]+)", path = "([^"]+)"/g)];
-    expect(jobs.length).toBe(6);
+    expect(jobs.length).toBe(7);
     for (const [, service, path] of jobs) expect(read(`services/${service}/src/app.ts`), path).toContain(`'${path}'`);
   });
 });

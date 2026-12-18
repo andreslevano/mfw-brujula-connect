@@ -13,12 +13,14 @@ import {
   optionalUrl,
   ProcessedEvents,
   PubSubBus,
+  PubSubDeadLetterReader,
   withCustomers,
 } from '@brujula/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { buildPipeline } from './app.js';
 import { HeuristicMapper, VertexMapper } from './mapper.js';
+import { FailedMessages } from './failed.js';
 import { MappingService } from './mappings.js';
 import { Pipeline } from './pipeline.js';
 
@@ -44,6 +46,7 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
     rt.isLocal ? new HeuristicMapper() : new VertexMapper(rt.project, c.VERTEX_LOCATION, c.VERTEX_MODEL, logger),
     lineage,
   );
+  const bus = new PubSubBus(rt.project, payloads);
   return buildPipeline({
     logger,
     verifier: createCallerVerifier(rt, env),
@@ -54,10 +57,11 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
     mappings,
     pipeline: new Pipeline({
       db, payloads, lineage, mappings, logger,
-      bus: new PubSubBus(rt.project, payloads),
+      bus,
       delivery: new ContractDeliveryAdapter(urls, new OAuthTokenProvider(createSecretStore(rt), urls)),
       parkRetryMs: c.PARK_RETRY_MS,
       config: new PublishedConfigReader(db.fs),
     }),
+    failed: new FailedMessages({ db, bus, payloads, logger, reader: new PubSubDeadLetterReader(rt.project) }),
   });
 }

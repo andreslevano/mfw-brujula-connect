@@ -10,6 +10,8 @@ locals {
     erp_key_expiring     = "Una clave de ERP caduca en menos de 10 días"
     erp_connection_error = "El ERP de un cliente no responde"
     security_event       = "Evento de seguridad"
+    breaker_open         = "Un destino falla: disyuntor abierto"
+    failed_messages      = "Hay entregas fallidas por revisar"
   }
 }
 
@@ -48,6 +50,52 @@ resource "google_monitoring_alert_policy" "log" {
         alignment_period     = "300s"
         per_series_aligner   = "ALIGN_SUM"
         cross_series_reducer = "REDUCE_SUM"
+      }
+    }
+  }
+}
+
+# Lotes entregados por destino y resultado: la línea `metric: entrega` del pipeline.
+resource "google_logging_metric" "deliveries" {
+  project = var.project
+  name    = "brujula/entregas"
+  filter  = "resource.type=\"cloud_run_revision\" AND jsonPayload.metric=\"entrega\""
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    labels {
+      key        = "target"
+      value_type = "STRING"
+    }
+    labels {
+      key        = "result"
+      value_type = "STRING"
+    }
+  }
+  label_extractors = {
+    target = "EXTRACT(jsonPayload.target_id)"
+    result = "EXTRACT(jsonPayload.result)"
+  }
+}
+
+# Un destino que falla cinco lotes en 10 minutos, aunque el disyuntor aún no se haya abierto.
+resource "google_monitoring_alert_policy" "delivery_errors" {
+  project               = var.project
+  display_name          = "Un destino falla en sus entregas"
+  combiner              = "OR"
+  notification_channels = [google_monitoring_notification_channel.email.id]
+  conditions {
+    display_name = "Lotes fallidos por destino"
+    condition_threshold {
+      filter          = "metric.type=\"logging.googleapis.com/user/${google_logging_metric.deliveries.name}\" AND resource.type=\"cloud_run_revision\" AND metric.label.result=\"error\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 4
+      duration        = "0s"
+      aggregations {
+        alignment_period     = "600s"
+        per_series_aligner   = "ALIGN_SUM"
+        cross_series_reducer = "REDUCE_SUM"
+        group_by_fields      = ["metric.label.target"]
       }
     }
   }
