@@ -1,3 +1,4 @@
+import { ConfigService, createConfigAuditStore } from '@brujula/config';
 import { createProvisioningAdapters, OdooClient } from '@brujula/connectors';
 import {
   BrujulaError,
@@ -78,5 +79,6 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
     customers,
     payloads,
     orchestrator,
+    config: { service: new ConfigService({ fs: db.fs, audit: createConfigAuditStore(rt), allowHttp: rt.isLocal }), db },
   });
 }
