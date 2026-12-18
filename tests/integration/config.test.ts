@@ -1,5 +1,6 @@
 import { Firestore } from '@google-cloud/firestore';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { MemorySecretStore } from '@brujula/shared';
 import {
   ConfigService,
   MemoryConfigAuditStore,
@@ -243,5 +244,91 @@ describe('auditoría de cada cambio', () => {
       { path: 'targets', before: expect.any(Array), after: expect.any(Array) },
     ]);
     expect(audit.rows.filter((r) => r.object_type === 'sistema').map((r) => r.action)).toEqual(['crear', 'crear', 'crear']);
+  });
+});
+
+describe('credenciales, prueba y firma de webhook (PR 6)', () => {
+  const VALUE = 'test-only-clave-del-odoo';
+  let secrets: MemorySecretStore;
+  let tested: { credential: string }[];
+  let accept: boolean;
+  let creds: ConfigService;
+
+  beforeEach(() => {
+    secrets = new MemorySecretStore();
+    tested = [];
+    accept = true;
+    const plugin = {
+      credential: (input: unknown) => (input as { api_key: string }).api_key,
+      test: async (input: { credential: string }) => {
+        tested.push(input);
+        if (!accept) throw Object.assign(new Error('Odoo rechaza la clave'), { status: 422 });
+      },
+    };
+    creds = new ConfigService({ fs, audit, allowHttp: true, secrets, plugins: { 'odoo-19': plugin } });
+  });
+  const odoo = async (who: Actor = admin): Promise<string> =>
+    (await creds.createSystem({ type: 'odoo-19', name: 'Odoo', tenant_id: tenant, config: { url: 'http://127.0.0.1:9001', service_user: 'brujula' } }, who)).id;
+
+  it('la credencial solo se escribe: va a Secret Manager, el sistema guarda la referencia y caduca a los 90 días', async () => {
+    const id = await odoo();
+    const r = await creds.setCredential(id, { api_key: VALUE }, admin);
+    const sys = (await creds.systems.doc(id).get()).data();
+    expect(sys?.auth.secret_ref).toMatch(/^sys-sys-[a-z0-9]+-credencial$/);
+    expect(await secrets.get(sys?.auth.secret_ref ?? '')).toBe(VALUE);
+    expect(Date.parse(r.expires_at) - Date.now()).toBeGreaterThan(89 * 86_400_000);
+    expect(JSON.stringify(sys)).not.toContain(VALUE);
+    expect(JSON.stringify(r)).not.toContain(VALUE);
+    expect(JSON.stringify(audit.rows)).not.toContain(VALUE);
+  });
+
+  it('probar usa la credencial guardada y deja el resultado; un fallo se guarda sin lanzar', async () => {
+    const id = await odoo();
+    await expect(creds.testSystem(id, admin)).rejects.toMatchObject({ code: 'no_valido' });
+    await creds.setCredential(id, { api_key: VALUE }, admin);
+    expect(await creds.testSystem(id, admin)).toMatchObject({ ok: true, error: null });
+    expect(tested.at(-1)?.credential).toBe(VALUE);
+    accept = false;
+    const failed = await creds.testSystem(id, admin);
+    expect(failed.ok).toBe(false);
+    expect(failed.error).not.toContain(VALUE);
+    expect((await creds.systems.doc(id).get()).data()?.last_test?.ok).toBe(false);
+  });
+
+  it('la firma del webhook se enseña una vez; al rotar, la anterior vale 24 horas y después se revoca', async () => {
+    const id = await odoo();
+    const first = await creds.issueWebhookSecret(id, admin);
+    expect(first.secret).toMatch(/^[0-9a-f]{64}$/);
+    expect(first.previous_until).toBeNull();
+    const second = await creds.issueWebhookSecret(id, admin);
+    expect(second.secret).not.toBe(first.secret);
+    const hook = (await creds.systems.doc(id).get()).data()?.webhook;
+    expect(await secrets.get(hook?.secret_ref ?? '')).toBe(second.secret);
+    expect(await secrets.get(hook?.previous_ref ?? '')).toBe(first.secret);
+    expect(Date.parse(second.previous_until ?? '') - Date.now()).toBeGreaterThan(23 * 3_600_000);
+
+    // Pasadas las 24 horas, el job revoca la anterior.
+    const later = new ConfigService({ fs, audit, secrets, plugins: {}, now: () => new Date(Date.now() + 25 * 3_600_000) });
+    expect(await later.expireWebhookSecrets()).toBeGreaterThanOrEqual(1);
+    expect(await secrets.get(hook?.previous_ref ?? '')).toBeNull();
+    expect((await creds.systems.doc(id).get()).data()?.webhook).toMatchObject({ previous_ref: null, previous_until: null });
+    expect(JSON.stringify(audit.rows)).not.toContain(second.secret);
+  });
+
+  it('un destino no tiene firma de webhook, y un tipo sin plugin no admite credencial', async () => {
+    const norte = (await creds.createSystem({ type: 'norte', name: 'Norte', config: { url: 'http://127.0.0.1:9002' } }, admin)).id;
+    await expect(creds.issueWebhookSecret(norte, admin)).rejects.toMatchObject({ code: 'no_valido' });
+    await expect(creds.setCredential(norte, { client_id: 'x', client_secret: 'test-only-y' }, admin)).rejects.toMatchObject({ code: 'no_valido' });
+  });
+
+  it('otro cliente, el operador y el auditor no tocan credenciales ni firmas', async () => {
+    const id = await odoo();
+    await expect(creds.setCredential(id, { api_key: VALUE }, otherAdmin)).rejects.toMatchObject({ status: 404 });
+    await expect(creds.testSystem(id, otherAdmin)).rejects.toMatchObject({ status: 404 });
+    await expect(creds.issueWebhookSecret(id, otherAdmin)).rejects.toMatchObject({ status: 404 });
+    for (const who of [operator, viewer, client, owner]) {
+      await expect(creds.setCredential(id, { api_key: VALUE }, who)).rejects.toMatchObject({ status: 403 });
+      await expect(creds.issueWebhookSecret(id, who)).rejects.toMatchObject({ status: 403 });
+    }
   });
 });

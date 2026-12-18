@@ -8,6 +8,7 @@ locals {
   jobs = {
     "reintentar-altas"     = { service = "orchestrator", path = "/jobs/retry-provisioning", schedule = "*/5 * * * *" }
     "limpieza"             = { service = "orchestrator", path = "/jobs/cleanup", schedule = "30 3 * * *" }
+    "firmas-caducadas"     = { service = "orchestrator", path = "/jobs/expire-webhook-secrets", schedule = "15 * * * *" }
     "reintentar-aparcados" = { service = "pipeline", path = "/jobs/retry-parked", schedule = "*/5 * * * *" }
     "rotar-claves-erp"     = { service = "erp-connector", path = "/jobs/rotate-keys", schedule = "0 4 * * *" }
     "retomar-cargas"       = { service = "erp-connector", path = "/jobs/resume-loads", schedule = "*/5 * * * *" }
