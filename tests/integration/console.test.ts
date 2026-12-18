@@ -345,6 +345,65 @@ describe('plataforma', () => {
     expect(await actions.inviteFirstAdmin(null, form({ customer: NEW, email: mail() }))).toMatchObject({ ok: false });
   });
 
+  it('el propietario da de alta un cliente con su propio tenant, y el identificador no se repite', async () => {
+    await loginOwner();
+    const res = await actions.createCustomerAction(null, form({ name: 'Ñandú Logística, S.L.', slug: '' }));
+    expect(res, res.message).toMatchObject({ ok: true });
+    const created = (await p.db.customer('cus_nandu-logistica-s').get()).data();
+    expect(created).toMatchObject({ name: 'Ñandú Logística, S.L.', status: 'activo', provisioning: false });
+    expect(created?.idp_tenant_id).toBeTruthy();
+    expect(created?.idp_tenant_id).not.toBe(mfwIdp);
+    expect(created?.idp_tenant_id).not.toBe(newIdp);
+
+    expect(await actions.createCustomerAction(null, form({ name: 'Otra', slug: 'nandu-logistica-s' }))).toMatchObject({ ok: false, message: 'Ya hay un cliente con ese identificador. Elige otro.' });
+    expect(await actions.createCustomerAction(null, form({ name: 'Larga', slug: 'identificador-demasiado-largo' }))).toMatchObject({ ok: false });
+    expect(await actions.createCustomerAction(null, form({ name: 'Mal', slug: '1-empieza-por-numero' }))).toMatchObject({ ok: false });
+  });
+
+  it('configurar el acceso de un cliente sin tenant lo crea, y no toma el de otro cliente', async () => {
+    await loginOwner();
+    const now = new Date().toISOString();
+    await p.db.customer('cus_test-only-sinac').set({
+      name: 'Sin acceso', slug: 'test-only-sinac', status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', created_at: now, updated_at: now,
+    });
+    expect(await actions.ensureAccessAction(null, form({ customer: 'cus_test-only-sinac' }))).toMatchObject({ ok: true });
+    const idp = (await p.db.customer('cus_test-only-sinac').get()).data()?.idp_tenant_id;
+    expect(idp).toBeTruthy();
+
+    // Un cliente cuyo nombre de tenant coincide con el de otro que ya lo tiene: se niega.
+    await p.db.customer('cus_test-only-sinac2').set({
+      name: 'Gemelo', slug: 'test-only-sinac', status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', created_at: now, updated_at: now,
+    });
+    expect(await actions.ensureAccessAction(null, form({ customer: 'cus_test-only-sinac2' }))).toMatchObject({ ok: false, message: 'El tenant de acceso con ese nombre ya es de otro cliente.' });
+    expect((await p.db.customer('cus_test-only-sinac2').get()).data()?.idp_tenant_id).toBeNull();
+  });
+
+  it('suspender corta las sesiones del cliente, y reactivar las deja volver', async () => {
+    await loginOwner();
+    const email = mail('suspendido');
+    const u = await tenantAuth(newIdp).createUser({ email });
+    await tenantAuth(newIdp).setCustomUserClaims(u.uid, { role: 'customer_viewer', customer_id: NEW });
+    expect(await actions.setCustomerStatusAction(null, form({ customer: NEW, status: 'suspendido' }))).toMatchObject({ ok: true });
+    jar.clear();
+    expect(await openSession(await idToken(u.uid, newIdp), newIdp)).toMatchObject({ ok: false });
+    await loginOwner();
+    expect(await actions.setCustomerStatusAction(null, form({ customer: NEW, status: 'activo' }))).toMatchObject({ ok: true });
+    jar.clear();
+    expect(await openSession(await idToken(u.uid, newIdp), newIdp)).toMatchObject({ ok: true });
+  });
+
+  it('solo el propietario gestiona clientes', async () => {
+    await login('customer_admin');
+    expect(await actions.createCustomerAction(null, form({ name: 'X', slug: 'test-only-x' }))).toEqual({ ok: false, message: DENIED });
+    expect(await actions.setCustomerStatusAction(null, form({ customer: MFW_CUSTOMER_ID, status: 'suspendido' }))).toEqual({ ok: false, message: DENIED });
+    const support = await projectUser({ role: 'platform_support' });
+    jar.clear();
+    await openSession(await idToken(support, null), null);
+    expect(await actions.createCustomerAction(null, form({ name: 'X', slug: 'test-only-x' }))).toEqual({ ok: false, message: DENIED });
+    expect(await actions.ensureAccessAction(null, form({ customer: NEW }))).toEqual({ ok: false, message: DENIED });
+    expect((await p.db.customer(MFW_CUSTOMER_ID).get()).data()?.status).toBe('activo');
+  });
+
   it('solo el propietario invita al primer administrador', async () => {
     await login('customer_admin');
     expect(await actions.inviteFirstAdmin(null, form({ customer: NEW, email: mail() }))).toEqual({ ok: false, message: DENIED });

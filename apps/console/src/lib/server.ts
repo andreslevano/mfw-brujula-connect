@@ -1,5 +1,5 @@
 import {
-  createDb, createLineageStore, createLogger, InternalClient, loadRuntime, type Db, type LineageStore, type Logger, type Runtime,
+  createDb, createLineageStore, createLogger, IdpAdmin, InternalClient, loadRuntime, type Db, type LineageStore, type Logger, type Runtime,
 } from '@brujula/shared';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
@@ -10,6 +10,8 @@ interface Services {
   lineage: LineageStore;
   logger: Logger;
   auth: Auth;
+  /** Administración de tenants de Identity Platform: solo para la plataforma (alta de clientes). */
+  idp: IdpAdmin;
   orchestrator: InternalClient;
   pipeline: InternalClient;
   connector: InternalClient;
@@ -32,6 +34,7 @@ export function services(): Services {
       lineage: createLineageStore(rt),
       logger: createLogger('console'),
       auth: getAuth(getApps()[0] ?? initializeApp({ projectId: rt.project })),
+      idp: new IdpAdmin(rt.project),
       orchestrator: new InternalClient(rt, 'orchestrator', url('ORCHESTRATOR_URL')),
       pipeline: new InternalClient(rt, 'pipeline', url('PIPELINE_URL')),
       connector: new InternalClient(rt, 'erp-connector', url('ERP_CONNECTOR_URL')),

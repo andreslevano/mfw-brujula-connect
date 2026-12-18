@@ -21,3 +21,4 @@ export * from './secrets.js';
 export * from './server.js';
 export * from './topics.js';
 export * from './catalog.js';
+export * from './customer-lifecycle.js';
