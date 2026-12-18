@@ -23,6 +23,8 @@ export const PERMISSIONS = {
   'portal.gestionar': ['end_client_admin'],
   'plataforma.ver': ['platform_owner', 'platform_support'],
   'plataforma.invitar_admin': ['platform_owner'],
+  /** Alta, acceso y suspensión de clientes (plan, PR 3). */
+  'plataforma.gestionar_clientes': ['platform_owner'],
   // Sistemas y conexiones de cada cliente (plan, PR 5). Iguales a CONFIG_PERMISSIONS de @brujula/config: un test los compara.
   'sistemas.gestionar': ADMIN,
   'conexiones.editar': ADMIN,

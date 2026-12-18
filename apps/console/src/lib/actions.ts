@@ -1,6 +1,6 @@
 'use server';
 
-import { BrujulaError, isBrujulaError } from '@brujula/shared';
+import { BrujulaError, createCustomer, ensureAccess, isBrujulaError, setCustomerStatus, slugFromName } from '@brujula/shared';
 import { customerIdSchema, customerRoleSchema, PRODUCTS, tenantIdSchema } from '@brujula/shared/domain';
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
@@ -326,7 +326,7 @@ export async function inviteFirstAdmin(_: unknown, form: FormData): Promise<Acti
     const email = z.email().max(254).parse(String(form.get('email') ?? '').trim().toLowerCase());
     const customer = (await services().db.customer(customerId).get()).data();
     if (!customer?.idp_tenant_id || customer.status !== 'activo') {
-      throw new BrujulaError('sin_tenant', 'Ese cliente aún no tiene acceso configurado: ejecuta antes el bootstrap.', { status: 409 });
+      throw new BrujulaError('sin_tenant', 'Ese cliente aún no tiene acceso configurado: configúralo antes en la lista de clientes.', { status: 409 });
     }
     if ((await activeAdmins(customerId)) > 0) {
       throw new BrujulaError('ya_tiene_admin', 'Ese cliente ya tiene administrador: los usuarios los invita él.', { status: 409 });
@@ -334,5 +334,42 @@ export async function inviteFirstAdmin(_: unknown, form: FormData): Promise<Acti
     const blocker = await invitationBlocker(customerId, email);
     if (blocker) throw new BrujulaError('ya_tiene_cuenta', blocker, { status: 409 });
     return invite(customerId, email, 'customer_admin', s);
+  });
+}
+
+/* ── Clientes de la plataforma (plan, PR 3) ─────────────────────────────────────────────────────────────────────── */
+
+/** Alta de un cliente con su tenant de acceso. El identificador sale del nombre si no se escribe. */
+export async function createCustomerAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return runPlatform('plataforma.gestionar_clientes', async (s) => {
+    const name = z.string().trim().min(1).max(200).parse(form.get('name'));
+    const typed = String(form.get('slug') ?? '').trim().toLowerCase();
+    const r = await createCustomer(services().db, services().idp, { name, slug: typed || slugFromName(name) });
+    services().logger.info({ action: 'cliente_creado', customer_id: r.customerId, access: r.access, actor: s.uid }, 'cliente creado');
+    return {
+      message: r.access === 'configurado'
+        ? `Cliente creado (${r.customerId}). Ya puedes invitar a su primer administrador.`
+        : `Cliente creado (${r.customerId}), pero su acceso no se ha podido configurar. Vuelve a intentarlo desde la lista.`,
+    };
+  });
+}
+
+export async function ensureAccessAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return runPlatform('plataforma.gestionar_clientes', async (s) => {
+    const customerId = customerIdSchema.parse(form.get('customer'));
+    const r = await ensureAccess(services().db, services().idp, customerId);
+    services().logger.info({ action: 'acceso_cliente_configurado', customer_id: customerId, result: r, actor: s.uid }, 'acceso del cliente configurado');
+    return { message: 'Acceso configurado.' };
+  });
+}
+
+/** Suspender corta las sesiones del cliente en su siguiente petición; reactivar las deja volver. */
+export async function setCustomerStatusAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return runPlatform('plataforma.gestionar_clientes', async (s) => {
+    const customerId = customerIdSchema.parse(form.get('customer'));
+    const status = z.enum(['activo', 'suspendido']).parse(form.get('status'));
+    const changed = await setCustomerStatus(services().db, customerId, status);
+    if (changed) services().logger.info({ action: status === 'suspendido' ? 'cliente_suspendido' : 'cliente_reactivado', customer_id: customerId, actor: s.uid }, 'estado del cliente cambiado');
+    return { message: status === 'suspendido' ? 'Cliente suspendido. Sus sesiones se cortan en la siguiente petición.' : 'Cliente reactivado.' };
   });
 }
