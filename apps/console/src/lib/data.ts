@@ -1,4 +1,7 @@
-import { systemIdSchema, systemSchema, type System } from '@brujula/config';
+import {
+  connectionIdSchema, connectionSchema, systemIdSchema, systemSchema, targetStateSchema, versionSchema,
+  type Connection, type System, type TargetState, type Version,
+} from '@brujula/config';
 import { RULES, type RuleId } from '@brujula/canonical-model';
 import { sha256Hex } from '@brujula/shared';
 import type { ErpConnection, InitialLoad, LineageRow, Mapping, Parked, Provisioning, Quarantine, Task, Tenant } from '@brujula/shared';
@@ -162,4 +165,34 @@ export async function getSystem(customerId: string, id: string): Promise<WithId<
   const d = await services().db.fs.collection('systems').doc(id).get();
   const parsed = systemSchema.safeParse(d.data());
   return parsed.success && parsed.data.owner.customer_id === customerId ? { id: d.id, ...parsed.data } : null;
+}
+
+/** Conexiones configuradas del cliente (plan, PR 5 y 10), con el nombre de su origen. */
+export const listConfiguredConnections = cache(async (customerId: string): Promise<(WithId<Connection> & { source: string })[]> => {
+  const snap = await services().db.fs.collection('connections').where('customer_id', '==', customerId).get();
+  const systems = new Map((await listSystems(customerId)).map((s) => [s.id, s.name]));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...connectionSchema.parse(d.data()) }))
+    .map((c) => ({ ...c, source: systems.get(c.source_system_id) ?? '—' }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+});
+
+export interface ConnectionDetail {
+  connection: WithId<Connection>;
+  versions: Version[];
+  targets: Record<string, TargetState>;
+}
+
+/** Una conexión del cliente con sus versiones (la más reciente primero) y el estado de sus destinos. Otro cliente: `null`. */
+export async function getConnection(customerId: string, id: string): Promise<ConnectionDetail | null> {
+  if (!connectionIdSchema.safeParse(id).success) return null;
+  const ref = services().db.fs.collection('connections').doc(id);
+  const parsed = connectionSchema.safeParse((await ref.get()).data());
+  if (!parsed.success || parsed.data.customer_id !== customerId) return null;
+  const [versions, targets] = await Promise.all([ref.collection('versions').get(), ref.collection('targets').get()]);
+  return {
+    connection: { id, ...parsed.data },
+    versions: versions.docs.map((d) => versionSchema.parse(d.data())).sort((a, b) => b.n - a.n),
+    targets: Object.fromEntries(targets.docs.map((d) => [d.id, targetStateSchema.parse(d.data())])),
+  };
 }

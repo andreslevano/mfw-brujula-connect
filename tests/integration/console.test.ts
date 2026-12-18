@@ -214,6 +214,44 @@ describe('aislamiento entre clientes en la consola', () => {
     expect(await actions.rotateErp(null, form({ tenant: FOREIGN }))).toEqual({ ok: false, message: NOT_FOUND });
     expect((await p.db.tasks.doc('test-only-tarea-ajena').get()).data()?.status).toBe('abierta');
   });
+
+  describe('conexiones configuradas (plan, PR 10)', () => {
+    const FOREIGN_CON = 'con_testonlyajen';
+    const FOREIGN_SYS = 'sys_testonlyajen';
+    beforeAll(async () => {
+      const now = new Date().toISOString();
+      await p.db.fs.collection('systems').doc(FOREIGN_SYS).set({
+        type: 'odoo-19', name: 'Odoo ajeno', owner: { customer_id: OTHER, tenant_id: FOREIGN }, config: { url: 'http://127.0.0.1:5201/ajeno', service_user: 'x' },
+        auth: { method: 'api_key', secret_ref: null, expires_at: null, rotated_at: null }, last_test: null, webhook: null, status: 'activo', rev: 0,
+        created_at: now, created_by: 'test', updated_at: now, updated_by: 'test',
+      });
+      await p.db.fs.collection('connections').doc(FOREIGN_CON).set({
+        customer_id: OTHER, tenant_id: FOREIGN, name: 'Conexión ajena', source_system_id: FOREIGN_SYS, published_version: null, draft_version: 1,
+        publish_history: [], last_version: 1, status: 'borrador', rev: 0, created_at: now, created_by: 'test', updated_at: now, updated_by: 'test',
+      });
+    });
+
+    it('la conexión de otro cliente no aparece, no se abre y no se puede tocar', async () => {
+      expect(await data.getConnection(MFW_CUSTOMER_ID, FOREIGN_CON)).toBeNull();
+      expect((await data.listConfiguredConnections(MFW_CUSTOMER_ID)).some((c) => c.id === FOREIGN_CON)).toBe(false);
+      expect((await data.getConnection(OTHER, FOREIGN_CON))?.connection.name).toBe('Conexión ajena');
+      await login('customer_admin');
+      for (const action of [actions.validateConnectionAction, actions.publishConnectionAction, actions.rollbackConnectionAction]) {
+        expect((await action(null, form({ connection: FOREIGN_CON, rev: '0' }))).ok).toBe(false);
+      }
+      expect((await actions.saveDraftAction(null, form({ connection: FOREIGN_CON, rev: '0', spec: '{"objects":[],"trigger":{"kind":"webhook"},"targets":[]}' }))).ok).toBe(false);
+      expect(await actions.createConnectionAction(null, form({ name: 'x', source: FOREIGN_SYS }))).toEqual({ ok: false, message: NOT_FOUND });
+      expect((await p.db.fs.collection('connections').doc(FOREIGN_CON).get()).data()).toMatchObject({ rev: 0, status: 'borrador' });
+    });
+
+    it('un operador pausa destinos pero no edita ni publica; un viewer no hace nada', async () => {
+      await login('customer_operator');
+      expect(await actions.publishConnectionAction(null, form({ connection: FOREIGN_CON, rev: '0' }))).toEqual({ ok: false, message: DENIED });
+      expect(await actions.saveDraftAction(null, form({ connection: FOREIGN_CON, rev: '0', spec: '{}' }))).toEqual({ ok: false, message: DENIED });
+      await login('customer_viewer');
+      expect(await actions.setTargetEnabledAction(null, form({ connection: FOREIGN_CON, target: 'norte', enabled: 'false' }))).toEqual({ ok: false, message: DENIED });
+    });
+  });
 });
 
 describe('portal', () => {
