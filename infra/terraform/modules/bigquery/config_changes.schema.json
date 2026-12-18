@@ -1,0 +1,62 @@
+[
+  {
+    "name": "ts",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "actor",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "role",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "customer_id",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "object_type",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "object_id",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "tenant_id",
+    "type": "STRING",
+    "mode": "NULLABLE"
+  },
+  {
+    "name": "version",
+    "type": "INTEGER",
+    "mode": "NULLABLE"
+  },
+  {
+    "name": "action",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "before_sha256",
+    "type": "STRING",
+    "mode": "NULLABLE"
+  },
+  {
+    "name": "after_sha256",
+    "type": "STRING",
+    "mode": "NULLABLE"
+  },
+  {
+    "name": "diff",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  }
+]

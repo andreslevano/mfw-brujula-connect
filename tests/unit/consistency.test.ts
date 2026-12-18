@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { lineageRowSchema, SUBSCRIPTIONS } from '@brujula/shared';
 import { describe, expect, it } from 'vitest';
-import { PERMISSIONS } from '../../apps/console/src/lib/permissions.js';
+import { CONFIG_PERMISSIONS, configChangeSchema } from '@brujula/config';
+import { PERMISSIONS, type Permission } from '../../apps/console/src/lib/permissions.js';
 
 const read = (p: string): string => readFileSync(p, 'utf8');
 const json = (p: string): unknown => JSON.parse(read(p));
@@ -12,6 +13,11 @@ describe('Terraform y código dicen lo mismo', () => {
     const cols = json('infra/terraform/modules/bigquery/lineage.schema.json') as { name: string; mode: string }[];
     expect(cols.map((c) => c.name)).toEqual(Object.keys(lineageRowSchema.shape));
     for (const c of cols) expect(c.mode === 'NULLABLE', c.name).toBe(lineageRowSchema.shape[c.name as 'ts'].safeParse(null).success);
+  });
+  it('columnas de config_changes', () => {
+    const cols = json('infra/terraform/modules/bigquery/config_changes.schema.json') as { name: string; mode: string }[];
+    expect(cols.map((c) => c.name)).toEqual(Object.keys(configChangeSchema.shape));
+    for (const c of cols) expect(c.mode === 'NULLABLE', c.name).toBe(configChangeSchema.shape[c.name as 'ts'].safeParse(null).success);
   });
   it('etiquetas de alerta', () => {
     const type = /export type AlertLabel =([^;]+);/.exec(read('packages/shared/src/domain.ts'))?.[1] ?? '';
@@ -69,6 +75,12 @@ describe('contraste WCAG 2.2 AA de los tokens del export (design-system/v1/claud
   it('coral, la excepción conocida, nunca es texto: solo fondo con `on-coral`', () => {
     expect(ratio(tok.get('on-coral')?.value.light as string, tok.get('coral')?.value.light as string)).toBeGreaterThanOrEqual(4.5);
   });
+});
+
+it('los permisos de configuración de la consola son los mismos que comprueba @brujula/config', () => {
+  for (const [p, roles] of Object.entries(CONFIG_PERMISSIONS)) expect(PERMISSIONS[p as Permission], p).toEqual(roles);
+  // Ni el portal ni la plataforma tocan la configuración de un cliente.
+  for (const roles of Object.values(CONFIG_PERMISSIONS)) for (const r of ['end_client_admin', 'platform_owner', 'platform_support']) expect(roles).not.toContain(r);
 });
 
 it('solo customer_admin ve datos sin enmascarar, y customer_viewer no tiene ninguna acción', () => {

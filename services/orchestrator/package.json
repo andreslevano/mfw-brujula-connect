@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@brujula/canonical-model": "*",
+    "@brujula/config": "*",
     "@brujula/connectors": "*",
     "@brujula/shared": "*",
     "firebase-admin": "^13.10.0",

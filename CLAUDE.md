@@ -95,6 +95,7 @@ services/
 packages/
   shared/                sobre, HMAC, logger, OAuth, OIDC, Firestore, lineage, secretos
   canonical-model/       entidades, reglas Q01–Q09, contratos de datos, lectura de Odoo
+  config/                sistemas, conexiones versionadas, catálogo de tipos, ciclo de vida, auditoría (ADR 0021)
   connectors/            OdooClient, adaptadores de provisión y de entrega
 integrations/odoo/       módulo brujula_connector
 workflows/               alta-cliente.yaml, baja-cliente.yaml
@@ -136,6 +137,11 @@ tenants/{tenantId}
   initial_load/{runId}/batches  cursor, recuentos, informe
 quarantine/{id}  parked/{id}  mappings/{tenant}_{objeto}_{producto}  tasks/{id}
 record_state/{id}  writeback_state/{id}                  técnicas (ADR 0017)
+systems/{sysId}                  sistema: tipo, dueño {customer_id, tenant_id|null}, config y referencia al secreto
+connections/{conId}              customer_id, tenant_id|null, origen, versión publicada, historial, rev
+  versions/{n}                   borrador | validada | publicada | sustituida
+  targets/{targetId}             destino activo o no (estado de ejecución)
+config_epoch/{tenantId o customerId}  sube al publicar: invalida cachés
 processed_events/{consumidor}__{evento}  nonces/{id}     con TTL
 customers/{cus}
   members/{uid}                 rol y estado de cada persona del cliente
