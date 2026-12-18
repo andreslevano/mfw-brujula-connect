@@ -29,6 +29,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z, type ZodType } from 'zod';
 import { erpNotice, noticeDate, noticeVersion, odooMfwNotice, productNotice } from './notices.js';
+import { SYSTEM_ID, type SourceRegistry } from './sources.js';
 
 /** El aviso es mínimo: más de 64 KB es un cuerpo inválido. */
 export const MAX_BODY_BYTES = 64 * 1024;
@@ -41,6 +42,8 @@ export interface IngressDeps {
   lineage: LineageStore;
   /** Registro cliente final → cliente: el `customer_id` del sobre sale de aquí, nunca del cuerpo (ADR 0026). */
   customers: Pick<CustomerRegistry, 'customerOf'>;
+  /** Sistemas de origen de `/hooks/source/{id}`. */
+  sources: Pick<SourceRegistry, 'get'>;
   /** Cuarentena del intento con tenant ajeno (regla 4). */
   quarantineForeignTenant: (input: { customerId: string; tenantId: string; traceId: string; objectKey: string; body: unknown }) => Promise<void>;
   rateLimitPerMinute?: number;
@@ -106,8 +109,11 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
     route: {
       topic: Topic;
       scope: string;
-      secretName: string;
+      /** Varias durante el solape tras rotar una firma: vale cualquiera de ellas. */
+      secretName: string | readonly string[];
       tenantId: string | null;
+      /** Sistema de origen de la ruta, para el sobre (plan, PR 7). */
+      sourceId?: string;
       schema: ZodType<T>;
       toEvent: (notice: T) => Accepted;
       /** Cliente del aviso según el registro; `null` si su cliente final no existe o no puede usar esta ruta. */
@@ -123,15 +129,13 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
       return typeof v === 'string' ? v : undefined;
     };
 
-    const secret = await deps.secrets.get(route.secretName);
-    // Con un tenant desconocido se verifica igual, contra un secreto al azar: la respuesta no revela si existe.
-    const check = verifySignature({
-      secret: secret ?? newTraceId(),
-      rawBody,
-      timestamp: header(HEADER_TIMESTAMP),
-      nonce: header(HEADER_NONCE),
-      signature: header(HEADER_SIGNATURE),
-    });
+    const names = typeof route.secretName === 'string' ? [route.secretName] : route.secretName;
+    const secrets = (await Promise.all(names.map((n) => deps.secrets.get(n)))).filter((v): v is string => !!v);
+    // Con un emisor desconocido se verifica igual, contra un secreto al azar: la respuesta no revela si existe.
+    const verify = (secret: string) =>
+      verifySignature({ secret, rawBody, timestamp: header(HEADER_TIMESTAMP), nonce: header(HEADER_NONCE), signature: header(HEADER_SIGNATURE) });
+    const checks = (secrets.length ? secrets : [newTraceId()]).map(verify);
+    const check = checks.find((c) => c.ok) ?? (checks[0] as (typeof checks)[number]);
     if (!check.ok) {
       return check.reason === 'timestamp_out_of_window' ? no(422, check.reason) : no(401, 'invalid_signature');
     }
@@ -163,7 +167,9 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
 
     if (!(await deps.nonces.use(route.scope, check.nonce))) return no(409, 'nonce_reused');
 
-    const event = buildEnvelope({ ...accepted, customer_id: customerId, event_id: newEventId(), trace_id: traceId });
+    const event = buildEnvelope({
+      ...accepted, customer_id: customerId, event_id: newEventId(), trace_id: traceId, ...(route.sourceId ? { source_id: route.sourceId } : {}),
+    });
     try {
       await deps.bus.publish(route.topic, event);
     } catch (err) {
@@ -240,6 +246,34 @@ export async function buildIngress(deps: IngressDeps): Promise<FastifyInstance> 
         payload: { ...n, tenant_id: tenantId },
       }),
       customerOf: () => deps.customers.customerOf(tenantId),
+    });
+  });
+
+  // Orígenes configurados por cada cliente (plan, PR 7): cliente, cliente final y firmas salen del sistema.
+  app.post<{ Params: { systemId: string } }>('/hooks/source/:systemId', async (req, reply) => {
+    const id = req.params.systemId;
+    const source = await deps.sources.get(id);
+    const tenantId = source?.tenant_id ?? null;
+    return handle(req, reply, {
+      topic: 'data.erp.changed',
+      scope: `source-${SYSTEM_ID.test(id) ? id : 'desconocido'}`,
+      // Sin sistema se verifica contra un secreto al azar: la respuesta no dice si existe.
+      secretName: source?.secret_refs ?? [],
+      tenantId,
+      sourceId: source ? id : undefined,
+      schema: erpNotice,
+      toEvent: (n) => ({
+        event_type: 'data.erp.changed',
+        tenant_id: tenantId ?? '',
+        object: OBJECT_BY_MODEL[n.model] as string,
+        object_key: String(n.id),
+        version: noticeVersion(n),
+        origin: n.origin === 'brujula' ? 'brujula' : 'erp',
+        occurred_at: noticeDate(n),
+        payload: { ...n, tenant_id: tenantId },
+      }),
+      // El cliente final tiene que seguir siendo del dueño del sistema.
+      customerOf: async () => (source && (await deps.customers.customerOf(source.tenant_id)) === source.customer_id ? source.customer_id : null),
     });
   });
 
