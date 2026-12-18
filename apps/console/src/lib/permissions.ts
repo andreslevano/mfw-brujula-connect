@@ -15,6 +15,8 @@ export const PERMISSIONS = {
   'cuarentena.reprocesar_lote': ADMIN,
   'tareas.cerrar': OPERATE,
   'mappings.decidir': OPERATE,
+  /** Reenviar o descartar lo que agotó sus reintentos (entregas fallidas). */
+  'fallidos.gestionar': OPERATE,
   'erp.probar': OPERATE,
   'erp.rotar': ADMIN,
   'demo.alta': OPERATE,

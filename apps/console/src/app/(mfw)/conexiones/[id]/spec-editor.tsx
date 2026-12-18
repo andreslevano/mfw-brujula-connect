@@ -3,11 +3,13 @@
 import type { MasterEntity } from '@brujula/canonical-model';
 import { useMemo, useState } from 'react';
 import { buttonClass, inputClass } from '@/components/ui';
+import { AiProposalItem } from '@/components/ui/ai-proposal';
 import type { DestinationOption } from '@/lib/connection-options';
 
 type Op = 'eq' | 'ne' | 'in' | 'not_in' | 'exists' | 'gt' | 'lt';
 interface FilterDraft { field: string; op: Op; value: string }
-interface ObjectSpec { entity: MasterEntity; fields: string[]; filters: { field: string; op: Op; value?: unknown }[]; mapping: unknown[] }
+export interface MappingEntry { source: string; canonical: string; status: 'propuesto' | 'aprobado' | 'rechazado'; confidence?: number; decided_by?: string | null }
+interface ObjectSpec { entity: MasterEntity; fields: string[]; filters: { field: string; op: Op; value?: unknown }[]; mapping: MappingEntry[] }
 interface TargetSpec { target_id: string; system_id: string; objects: ObjectSpec[]; returns: unknown[] }
 export interface SpecDraft { objects: MasterEntity[]; trigger: { kind: 'webhook' } | { kind: 'poll'; every_minutes: number }; targets: TargetSpec[] }
 
@@ -28,13 +30,17 @@ function toFilter(f: FilterDraft): ObjectSpec['filters'][number] {
   if (f.op === 'gt' || f.op === 'lt') return { field: f.field, op: f.op, value: Number(f.value.replace(',', '.')) };
   return { field: f.field, op: f.op, value: f.value };
 }
+const STATUS_LABEL: Record<MappingEntry['status'], string> = { propuesto: 'Propuesto por la IA', aprobado: 'Aprobado', rechazado: 'Rechazado' };
+const STATUS_MARK: Record<MappingEntry['status'], string> = { propuesto: '?', aprobado: '✓', rechazado: '✕' };
+
 const fromFilter = (f: ObjectSpec['filters'][number]): FilterDraft => ({
   field: f.field, op: f.op, value: Array.isArray(f.value) ? f.value.join(', ') : f.value === undefined ? '' : String(f.value),
 });
 
 /**
  * Editor del borrador de una conexión (plan, PR 10): a qué destinos entrega, qué objetos, qué campos y con qué
- * filtros. El mapping y las devoluciones que ya tuviera la versión se conservan tal cual. Escribe el borrador en
+ * filtros, y qué campos propios del origen (`x_*`) se aceptan. Las propuestas las añade la IA desde el servidor;
+ * aquí se aprueban o se rechazan, y quien guarda queda como quien decidió. Las devoluciones se conservan tal cual. Escribe el borrador en
  * un campo oculto `spec`; validar y publicar lo hace el servidor.
  */
 export function SpecEditor({ initial, options, entityLabels, readOnly }: {
@@ -43,7 +49,7 @@ export function SpecEditor({ initial, options, entityLabels, readOnly }: {
   entityLabels: Record<MasterEntity, string>;
   readOnly: boolean;
 }) {
-  const [targets, setTargets] = useState<Record<string, { objects: Partial<Record<MasterEntity, { fields: string[]; filters: FilterDraft[]; mapping: unknown[] }>>; returns: unknown[] }>>(() =>
+  const [targets, setTargets] = useState<Record<string, { objects: Partial<Record<MasterEntity, { fields: string[]; filters: FilterDraft[]; mapping: MappingEntry[] }>>; returns: unknown[] }>>(() =>
     Object.fromEntries(initial.targets.map((t) => [t.system_id, {
       returns: t.returns,
       objects: Object.fromEntries(t.objects.map((o) => [o.entity, { fields: o.fields, filters: o.filters.map(fromFilter), mapping: o.mapping }])),
@@ -59,7 +65,7 @@ export function SpecEditor({ initial, options, entityLabels, readOnly }: {
         target_id: opt.target_id,
         system_id: opt.system_id,
         returns: t.returns,
-        objects: (Object.entries(t.objects) as [MasterEntity, { fields: string[]; filters: FilterDraft[]; mapping: unknown[] }][])
+        objects: (Object.entries(t.objects) as [MasterEntity, { fields: string[]; filters: FilterDraft[]; mapping: MappingEntry[] }][])
           .map(([entity, o]) => ({ entity, fields: o.fields, filters: o.filters.filter((f) => f.field).map(toFilter), mapping: o.mapping })),
       });
     }
@@ -187,6 +193,41 @@ export function SpecEditor({ initial, options, entityLabels, readOnly }: {
                               </button>
                             </div>
                           </fieldset>
+                          {o.mapping.length > 0 && (
+                            <fieldset className="grid gap-2">
+                              <legend className="mb-1 text-label">Campos propios del origen</legend>
+                              <ul className="grid gap-1.5">
+                                {o.mapping.map((m, i) => {
+                                  const decide = (status: MappingEntry['status']): void => update(opt.system_id, (cur) => {
+                                    const prev = cur.objects[entity];
+                                    if (!prev) return cur;
+                                    const mapping = prev.mapping.map((x, j) => (j === i ? { ...x, status, decided_by: null } : x));
+                                    return { ...cur, objects: { ...cur.objects, [entity]: { ...prev, mapping } } };
+                                  });
+                                  return (
+                                    <AiProposalItem key={m.source} proposed={m.status === 'propuesto'} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5">
+                                      <span className="font-mono text-secondary">{m.source} → {m.canonical}</span>
+                                      <span className="text-secondary text-text-muted">
+                                        <span aria-hidden="true">{STATUS_MARK[m.status]} </span>{STATUS_LABEL[m.status]}
+                                        {m.confidence !== undefined && <> · <span className="tabular-nums">{m.confidence} %</span> de confianza</>}
+                                      </span>
+                                      {!readOnly && (
+                                        <span className="ml-auto flex gap-2">
+                                          {m.status !== 'aprobado' && (
+                                            <button type="button" className={buttonClass.secondary} onClick={() => decide('aprobado')} aria-label={`Aprobar ${m.source} → ${m.canonical}`}>Aprobar</button>
+                                          )}
+                                          {m.status !== 'rechazado' && (
+                                            <button type="button" className={buttonClass.secondary} onClick={() => decide('rechazado')} aria-label={`Rechazar ${m.source} → ${m.canonical}`}>Rechazar</button>
+                                          )}
+                                        </span>
+                                      )}
+                                    </AiProposalItem>
+                                  );
+                                })}
+                              </ul>
+                              <p className="text-secondary text-text-muted">Solo lo aprobado se lee del origen y se entrega. Al guardar, quedas como quien lo decidió.</p>
+                            </fieldset>
+                          )}
                         </>
                       )}
                     </div>

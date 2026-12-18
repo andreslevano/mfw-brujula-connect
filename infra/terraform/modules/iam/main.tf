@@ -34,8 +34,11 @@ locals {
   ]...)
 
   topic_publishers = {
-    ingress         = ["control.cliente", "data.erp.changed", "data.resultado"]
-    pipeline        = ["data.writeback", "data.delivery"]
+    ingress = ["control.cliente", "data.erp.changed", "data.resultado"]
+    # Reenviar una entrega fallida la vuelve a publicar en su topic: todos los de datos.
+    pipeline = [
+      "data.writeback", "data.delivery", "data.erp.changed", "data.material", "data.proveedor", "data.bom", "data.almacen", "data.resultado",
+    ]
     "erp-connector" = ["data.material", "data.proveedor", "data.bom", "data.almacen"]
   }
 

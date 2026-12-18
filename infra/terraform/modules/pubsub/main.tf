@@ -4,6 +4,8 @@ variable "topics" { type = map(string) }
 variable "dlqs" { type = map(string) }
 variable "service_urls" { type = map(string) }
 variable "push_service_account" { type = string }
+# Quien recoge las DLQ para la pantalla de entregas fallidas (el pipeline).
+variable "dlq_reader" { type = string }
 
 locals {
   topics = jsondecode(file("${path.module}/../pubsub-topics/topics.json"))
@@ -18,6 +20,14 @@ resource "google_pubsub_subscription" "dlq" {
   topic                      = "projects/${var.project}/topics/${var.dlqs[each.key]}"
   message_retention_duration = "1209600s"
   expiration_policy { ttl = "" }
+}
+
+resource "google_pubsub_subscription_iam_member" "dlq_reader" {
+  for_each     = local.topics
+  project      = var.project
+  subscription = google_pubsub_subscription.dlq[each.key].name
+  role         = "roles/pubsub.subscriber"
+  member       = "serviceAccount:${var.dlq_reader}"
 }
 
 resource "google_pubsub_subscription" "push" {

@@ -93,6 +93,7 @@ module "pubsub" {
   dlqs                 = module.pubsub_topics.dlqs
   service_urls         = local.urls
   push_service_account = local.sa["invoker"]
+  dlq_reader           = local.sa["pipeline"]
   depends_on           = [module.orchestrator, module.pipeline, module.erp_connector]
 }
 

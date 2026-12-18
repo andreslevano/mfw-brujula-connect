@@ -1,4 +1,4 @@
-import { entityFields, type Entity } from '@brujula/canonical-model';
+import { entityFields, MAPPABLE_FIELDS, type Entity } from '@brujula/canonical-model';
 import { canDeliver, canRead, canReturn, isDataTarget, isSource, publishable, typeMeta, usableBy } from './catalog.js';
 import type { Connection, ConnectionSpec, Finding, System } from './schema.js';
 
@@ -85,7 +85,8 @@ export function validateSpec(spec: ConnectionSpec, ctx: ValidationContext): Find
       if (!o.fields.length) out.push(f('contrato_vacio', 'El contrato no tiene campos', where));
       for (const field of o.fields) if (!known.has(field)) out.push(f('campo_desconocido', `${field} no es un campo de ${o.entity}`, where));
       for (const flt of o.filters) if (!known.has(flt.field)) out.push(f('filtro_desconocido', `El filtro usa ${flt.field}, que no es un campo de ${o.entity}`, where));
-      for (const m of o.mapping) if (!known.has(m.canonical)) out.push(f('mapping_desconocido', `El mapping apunta a ${m.canonical}, que no es un campo de ${o.entity}`, where));
+      const mappable = new Set<string>(MAPPABLE_FIELDS[o.entity]);
+      for (const m of o.mapping) if (!known.has(m.canonical) && !mappable.has(m.canonical)) out.push(f('mapping_desconocido', `El mapping apunta a ${m.canonical}, que no es un campo de ${o.entity}`, where));
       const pending = o.mapping.filter((m) => m.status === 'propuesto').length;
       if (pending) out.push(f('mapping_sin_revisar', `${pending} propuestas de mapping sin revisar: no se usan hasta que se aprueben`, { ...where, level: 'aviso' }));
     }

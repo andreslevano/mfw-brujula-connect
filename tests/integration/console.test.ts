@@ -215,6 +215,23 @@ describe('aislamiento entre clientes en la consola', () => {
     expect((await p.db.tasks.doc('test-only-tarea-ajena').get()).data()?.status).toBe('abierta');
   });
 
+  it('una entrega fallida de otro cliente no se ve ni se puede reenviar o descartar', async () => {
+    const now = new Date().toISOString();
+    await p.db.failedMessages.doc('test-only-fallido-ajeno').set({
+      topic: 'data.material', event_id: 'test-only-evento', event_type: 'data.material.changed', customer_id: OTHER, tenant_id: FOREIGN,
+      object: 'material', object_key: 'MAT-1', target_id: null, source_id: null, first_failed_at: now, last_failed_at: now, times: 1,
+      last_message_id: null, status: 'pendiente', payload_ref: null, decided_by: null, decided_at: null,
+    });
+    expect((await data.listFailed(MFW_CUSTOMER_ID)).some((f) => f.id === 'test-only-fallido-ajeno')).toBe(false);
+    expect((await data.counts(OTHER)).failed).toBe(1);
+    await login('customer_admin');
+    expect(await actions.replayFailedAction(null, form({ id: 'test-only-fallido-ajeno' }))).toEqual({ ok: false, message: NOT_FOUND });
+    expect(await actions.discardFailedAction(null, form({ id: 'test-only-fallido-ajeno' }))).toEqual({ ok: false, message: NOT_FOUND });
+    await login('customer_viewer');
+    expect(await actions.replayFailedTargetAction(null, form({ target: '' }))).toEqual({ ok: false, message: DENIED });
+    expect((await p.db.failedMessages.doc('test-only-fallido-ajeno').get()).data()?.status).toBe('pendiente');
+  });
+
   describe('conexiones configuradas (plan, PR 10)', () => {
     const FOREIGN_CON = 'con_testonlyajen';
     const FOREIGN_SYS = 'sys_testonlyajen';
@@ -241,6 +258,8 @@ describe('aislamiento entre clientes en la consola', () => {
       }
       expect((await actions.saveDraftAction(null, form({ connection: FOREIGN_CON, rev: '0', spec: '{"objects":[],"trigger":{"kind":"webhook"},"targets":[]}' }))).ok).toBe(false);
       expect(await actions.createConnectionAction(null, form({ name: 'x', source: FOREIGN_SYS }))).toEqual({ ok: false, message: NOT_FOUND });
+      expect(await actions.proposeMappingAction(null, form({ connection: FOREIGN_CON, rev: '0', entity: 'material' }))).toEqual({ ok: false, message: NOT_FOUND });
+      expect(await actions.simulateConnectionAction(null, form({ connection: FOREIGN_CON, entity: 'material' }))).toEqual({ ok: false, message: NOT_FOUND });
       expect((await p.db.fs.collection('connections').doc(FOREIGN_CON).get()).data()).toMatchObject({ rev: 0, status: 'borrador' });
     });
 
@@ -248,6 +267,8 @@ describe('aislamiento entre clientes en la consola', () => {
       await login('customer_operator');
       expect(await actions.publishConnectionAction(null, form({ connection: FOREIGN_CON, rev: '0' }))).toEqual({ ok: false, message: DENIED });
       expect(await actions.saveDraftAction(null, form({ connection: FOREIGN_CON, rev: '0', spec: '{}' }))).toEqual({ ok: false, message: DENIED });
+      expect(await actions.proposeMappingAction(null, form({ connection: FOREIGN_CON, rev: '0', entity: 'material' }))).toEqual({ ok: false, message: DENIED });
+      expect(await actions.simulateConnectionAction(null, form({ connection: FOREIGN_CON, entity: 'material' }))).toEqual({ ok: false, message: DENIED });
       await login('customer_viewer');
       expect(await actions.setTargetEnabledAction(null, form({ connection: FOREIGN_CON, target: 'norte', enabled: 'false' }))).toEqual({ ok: false, message: DENIED });
     });

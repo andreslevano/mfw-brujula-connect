@@ -4,7 +4,7 @@ import {
 } from '@brujula/config';
 import { RULES, type RuleId } from '@brujula/canonical-model';
 import { sha256Hex } from '@brujula/shared';
-import type { ErpConnection, InitialLoad, LineageRow, Mapping, Parked, Provisioning, Quarantine, Task, Tenant } from '@brujula/shared';
+import type { Breaker, ErpConnection, FailedMessage, InitialLoad, LineageRow, Mapping, Parked, Provisioning, Quarantine, Task, Tenant } from '@brujula/shared';
 import { PRODUCTS, type Product } from '@brujula/shared/domain';
 import { cache } from 'react';
 import { services } from './server';
@@ -77,15 +77,31 @@ export async function listMappings(customerId: string): Promise<WithId<Mapping>[
   return (await services().db.mappings.get()).docs.map(withId).filter(mine(customerId));
 }
 
-export async function counts(customerId: string): Promise<{ quarantine: number; parked: number; tasks: number }> {
+export async function counts(customerId: string): Promise<{ quarantine: number; parked: number; tasks: number; failed: number }> {
   const { db } = services();
-  const [q, p, t] = await Promise.all([
+  const [q, p, t, f] = await Promise.all([
     db.quarantine.where('status', '==', 'abierta').get(),
     db.parked.get(),
     db.tasks.where('status', '==', 'abierta').get(),
+    db.failedMessages.where('customer_id', '==', customerId).where('status', '==', 'pendiente').get(),
   ]);
   const n = (snap: { docs: { data(): { customer_id: string } }[] }): number => snap.docs.filter((d) => d.data().customer_id === customerId).length;
-  return { quarantine: n(q), parked: n(p), tasks: n(t) };
+  return { quarantine: n(q), parked: n(p), tasks: n(t), failed: f.size };
+}
+
+/** Entregas fallidas del cliente, lo más reciente primero. Solo metadatos: el mensaje está en Storage. */
+export async function listFailed(customerId: string, status: FailedMessage['status'] | 'todos' = 'pendiente'): Promise<(FailedMessage & { id: string })[]> {
+  let q = services().db.failedMessages.where('customer_id', '==', customerId);
+  if (status !== 'todos') q = q.where('status', '==', status);
+  const snap = await q.limit(500).get();
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.last_failed_at.localeCompare(a.last_failed_at));
+}
+
+/** Estado del disyuntor de cada destino: abierto mientras `open_until` esté en el futuro. */
+export async function breakers(targets: readonly string[]): Promise<Record<string, Breaker | null>> {
+  const { db } = services();
+  const snaps = await Promise.all(targets.map((t) => db.breaker(t).get()));
+  return Object.fromEntries(targets.map((t, i) => [t, snaps[i]?.data() ?? null]));
 }
 
 /** Usuarios del cliente en Identity Platform. */
