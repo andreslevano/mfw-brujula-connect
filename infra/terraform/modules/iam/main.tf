@@ -22,7 +22,10 @@ locals {
       orchestrator    = ["roles/datastore.user", "roles/workflows.invoker", "roles/identityplatform.admin"]
       pipeline        = ["roles/datastore.user", "roles/aiplatform.user"]
       "erp-connector" = ["roles/datastore.user"]
-      console         = ["roles/datastore.user", "roles/bigquery.jobUser", "roles/firebaseauth.admin"]
+      # La consola crea y gestiona cuentas dentro del tenant de cada cliente (invitaciones, roles, retirar: ADR 0028).
+      # `firebaseauth.admin` no alcanza a los tenants: en prd daba auth/insufficient-permission al aceptar una
+      # invitación. `identityplatform.admin` es el mismo papel que ya usan el orquestador y el bootstrap.
+      console = ["roles/datastore.user", "roles/bigquery.jobUser", "roles/firebaseauth.admin", "roles/identityplatform.admin"]
       # Arranque de la plataforma (ADR 0032): tenants y cuentas de Identity Platform, y la migración en Firestore.
       bootstrap = ["roles/datastore.user", "roles/identityplatform.admin"]
       workflows = ["roles/logging.logWriter"]

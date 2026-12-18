@@ -20,3 +20,9 @@
 ## Consecuencias
 
 - Las cuentas actuales del nivel de proyecto que no son de plataforma se recrean en el tenant de MobilityForWork. Después se borran, con confirmación explícita.
+
+## Nota (18 dic 2026): permiso de la consola sobre los tenants
+
+- **Síntoma en prd:** la primera invitación a un cliente fallaba con `auth/insufficient-permission`. La consola crea las cuentas en el tenant del cliente, y `roles/firebaseauth.admin` no alcanza a los tenants.
+- **Arreglo:** la cuenta de servicio de la consola recibe también `roles/identityplatform.admin`, el papel que ya tienen el orquestador y el bootstrap.
+- **Pendiente:** el emulador no comprueba IAM, así que esto solo se ve en prd. Cuando se pueda, cambiarlo por un rol propio limitado a las cuentas de los tenants: hace falta que la cuenta de despliegue pueda crear roles.
