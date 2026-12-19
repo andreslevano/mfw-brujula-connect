@@ -14,12 +14,17 @@ import {
   versionSchema,
   type Connection,
   type ConnectionSpec,
+  type SpecTarget,
   type Finding,
   type System,
   type TargetState,
   type Version,
 } from './schema.js';
 import { hasErrors, validateSpec, type ExtraCheck } from './validate.js';
+import { contractFields, isSubscribed, MASTER_ENTITIES } from '@brujula/canonical-model';
+
+/** Productos de MobilityForWork que reciben por API: los que la v1 entrega por contrato (el resto, con tareas manuales). */
+const API_TARGETS = ['avocat', 'norte'] as const;
 
 /**
  * Quién puede hacer qué con la configuración de su cliente (diseño multicliente §3 y §6.2).
@@ -82,6 +87,7 @@ function converter<T extends DocumentData>(schema: z.ZodType<T>): FirestoreDataC
 
 const conflict = (): BrujulaError =>
   new BrujulaError('conflicto', 'Otra persona ha cambiado esta configuración. Recarga y vuelve a intentarlo.', { status: 409 });
+const blocked = (message: string): BrujulaError => new BrujulaError('conflicto', message, { status: 409 });
 const notFound = (what: string): BrujulaError => new BrujulaError('no_encontrado', `${what} no existe`, { status: 404 });
 const invalid = (message: string): BrujulaError => new BrujulaError('no_valido', message, { status: 400 });
 
@@ -130,7 +136,7 @@ export class ConfigService {
 
   private async audit(
     actor: Actor,
-    row: { object_type: 'sistema' | 'conexion' | 'destino'; object_id: string; tenant_id: string | null; version: number | null; action: string },
+    row: { object_type: 'sistema' | 'conexion' | 'destino' | 'ruta'; object_id: string; tenant_id: string | null; version: number | null; action: string },
     before: unknown,
     after: unknown,
   ): Promise<void> {
@@ -367,6 +373,91 @@ export class ConfigService {
     await batch.commit();
     await this.audit(actor, { object_type: 'conexion', object_id: id, tenant_id: tenantId, version: 1, action: 'crear' }, null, { ...connection, spec });
     return { id };
+  }
+
+  // ── Paridad con la v1 (plan, PR 8) ─────────────────────────────────────────────────────────────
+
+  /**
+   * Prepara, para un cliente final con conexión ERP de la v1, la conexión que hace lo mismo que la v1: origen su Odoo
+   * (que se sigue leyendo con la conexión ERP de la v1), destinos los productos de API contratados con su contrato
+   * entero, sin filtros, y el mapping de campos propios ya aprobado. Queda en borrador para validar y publicar.
+   */
+  async v1Template(tenantId: string, actor: Actor): Promise<{ id: string; source_system_id: string }> {
+    this.authorize(actor, 'conexiones.editar');
+    await this.ownTenant(tenantId, actor);
+    const tenant = (await this.d.fs.collection('tenants').doc(tenantId).get()).data() as { name: string; contracted: string[] };
+    const erp = (await this.d.fs.collection('tenants').doc(tenantId).collection('erp_connection').doc('current').get()).data() as
+      | { odoo_url: string; service_user: string; status: string }
+      | undefined;
+    if (!erp || erp.status === 'revocado') throw blocked('Este cliente final no tiene conexión ERP activa');
+    const products = API_TARGETS.filter((p) => tenant.contracted.includes(p));
+    if (!products.length) throw blocked('Este cliente final no tiene contratado ningún producto con API');
+
+    const targets: SpecTarget[] = [];
+    for (const product of products) {
+      const snap = await this.systems.where('owner.customer_id', '==', actor.customerId).where('type', '==', product).get();
+      const dest = snap.docs.find((d) => d.data().status === 'activo');
+      if (!dest) throw blocked(`Añade antes ${typeMeta(product).label} en Sistemas`);
+      const objects = MASTER_ENTITIES.filter((e) => isSubscribed(product, e) && contractFields(product, e)).map((entity) => ({
+        entity,
+        fields: [...new Set((contractFields(product, entity) ?? []).map((f) => f.split('.')[0] as string))],
+        filters: [],
+        mapping: [],
+      }));
+      targets.push({ target_id: product, system_id: dest.id, objects: await this.v1Mappings(tenantId, product, objects), returns: [] });
+    }
+    const { id: sourceId } = await this.createSystem(
+      { type: 'odoo-19', name: `Odoo de ${tenant.name}`, tenant_id: tenantId, config: { url: erp.odoo_url, service_user: erp.service_user } },
+      actor,
+    );
+    const spec = connectionSpecSchema.parse({
+      objects: [...new Set(targets.flatMap((t) => t.objects.map((o) => o.entity)))],
+      trigger: { kind: 'webhook' },
+      targets,
+    });
+    const { id } = await this.createConnection({ tenant_id: tenantId, name: `${tenant.name} (como la v1)`, source_system_id: sourceId, spec }, actor);
+    return { id, source_system_id: sourceId };
+  }
+
+  /** Campos propios (`x_*`) aprobados en los mappings de la v1 de este cliente final y producto. */
+  private async v1Mappings(tenantId: string, product: string, objects: SpecTarget['objects']): Promise<SpecTarget['objects']> {
+    const out: SpecTarget['objects'] = [];
+    for (const o of objects) {
+      const m = (await this.d.fs.collection('mappings').doc(`${tenantId}_${o.entity}_${product}`).get()).data() as
+        | { fields: { source: string; canonical: string; status: string; confidence: number; decided_by: string | null }[] }
+        | undefined;
+      const own = (m?.fields ?? []).filter((f) => f.status === 'aprobado' && f.source.startsWith('x_'));
+      out.push({ ...o, mapping: own.map((f) => ({ source: f.source, canonical: f.canonical, status: 'aprobado' as const, confidence: f.confidence, decided_by: f.decided_by })) });
+    }
+    return out;
+  }
+
+  /**
+   * Cambia la ruta de un cliente final. Para pasar a una conexión, tiene que estar publicada, ser de ese cliente final y
+   * haber pasado la comprobación de paridad con la versión que está publicada. Volver a la v1 (`null`) siempre se puede.
+   */
+  async setRouting(tenantId: string, connectionId: string | null, actor: Actor): Promise<{ routing: { connection_id: string; since: string; by: string } | null }> {
+    this.authorize(actor, 'conexiones.publicar');
+    await this.ownTenant(tenantId, actor);
+    const ref = this.d.fs.collection('tenants').doc(tenantId);
+    const ts = this.now().toISOString();
+    const routing = connectionId ? { connection_id: connectionId, since: ts, by: actor.email } : null;
+    const before = await this.d.fs.runTransaction(async (tx) => {
+      const t = (await tx.get(ref)).data() as { routing?: unknown; routing_check?: { connection_id: string; version: number; ok: boolean } | null };
+      if (connectionId) {
+        const c = this.own((await tx.get(this.connections.doc(connectionId))).data(), actor, 'La conexión');
+        if (c.tenant_id !== tenantId) throw invalid('La conexión es de otro cliente final');
+        if (c.status !== 'publicada' || c.published_version === null) throw blocked('Publica antes la conexión');
+        const check = t.routing_check;
+        if (!check || check.connection_id !== connectionId || check.version !== c.published_version || !check.ok) {
+          throw blocked(`Comprueba antes la paridad con la versión ${c.published_version}`);
+        }
+      }
+      tx.update(ref, { routing, updated_at: ts });
+      return t.routing ?? null;
+    });
+    await this.audit(actor, { object_type: 'ruta', object_id: tenantId, tenant_id: tenantId, version: null, action: connectionId ? 'usar_conexion' : 'volver_v1' }, before, routing);
+    return { routing };
   }
 
   private newVersion(n: number, spec: ConnectionSpec, actor: Actor, ts: string): Version {

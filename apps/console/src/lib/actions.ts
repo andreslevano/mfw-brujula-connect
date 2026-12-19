@@ -647,6 +647,63 @@ export async function simulateConnectionAction(_: unknown, form: FormData): Prom
   return { ...r, ...(r.ok && rows ? { rows, entity } : {}) };
 }
 
+/* ── Paridad con la v1 (plan, PR 8) ─────────────────────────────────────────────────────────────────────────────── */
+
+/** Crea la conexión que hace lo mismo que la v1 para este cliente final, en borrador. */
+export async function v1TemplateAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.editar', async (s) => {
+    const tenant = await ownTenant(s, tenantIdSchema.parse(form.get('tenant')));
+    const { id } = await services().orchestrator.call(z.object({ id: connectionId }).passthrough(), {
+      path: `/internal/config/tenants/${tenant}/v1-template`, body: { actor: configActor(s) },
+    });
+    return { message: 'Conexión preparada. Revísala, valídala y publícala; después comprueba la paridad.', href: `/conexiones/${id}` };
+  });
+}
+
+/**
+ * Lee unos registros con la conexión ERP de la v1 y los pasa por las dos rutas. El resultado lo guarda el pipeline;
+ * aquí solo se enseña el resumen, con nombres de campo y nunca valores.
+ */
+export async function checkParityAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.editar', async (s) => {
+    const tenant = await ownTenant(s, tenantIdSchema.parse(form.get('tenant')));
+    const id = connectionId.parse(form.get('connection'));
+    const detail = await getConnection(s.customerId, id);
+    if (!detail || detail.connection.tenant_id !== tenant) throw new ForbiddenError(NOT_FOUND);
+    const published = detail.versions.find((v) => v.n === detail.connection.published_version);
+    if (!published) throw new BrujulaError('conflicto', 'Publica antes la conexión.', { status: 409 });
+    const entities = [...new Set(published.spec.targets.flatMap((t) => t.objects.map((o) => o.entity)))];
+    const samples: Record<string, unknown[]> = {};
+    for (const entity of entities) {
+      const { records } = await services().connector.call(z.object({ records: z.array(z.looseObject({})) }), {
+        path: `/internal/tenants/${tenant}/erp-connection/sample`, body: { customer_id: s.customerId, entity, limit: 20 },
+      });
+      samples[entity] = records;
+    }
+    const r = await services().pipeline.call(
+      z.object({ ok: z.boolean(), version: z.number(), records: z.number(), differences: z.array(z.object({ entity: z.string(), key: z.string(), product: z.string(), kind: z.string(), fields: z.array(z.string()) })) }),
+      { path: '/internal/parity', body: { actor: s.email, customer_id: s.customerId, tenant_id: tenant, connection_id: id, samples } },
+    );
+    if (!r.records) return { message: 'No hay registros en el ERP con los que comparar.' };
+    if (r.ok) return { message: `Igual que la v1 en ${plural(r.records, 'registro', 'registros')}. Ya puedes usar la versión ${r.version}.` };
+    const KIND: Record<string, string> = { solo_v1: 'la conexión no lo entregaría', solo_conexion: 'la v1 no lo entregaría', cuarentena: 'cambia si va a cuarentena', campos: 'cambian' };
+    const first = r.differences.slice(0, 3).map((d) => `${d.key} a ${d.product}: ${KIND[d.kind] ?? d.kind}${d.fields.length ? ` ${d.fields.join(', ')}` : ''}`);
+    // Con diferencias, la acción sale como no superada: el mensaje se pinta como error y no se puede cambiar de ruta.
+    throw new BrujulaError('sin_paridad', `${plural(r.differences.length, 'diferencia', 'diferencias')} en ${plural(r.records, 'registro', 'registros')}. ${first.join('; ')}.`, { status: 409 });
+  });
+}
+
+/** Pasa el cliente final a la conexión, o lo devuelve a la v1. El orquestador exige paridad comprobada para pasar. */
+export async function setRoutingAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('conexiones.publicar', async (s) => {
+    const tenant = await ownTenant(s, tenantIdSchema.parse(form.get('tenant')));
+    const raw = String(form.get('connection') ?? '');
+    const target = raw ? connectionId.parse(raw) : null;
+    await services().orchestrator.call(any, { path: `/internal/config/tenants/${tenant}/routing`, body: { actor: configActor(s), connection_id: target } });
+    return { message: target ? 'Hecho: sus datos van ya por la conexión.' : 'Hecho: sus datos vuelven a la ruta de la v1.' };
+  });
+}
+
 export async function validateConnectionAction(_: unknown, form: FormData): Promise<ActionResult> {
   return run('conexiones.editar', async (s) => {
     const id = connectionId.parse(form.get('connection'));

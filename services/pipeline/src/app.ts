@@ -1,5 +1,5 @@
 import { dataPayloadSchema, MASTER_ENTITIES } from '@brujula/canonical-model';
-import { filterSchema, specMappingSchema, systemIdSchema, targetIdSchema } from '@brujula/config';
+import { connectionIdSchema, filterSchema, specMappingSchema, systemIdSchema, targetIdSchema } from '@brujula/config';
 import {
   API_PRODUCTS, createServer, customerIdSchema, newTraceId, notFound, registerPush, requireCaller, tenantIdSchema,
   type CallerVerifier, type Db, type Logger, type PayloadStore, type ProcessedEvents, type CustomerRegistry,
@@ -52,6 +52,17 @@ export function buildPipeline(deps: {
       taken: z.array(z.string().max(100)).max(300).default([]),
     }).parse(req.body);
     return { proposals: await deps.mappings.proposeFor(b.entity, b.samples, b.products, b.taken) };
+  });
+
+  // Paridad entre la v1 y una conexión publicada (plan, PR 8): guarda el resultado en el cliente final.
+  app.post('/internal/parity', async (req) => {
+    const b = actor.extend({
+      customer_id: customerIdSchema,
+      tenant_id: tenantIdSchema,
+      connection_id: connectionIdSchema,
+      samples: z.partialRecord(z.enum(MASTER_ENTITIES), dataPayloadSchema.shape.records.max(50).or(z.array(z.never()).length(0))),
+    }).parse(req.body);
+    return p.parity({ customer_id: b.customer_id, tenant_id: b.tenant_id, connection_id: b.connection_id, by: b.actor, samples: b.samples });
   });
 
   // Simulación de una conexión con registros de muestra: sin escribir ni entregar nada (plan, PR 10).

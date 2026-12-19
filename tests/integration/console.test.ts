@@ -175,7 +175,7 @@ describe('aislamiento entre clientes en la consola', () => {
     await p.db.tenant(FOREIGN).set({
       customer_id: OTHER, name: 'Ajeno Dos', tax_id: 'B00000000', country: 'ES', admin_email: null, odoo_mfw_partner_id: 900_002,
       idp_tenant_id: null, status: 'activo', contracted: ['manglai'], created_at: now, updated_at: now,
-      baja_started_at: null, baja_completed_at: null, sessions_revoked_at: null, erp_disabled_at: null,
+      baja_started_at: null, baja_completed_at: null, sessions_revoked_at: null, erp_disabled_at: null, routing: null, routing_check: null,
     });
     await p.db.tasks.doc('test-only-tarea-ajena').set({
       customer_id: OTHER, tenant_id: FOREIGN, product: 'manglai', kind: 'alta', title: 'Tarea ajena', detail: 'x', status: 'abierta',
@@ -213,6 +213,17 @@ describe('aislamiento entre clientes en la consola', () => {
     expect(await actions.retryProvision(null, form({ tenant: FOREIGN, product: 'manglai' }))).toEqual({ ok: false, message: NOT_FOUND });
     expect(await actions.rotateErp(null, form({ tenant: FOREIGN }))).toEqual({ ok: false, message: NOT_FOUND });
     expect((await p.db.tasks.doc('test-only-tarea-ajena').get()).data()?.status).toBe('abierta');
+  });
+
+  it('la ruta de un cliente final de otro cliente no se prepara, ni se comprueba, ni se cambia', async () => {
+    await login('customer_admin');
+    expect(await actions.v1TemplateAction(null, form({ tenant: FOREIGN }))).toEqual({ ok: false, message: NOT_FOUND });
+    expect(await actions.checkParityAction(null, form({ tenant: FOREIGN, connection: 'con_testonlyajen' }))).toEqual({ ok: false, message: NOT_FOUND });
+    expect(await actions.setRoutingAction(null, form({ tenant: FOREIGN, connection: '' }))).toEqual({ ok: false, message: NOT_FOUND });
+    await login('customer_operator');
+    expect(await actions.setRoutingAction(null, form({ tenant: A, connection: '' }))).toEqual({ ok: false, message: DENIED });
+    expect(await actions.v1TemplateAction(null, form({ tenant: A }))).toEqual({ ok: false, message: DENIED });
+    expect((await p.db.tenant(FOREIGN).get()).data()?.routing ?? null).toBeNull();
   });
 
   it('una entrega fallida de otro cliente no se ve ni se puede reenviar o descartar', async () => {

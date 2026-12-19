@@ -53,6 +53,12 @@ export function buildErpConnector(deps: {
     await c.disable(tenant(req.params), b.actor, b.trace_id ?? newTraceId());
     return { ok: true };
   });
+  // Muestra de la conexión ERP de la v1 de un cliente final, para la paridad (plan, PR 8).
+  app.post('/internal/tenants/:tenantId/erp-connection/sample', async (req) => {
+    const b = z.object({ customer_id: customerIdSchema, entity: z.enum(MASTER_ENTITIES), limit: z.number().int().min(1).max(50).default(20) }).parse(req.body);
+    return c.sampleFromErp(tenant(req.params), b.customer_id, b.entity, b.limit);
+  });
+
   // Muestra de un origen configurado para la consola (plan, PR 10): el cliente y el cliente final llegan de la sesión.
   app.post('/internal/systems/:systemId/sample', async (req) => {
     const { systemId } = z.object({ systemId: systemIdSchema }).parse(req.params);

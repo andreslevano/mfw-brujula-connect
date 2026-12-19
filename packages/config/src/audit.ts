@@ -15,7 +15,7 @@ export const configChangeSchema = z
     role: z.string(),
     /** Cliente dueño de lo que cambió (diseño multicliente §5.2). */
     customer_id: z.string(),
-    object_type: z.enum(['sistema', 'conexion', 'destino']),
+    object_type: z.enum(['sistema', 'conexion', 'destino', 'ruta']),
     object_id: z.string(),
     tenant_id: z.string().nullable(),
     version: z.number().int().nullable(),

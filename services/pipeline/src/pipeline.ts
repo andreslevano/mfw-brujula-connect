@@ -82,6 +82,15 @@ interface Route {
   mapping: SpecMapping[];
 }
 
+export interface ParityDifference {
+  entity: MasterEntity;
+  key: string;
+  product: ApiProduct;
+  /** `solo_v1`: la v1 lo entregaría y la conexión no; `campos`: los dos, con algún campo distinto. */
+  kind: 'solo_v1' | 'solo_conexion' | 'campos' | 'cuarentena';
+  fields: string[];
+}
+
 /** Un destino de la conexión que se simula, tal como está en el borrador. */
 export interface SimulationTarget {
   target_id: string;
@@ -234,7 +243,12 @@ export class Pipeline {
       }
       const routed = await this.destinations(tenantId, tenant, entity);
       // Un origen configurado solo entrega a lo que dice su conexión publicada; sin conexión publicada, a nada.
-      const routes = event.source_id ? await this.routesFor(event, entity) : null;
+      // Un cliente final de la v1 que ya va por una conexión (plan, PR 8) se entrega según ella, igual que un origen configurado.
+      const routes = event.source_id
+        ? await this.routesFor(event, entity)
+        : tenant.routing
+          ? await this.routesOf(event, entity, (c) => c.connection_id === tenant.routing?.connection_id)
+          : null;
       const active = routes ? routed.active.filter((p) => routes.has(p)) : routed.active;
       const waiting = routes ? routed.waiting.filter((p) => routes.has(p)) : routed.waiting;
       const products = opts.only ? active.filter((p) => p === opts.only) : active;
@@ -535,10 +549,19 @@ export class Pipeline {
    * cliente y cliente final que el evento, y destinos activos; el producto sale del tipo del sistema destino.
    */
   private async routesFor(event: EventMeta, entity: MasterEntity): Promise<Map<ApiProduct, Route>> {
+    return this.routesOf(event, entity, (c) => c.source_system_id === event.source_id);
+  }
+
+  /** Destinos según las conexiones publicadas que cumplen `which`, siempre del mismo cliente y cliente final que el evento. */
+  private async routesOf(
+    event: Pick<EventMeta, 'customer_id' | 'tenant_id'>,
+    entity: MasterEntity,
+    which: (c: { connection_id: string; source_system_id: string }) => boolean,
+  ): Promise<Map<ApiProduct, Route>> {
     const routes = new Map<ApiProduct, Route>();
     if (!this.d.config) return routes;
     const published = (await this.d.config.forTenant(event.tenant_id))
-      .filter((c) => c.source_system_id === event.source_id && c.customer_id === event.customer_id && c.tenant_id === event.tenant_id);
+      .filter((c) => which(c) && c.customer_id === event.customer_id && c.tenant_id === event.tenant_id);
     for (const c of published) {
       for (const t of c.spec.targets) {
         if (c.disabled_targets.includes(t.target_id)) continue;
@@ -591,6 +614,68 @@ export class Pipeline {
         }),
       };
     });
+  }
+
+  /**
+   * Paridad entre la v1 y una conexión publicada (plan, PR 8): pasa los mismos registros por las dos rutas y compara,
+   * por producto, si se entregaría, si iría a cuarentena y qué saldría. Devuelve diferencias con nombres de campo, nunca
+   * valores, y guarda el resultado en el cliente final: sin una comprobación buena no se puede cambiar de ruta.
+   */
+  async parity(input: {
+    customer_id: string;
+    tenant_id: string;
+    connection_id: string;
+    by: string;
+    samples: Partial<Record<MasterEntity, SourceRecord[]>>;
+  }): Promise<{ ok: boolean; version: number; records: number; differences: ParityDifference[] }> {
+    const tenant = await this.d.db.activeTenant(input.tenant_id);
+    if (!tenant || tenant.customer_id !== input.customer_id) throw notFound('El cliente final');
+    const conn = (await this.d.config?.forTenant(input.tenant_id))?.find(
+      (c) => c.connection_id === input.connection_id && c.customer_id === input.customer_id && c.tenant_id === input.tenant_id,
+    );
+    if (!conn) throw notFound('La conexión publicada');
+    const differences: ParityDifference[] = [];
+    let records = 0;
+    for (const [entity, list] of Object.entries(input.samples) as [MasterEntity, SourceRecord[]][]) {
+      if (!list.length) continue;
+      const { active } = await this.destinations(input.tenant_id, tenant, entity);
+      const routes = await this.routesOf(input, entity, (c) => c.connection_id === input.connection_id);
+      const v1 = new Map<ApiProduct, MappingField[]>();
+      for (const p of active) v1.set(p, await this.d.mappings.get(input.tenant_id, entity, p));
+      const viaConn = new Map<ApiProduct, MappingField[]>();
+      for (const p of active) {
+        const r = routes.get(p);
+        if (r) viaConn.set(p, connectionFields(entity, p, r.mapping));
+      }
+      const v1Union = MappingService.union(entity, [...v1.values()]);
+      const connUnion = MappingService.union(entity, [...viaConn.values()]);
+      for (const src of list) {
+        records++;
+        const meta = { tenant_id: input.tenant_id, version: src.version, source_ref: `${entity}:${src.source_id}` };
+        const a = canonicalize(src.raw, v1Union, meta);
+        const b = canonicalize(src.raw, connUnion, meta);
+        const blockA = checkRecord(entity, a, tenant.contracted).some((f) => f.product === null);
+        const blockB = checkRecord(entity, b, tenant.contracted).some((f) => f.product === null);
+        for (const p of active) {
+          const outA = blockA ? null : this.project(p, entity, a, v1.get(p) ?? []);
+          const r = routes.get(p);
+          const outB = blockB || !r || !matchesFilters(b, r.filters) ? null : this.project(p, entity, onlyFields(b, r.fields), viaConn.get(p) ?? []);
+          const at = { entity, key: src.key, product: p };
+          if (blockA !== blockB) differences.push({ ...at, kind: 'cuarentena', fields: [] });
+          else if (outA && !outB) differences.push({ ...at, kind: 'solo_v1', fields: [] });
+          else if (!outA && outB) differences.push({ ...at, kind: 'solo_conexion', fields: [] });
+          else if (outA && outB && hashObject(outA) !== hashObject(outB)) {
+            const paths = [...new Set([...leafPaths(outA), ...leafPaths(outB)])];
+            differences.push({ ...at, kind: 'campos', fields: paths.filter((k) => hashObject({ v: getPath(outA, k) ?? null }) !== hashObject({ v: getPath(outB, k) ?? null })) });
+          }
+        }
+      }
+    }
+    const ok = records > 0 && differences.length === 0;
+    await this.d.db.tenant(input.tenant_id).update({
+      routing_check: { connection_id: input.connection_id, version: conn.version, ok, records, differences: differences.length, checked_at: iso(), by: input.by },
+    });
+    return { ok, version: conn.version, records, differences: differences.slice(0, 50) };
   }
 
   /** Un fallo más del destino; al quinto seguido, el disyuntor se abre y se avisa. */
