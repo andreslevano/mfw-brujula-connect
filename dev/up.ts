@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { emulatorEnv } from '../scripts/emulator-env.mjs';
 import { DEV_PORTS, local, localEnv, PROJECT } from './config.js';
 import { seed, STAFF } from './seed.js';
-import { resetLocalDir, setupPubSub, startFakes, writeFakeSecrets } from './stack.js';
+import { resetLocalDir, setupPubSub, startFakes, writeFakeSecrets, type Fakes } from './stack.js';
 
 /**
  * `npm run dev`: emuladores, servidores falsos, los cuatro servicios, la consola y el seed.
@@ -33,9 +33,13 @@ function run(name: string, cmd: string, args: string[], extra: Record<string, st
   });
 }
 
+let fakes: Fakes | null = null;
+
 async function shutdown(code: number): Promise<void> {
   if (closing) return;
   closing = true;
+  // Los servidores falsos viven en este proceso: se cierran ya, sin esperar a los servicios, para soltar sus puertos.
+  void fakes?.close().catch(() => undefined);
   const alive = children.filter((c) => c.proc.exitCode === null);
   const exits = alive.map((c) => new Promise((r) => c.proc.once('exit', r)));
   // Los emuladores al final y con SIGINT, para que cierren sus procesos Java.
@@ -71,7 +75,7 @@ async function main(): Promise<void> {
 
   console.log('▸ Servidores falsos: Odoo, Avocat y Norte');
   await writeFakeSecrets(process.env);
-  const fakes = await startFakes(DEV_PORTS, { autoResults: true });
+  fakes = await startFakes(DEV_PORTS, { autoResults: true });
 
   console.log('▸ Servicios');
   for (const s of ['ingress', 'orchestrator', 'pipeline', 'erp-connector'] as const) {
@@ -85,7 +89,15 @@ async function main(): Promise<void> {
 
   // Sustituye a Cloud Scheduler.
   const jobs = [`${env.ORCHESTRATOR_URL}/jobs/retry-provisioning`, `${env.PIPELINE_URL}/jobs/retry-parked`, `${env.PIPELINE_URL}/jobs/collect-failed`, `${env.ERP_CONNECTOR_URL}/jobs/resume-loads`];
-  setInterval(() => jobs.forEach((url) => void fetch(url, { method: 'POST' }).catch(() => undefined)), 10_000).unref();
+  // Una llamada por trabajo cada vez: recoger fallidos abre una ventana corta en cada DLQ y no deben solaparse.
+  const running = new Set<string>();
+  setInterval(() => {
+    for (const url of jobs) {
+      if (closing || running.has(url)) continue;
+      running.add(url);
+      void fetch(url, { method: 'POST' }).catch(() => undefined).finally(() => running.delete(url));
+    }
+  }, 10_000).unref();
 
   console.log('▸ Consola');
   run('consola', 'next', ['dev', '-H', '127.0.0.1', '-p', String(DEV_PORTS.console)], { NODE_ENV: 'development' }, { cwd: resolve(root, 'apps/console'), quiet: check });
