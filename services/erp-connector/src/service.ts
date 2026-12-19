@@ -358,6 +358,20 @@ export class ErpConnector {
   }
 
   /**
+   * Registros de un cliente final leídos con su conexión ERP de la v1, para comprobar la paridad con una conexión
+   * (plan, PR 8). Con todos sus campos propios (`x_*`): cada ruta usa los que tenga aprobados. No se guardan.
+   */
+  async sampleFromErp(tenantId: string, customerId: string, entity: MasterEntity, limit: number): Promise<{ records: Awaited<ReturnType<MasterReader['byIds']>> }> {
+    const tenant = await this.d.db.activeTenant(tenantId);
+    if (!tenant || tenant.customer_id !== customerId) throw notFound('El cliente final');
+    const c = (await this.d.db.erpConnection(tenantId).get()).data();
+    if (!c || c.status === 'revocado') throw conflict('Este cliente final no tiene conexión ERP activa');
+    const reader = new MasterReader(await this.client(c));
+    const own = Object.keys(await reader.fieldSample(entity)).filter((k) => /^x_[a-z0-9_]{1,80}$/.test(k) && !k.startsWith('x_brujula_'));
+    return { records: (await reader.page(entity, 0, limit, own)).records };
+  }
+
+  /**
    * Campos `x_*` con mapping aprobado en algún producto. Para un origen configurado, los que aprueban sus conexiones
    * publicadas, que son las que deciden qué se entrega.
    */
@@ -374,8 +388,18 @@ export class ErpConnector {
         ),
       ];
     }
+    // Un cliente final de la v1 que va por una conexión lee también lo que esa conexión aprueba (plan, PR 8).
+    const routing = (await this.d.db.tenant(tenantId).get()).data()?.routing ?? null;
+    const viaConnection = routing
+      ? ((await this.d.config?.forTenant(tenantId)) ?? [])
+        .filter((c) => c.connection_id === routing.connection_id)
+        .flatMap((c) => c.spec.targets.flatMap((t) => t.objects.filter((o) => o.entity === entity).flatMap((o) => o.mapping)))
+        .filter((m) => m.status === 'aprobado' && m.source.startsWith('x_') && !m.source.startsWith('x_brujula_'))
+        .map((m) => m.source)
+      : [];
     const docs = await this.d.db.mappings.where('tenant_id', '==', tenantId).where('object', '==', entity).get();
     return [
+      ...viaConnection,
       ...new Set(
         docs.docs.flatMap((m) =>
           m.data().fields.filter((f) => f.status === 'aprobado' && f.source.startsWith('x_')).map((f) => f.source),
