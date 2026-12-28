@@ -44,7 +44,7 @@ export async function acceptInvitation(inv: Invitation): Promise<AcceptResult> {
     await t.auth.setCustomUserClaims(user.uid, { role: inv.role, customer_id: inv.customer_id });
     await t.auth.revokeRefreshTokens(user.uid);
     const now = new Date().toISOString();
-    const doc: Member = { email: inv.email, role: inv.role, via: 'invitacion', status: 'activo', joined_at: now, updated_at: now, updated_by: inv.created_by };
+    const doc: Member = { email: inv.email, role: inv.role, via: 'invitacion', status: 'activo', domain: null, joined_at: now, updated_at: now, updated_by: inv.created_by };
     await membersOf(db, inv.customer_id).doc(user.uid).set(doc);
     return { ok: true, result: 'creada', idpTenantId: t.idpTenantId };
   } catch (err) {
@@ -66,9 +66,9 @@ export async function activeAdmins(customerId: string): Promise<number> {
   return (await listMembers(services().db, customerId)).filter((m) => m.status === 'activo' && m.role === 'customer_admin').length;
 }
 
-async function memberOrFail(customerId: string, uid: string): Promise<Member> {
+async function memberOrFail(customerId: string, uid: string, statuses: Member['status'][] = ['activo']): Promise<Member> {
   const parsed = memberSchema.safeParse((await membersOf(services().db, customerId).doc(uid).get()).data());
-  if (!parsed.success || parsed.data.status !== 'activo') throw new BrujulaError('no_miembro', 'No existe o no es de tu cuenta.', { status: 404 });
+  if (!parsed.success || !statuses.includes(parsed.data.status)) throw new BrujulaError('no_miembro', 'No existe o no es de tu cuenta.', { status: 404 });
   return parsed.data;
 }
 
@@ -96,10 +96,25 @@ export async function changeRole(customerId: string, uid: string, role: Customer
  * cliente, y volver a invitarle reactiva la misma cuenta.
  */
 export async function removeMember(customerId: string, uid: string, actor: { uid: string; email: string }): Promise<void> {
-  await guard(customerId, uid, actor.uid, true);
+  const m = await memberOrFail(customerId, uid, ['activo', 'sin_acceso']);
+  if (m.status === 'activo') await guard(customerId, uid, actor.uid, true);
   const t = await tenantAuth(customerId);
   if (!t) throw new BrujulaError('sin_tenant', 'Este cliente aún no tiene acceso configurado.', { status: 409 });
   await t.auth.updateUser(uid, { disabled: true });
   await t.auth.revokeRefreshTokens(uid);
   await membersOf(services().db, customerId).doc(uid).update({ status: 'retirado', updated_at: new Date().toISOString(), updated_by: actor.email });
+}
+
+/**
+ * Devuelve el acceso a quien entró por un dominio que se ha retirado (§4.4, punto 7). Lo decide un administrador, con
+ * el rol que elija; desde entonces es un miembro más, sin depender del dominio.
+ */
+export async function restoreMember(customerId: string, uid: string, role: CustomerRole, actor: { uid: string; email: string }): Promise<void> {
+  if (uid === actor.uid) throw new BrujulaError('a_si_mismo', 'No puedes cambiar tu propia cuenta. Pídeselo a otro administrador.', { status: 409 });
+  await memberOrFail(customerId, uid, ['sin_acceso']);
+  const t = await tenantAuth(customerId);
+  if (!t) throw new BrujulaError('sin_tenant', 'Este cliente aún no tiene acceso configurado.', { status: 409 });
+  await t.auth.setCustomUserClaims(uid, { role, customer_id: customerId });
+  await t.auth.revokeRefreshTokens(uid);
+  await membersOf(services().db, customerId).doc(uid).update({ role, status: 'activo', domain: null, updated_at: new Date().toISOString(), updated_by: actor.email });
 }

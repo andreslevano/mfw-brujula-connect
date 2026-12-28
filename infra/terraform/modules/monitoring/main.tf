@@ -12,6 +12,7 @@ locals {
     security_event       = "Evento de seguridad"
     breaker_open         = "Un destino falla: disyuntor abierto"
     failed_messages      = "Hay entregas fallidas por revisar"
+    domain_suspended     = "El TXT de un dominio verificado ha desaparecido"
   }
 }
 

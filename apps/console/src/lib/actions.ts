@@ -1,13 +1,15 @@
 'use server';
 
-import { BrujulaError, createCustomer, ensureAccess, isBrujulaError, setCustomerStatus, slugFromName } from '@brujula/shared';
+import {
+  addDomain, BrujulaError, createCustomer, emailDomain, ensureAccess, isBrujulaError, listDomains, removeDomain, setCustomerStatus, slugFromName, txtValue, verifyDomain,
+} from '@brujula/shared';
 import { customerIdSchema, customerRoleSchema, PRODUCTS, tenantIdSchema } from '@brujula/shared/domain';
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { MASTER_ENTITIES, type MasterEntity } from '@brujula/canonical-model';
 import { CATALOG } from '@brujula/shared/catalog';
 import { z, ZodError } from 'zod';
-import { activeAdmins, changeRole, invitationBlocker, removeMember } from './accounts';
+import { activeAdmins, changeRole, invitationBlocker, removeMember, restoreMember } from './accounts';
 import { INVITABLE_ROLES, Invitations, linkFragment } from './invitations';
 import type { Permission } from './permissions';
 import { getConnection, getSystem, ownsTenant } from './data';
@@ -313,8 +315,10 @@ export async function inviteMember(_: unknown, form: FormData): Promise<ActionRe
     const f = inviteForm(form);
     const customer = (await services().db.customer(s.customerId).get()).data();
     if (customer?.invite_scope === 'dominios_verificados') {
-      // Los dominios verificados llegan con la entrada por dominio (PR 4); hasta entonces, la limitación no deja invitar.
-      throw new BrujulaError('fuera_de_dominio', 'Este cliente solo admite invitaciones a sus dominios verificados.', { status: 409 });
+      const verified = (await listDomains(services().db, s.customerId)).filter((d) => d.status === 'verificado').map((d) => d.domain);
+      if (!verified.includes(emailDomain(f.email))) {
+        throw new BrujulaError('fuera_de_dominio', 'Este cliente solo admite invitaciones a sus dominios verificados.', { status: 409 });
+      }
     }
     const blocker = await invitationBlocker(s.customerId, f.email);
     if (blocker) throw new BrujulaError('ya_tiene_cuenta', blocker, { status: 409 });
@@ -410,6 +414,68 @@ export async function setCustomerStatusAction(_: unknown, form: FormData): Promi
     const changed = await setCustomerStatus(services().db, customerId, status);
     if (changed) services().logger.info({ action: status === 'suspendido' ? 'cliente_suspendido' : 'cliente_reactivado', customer_id: customerId, actor: s.uid }, 'estado del cliente cambiado');
     return { message: status === 'suspendido' ? 'Cliente suspendido. Sus sesiones se cortan en la siguiente petición.' : 'Cliente reactivado.' };
+  });
+}
+
+/* ── Entrada por dominio (§4.4, plan PR 4) ──────────────────────────────────────────────────────────────────────── */
+
+const domainField = (form: FormData): string => String(form.get('domain') ?? '').trim().toLowerCase();
+
+/** Solo la plataforma añade dominios. Devuelve el valor del TXT que el cliente tiene que poner. */
+export async function addDomainAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return runPlatform('plataforma.gestionar_clientes', async (s) => {
+    const customerId = customerIdSchema.parse(form.get('customer'));
+    const d = await addDomain(services().db, customerId, domainField(form), s.email);
+    services().logger.info({ action: 'dominio_anadido', customer_id: customerId, domain: d.domain, actor: s.uid }, 'dominio añadido');
+    return { message: `Dominio añadido. El cliente tiene que crear en ${d.domain} un registro TXT con el valor ${txtValue(d.token)} y después se verifica aquí.` };
+  });
+}
+
+export async function verifyDomainAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return runPlatform('plataforma.gestionar_clientes', async (s) => {
+    const customerId = customerIdSchema.parse(form.get('customer'));
+    const domain = domainField(form);
+    const r = await verifyDomain(services().db, services().txt, customerId, domain);
+    services().logger.info({ action: 'dominio_comprobado', customer_id: customerId, domain, result: r, actor: s.uid }, 'dominio comprobado');
+    if (r === 'ok') return { message: 'Verificado: el registro TXT está en el dominio.' };
+    throw new BrujulaError('sin_verificar', r === 'sin_registro'
+      ? 'El registro TXT aún no está, o no tiene el valor exacto. Los cambios de DNS pueden tardar unas horas.'
+      : 'No se ha podido consultar el DNS. Vuelve a intentarlo en unos minutos.', { status: 409 });
+  });
+}
+
+/** Retirar un dominio corta al momento el acceso de quienes entraron por él. */
+export async function removeDomainAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return runPlatform('plataforma.gestionar_clientes', async (s) => {
+    const customerId = customerIdSchema.parse(form.get('customer'));
+    const domain = domainField(form);
+    const { revoked } = await removeDomain(services().db, services().accounts, customerId, domain);
+    services().logger.info({ action: 'dominio_retirado', customer_id: customerId, domain, revoked, actor: s.uid }, 'dominio retirado');
+    return { message: revoked ? `Dominio retirado. ${plural(revoked, 'persona ha', 'personas han')} perdido el acceso hasta que un administrador del cliente decida.` : 'Dominio retirado.' };
+  });
+}
+
+/** La entrada automática la decide el administrador del cliente; para activarla hace falta un dominio verificado. */
+export async function setAutoJoinAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuentas.gestionar', async (s) => {
+    const on = z.enum(['true', 'false']).parse(form.get('enabled')) === 'true';
+    const { db, logger } = services();
+    if (on && !(await listDomains(db, s.customerId)).some((d) => d.status === 'verificado')) {
+      throw new BrujulaError('sin_dominio', 'Hace falta al menos un dominio verificado. Pídeselo a la plataforma.', { status: 409 });
+    }
+    await db.customer(s.customerId).update({ auto_join: on, updated_at: new Date().toISOString() });
+    logger.info({ action: on ? 'entrada_automatica_activada' : 'entrada_automatica_desactivada', customer_id: s.customerId, actor: s.uid }, 'entrada automática cambiada');
+    return { message: on ? 'Entrada automática activada: quien tenga email de tus dominios verificados puede pedir acceso como Auditor.' : 'Entrada automática desactivada. Quien ya entró conserva su acceso.' };
+  });
+}
+
+export async function restoreMemberAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return run('cuentas.gestionar', async (s) => {
+    const uid = uidSchema.parse(form.get('uid'));
+    const role = customerRoleSchema.parse(form.get('role'));
+    await restoreMember(s.customerId, uid, role, s);
+    services().logger.info({ action: 'acceso_devuelto', uid, role, customer_id: s.customerId, actor: s.uid }, 'acceso devuelto');
+    return { message: 'Acceso devuelto. Surte efecto en su siguiente entrada.' };
   });
 }
 

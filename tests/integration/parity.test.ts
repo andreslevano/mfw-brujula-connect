@@ -111,6 +111,12 @@ describe('paridad con la v1', () => {
     expect(rec.data).toMatchObject({ codigo: 'MAT-00010', nombre: 'Por la conexión', envase: { pct_reciclado: 25 } });
     const rows = (await p.lineage.query({ tenantId: A, limit: 50_000 })).filter((r) => r.object_key === 'MAT-00010');
     expect(rows.find((r) => r.action === 'enrutado' && r.result === 'ok')?.target_field).toContain(connectionId);
+    // Estado por destino: la entrega cuenta para este cliente final y Norte, y no aparece para otro cliente.
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    const norte = (await p.lineage.destinations(since, MFW_CUSTOMER_ID)).find((d) => d.tenant_id === A && d.target === 'norte');
+    expect(norte?.delivered).toBeGreaterThan(0);
+    expect(norte?.last_delivered).toEqual(expect.any(String));
+    expect(await p.lineage.destinations(since, 'cus_test-only-ajeno')).toEqual([]);
   });
 
   it('lo que cambia en la conexión publicada se aplica; al volver a la v1, todo vuelve a salir', async () => {

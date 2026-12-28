@@ -1,6 +1,6 @@
 import type { Db } from './db.js';
 import { customerIdSchema, MFW_CUSTOMER_ID, tenantIdSchema } from './domain.js';
-import type { DeliveryStats, LineageInput, LineageQuery, LineageRow, LineageStore } from './lineage.js';
+import type { DeliveryStats, DestinationStats, LineageInput, LineageQuery, LineageRow, LineageStore } from './lineage.js';
 
 /**
  * Registro cliente final → cliente (ADR 0026). El cliente de un cliente final no cambia nunca, así que lo que se
@@ -78,6 +78,9 @@ class CustomerLineage implements LineageStore {
   stats(since: string, customerId?: string): Promise<DeliveryStats> {
     return this.inner.stats(since, customerId);
   }
+  destinations(since: string, customerId: string): Promise<DestinationStats[]> {
+    return this.inner.destinations(since, customerId);
+  }
 }
 
 /** Colecciones con `customer_id` (sección 8.1). */
@@ -92,7 +95,7 @@ export async function migrateToCustomers(db: Db, now = new Date()): Promise<{ cr
   const created = await db.fs.runTransaction(async (tx) => {
     if ((await tx.get(ref)).exists) return false;
     const ts = now.toISOString();
-    tx.create(ref, { name: 'MobilityForWork', slug: 'mobilityforwork', status: 'activo', idp_tenant_id: null, provisioning: true, invite_scope: 'cualquiera', created_at: ts, updated_at: ts });
+    tx.create(ref, { name: 'MobilityForWork', slug: 'mobilityforwork', status: 'activo', idp_tenant_id: null, provisioning: true, invite_scope: 'cualquiera', auto_join: false, created_at: ts, updated_at: ts });
     return true;
   });
   const backfilled: Record<string, number> = {};

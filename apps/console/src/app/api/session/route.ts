@@ -11,5 +11,6 @@ export async function POST(req: Request): Promise<Response> {
   if (!body.success) return Response.json({ error: 'invalid' }, { status: 400 });
   const r = await openSession(body.data.idToken, body.data.idpTenantId);
   if (r.ok) return Response.json({ ok: true, home: HOME[r.session.level] });
+  if (r.reason === 'reintentar') return Response.json({ retry: true }, { status: 409 });
   return Response.json({ error: 'unauthorized' }, { status: 401 });
 }

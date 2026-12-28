@@ -83,11 +83,47 @@ export interface DeliveryStats {
   p95_ms: number | null;
 }
 
+/** Entregas de un destino para un cliente final desde `since` (estado por destino, plan PR 9). Solo recuentos y fechas. */
+export interface DestinationStats {
+  tenant_id: string | null;
+  target: string;
+  /** Entregados, contando los que el destino ya tenía (`duplicado`). */
+  delivered: number;
+  rejected: number;
+  errors: number;
+  parked: number;
+  last_delivered: string | null;
+  last_error: string | null;
+}
+
 export interface LineageStore {
   record(rows: LineageInput[]): Promise<void>;
   /** De más reciente a más antigua. */
   query(q: LineageQuery): Promise<LineageRow[]>;
   stats(since: string, customerId?: string): Promise<DeliveryStats>;
+  destinations(since: string, customerId: string): Promise<DestinationStats[]>;
+}
+
+const OK = new Set(['entregado', 'duplicado']);
+const FAILED = new Set(['error', 'rechazado']);
+
+function computeDestinations(all: LineageRow[], since: string, customerId: string): DestinationStats[] {
+  const out = new Map<string, DestinationStats>();
+  for (const r of all) {
+    if (r.action !== 'entrega' || !r.target_system || r.ts < since || !ofCustomer(r, customerId)) continue;
+    const key = `${r.tenant_id ?? ''}|${r.target_system}`;
+    const d = out.get(key) ?? { tenant_id: r.tenant_id, target: r.target_system, delivered: 0, rejected: 0, errors: 0, parked: 0, last_delivered: null, last_error: null };
+    if (OK.has(r.result)) {
+      d.delivered++;
+      if (!d.last_delivered || r.ts > d.last_delivered) d.last_delivered = r.ts;
+    } else if (FAILED.has(r.result)) {
+      if (r.result === 'error') d.errors++;
+      else d.rejected++;
+      if (!d.last_error || r.ts > d.last_error) d.last_error = r.ts;
+    } else if (r.result === 'aparcado') d.parked++;
+    out.set(key, d);
+  }
+  return [...out.values()];
 }
 
 export function ofCustomer(r: Pick<LineageRow, 'customer_id'>, customerId: string): boolean {
@@ -126,6 +162,9 @@ export class MemoryLineageStore implements LineageStore {
   async stats(since: string, customerId?: string): Promise<DeliveryStats> {
     return computeStats(this.rows, since, customerId);
   }
+  async destinations(since: string, customerId: string): Promise<DestinationStats[]> {
+    return computeDestinations(this.rows, since, customerId);
+  }
 }
 
 /** Solo para local: BigQuery no tiene emulador, así que el lineage va a un JSONL de solo añadir. */
@@ -148,6 +187,9 @@ export class FileLineageStore implements LineageStore {
   }
   async stats(since: string, customerId?: string): Promise<DeliveryStats> {
     return computeStats(await this.all(), since, customerId);
+  }
+  async destinations(since: string, customerId: string): Promise<DestinationStats[]> {
+    return computeDestinations(await this.all(), since, customerId);
   }
 }
 
@@ -227,6 +269,28 @@ export class BigQueryLineageStore implements LineageStore {
     const by_hour = Array.from({ length: 24 }, () => 0);
     for (const r of parsed) by_hour[r.hour] = r.n;
     return { deliveries: parsed.reduce((a, r) => a + r.n, 0), by_hour, p95_ms: parsed[0]?.p95_ms ?? null };
+  }
+
+  async destinations(since: string, customerId: string): Promise<DestinationStats[]> {
+    const [rows] = await this.bq.query({
+      query: `SELECT tenant_id, target_system AS target,
+                COUNTIF(result IN ('entregado', 'duplicado')) AS delivered,
+                COUNTIF(result = 'rechazado') AS rejected,
+                COUNTIF(result = 'error') AS errors,
+                COUNTIF(result = 'aparcado') AS parked,
+                FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%E3SZ', MAX(IF(result IN ('entregado', 'duplicado'), ts, NULL))) AS last_delivered,
+                FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%E3SZ', MAX(IF(result IN ('error', 'rechazado'), ts, NULL))) AS last_error
+              FROM \`${this.project}.audit.lineage\`
+              WHERE ts >= TIMESTAMP(@since) AND action = 'entrega' AND target_system IS NOT NULL
+                AND (customer_id = @customerId OR (customer_id IS NULL AND @customerId = @mfw))
+              GROUP BY tenant_id, target_system`,
+      params: { since, customerId, mfw: MFW_CUSTOMER_ID },
+    });
+    return z.array(z.object({
+      tenant_id: z.string().nullable(), target: z.string(),
+      delivered: z.number(), rejected: z.number(), errors: z.number(), parked: z.number(),
+      last_delivered: z.string().nullable(), last_error: z.string().nullable(),
+    })).parse(rows);
   }
 }
 

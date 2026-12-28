@@ -45,7 +45,7 @@ export async function createCustomer(db: Db, idp: IdpAdmin, input: { name: strin
   const now = new Date().toISOString();
   try {
     await db.customer(customerId).create({
-      name, slug: input.slug, status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', created_at: now, updated_at: now,
+      name, slug: input.slug, status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', auto_join: false, created_at: now, updated_at: now,
     });
   } catch (err) {
     if ((err as { code?: number }).code === 6) throw new BrujulaError('ya_existe', 'Ya hay un cliente con ese identificador. Elige otro.', { status: 409 });
