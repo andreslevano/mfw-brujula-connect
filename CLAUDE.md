@@ -154,6 +154,8 @@ identities/{sha256 del email}   dónde tiene cuenta cada email: plataforma, clie
 staff_invitations/{…}           antiguas, sin uso desde el PR 2; las borra el TTL
 ```
 
+BigQuery, dataset `audit`: `lineage`, `config_changes` y `access_events` (cada vista de plataforma deja su evento). Solo inserción.
+
 `firestore.rules` deniega todo acceso desde el navegador.
 
 ---

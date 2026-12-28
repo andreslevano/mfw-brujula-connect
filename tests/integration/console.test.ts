@@ -817,3 +817,77 @@ describe('entrada por dominio (§4.4)', () => {
     }
   });
 });
+
+describe('plataforma global (plan, PR 11)', () => {
+  let platform: typeof import('../../apps/console/src/lib/platform.js');
+  const OTRO = 'cus_test-only-global';
+  const actorOf = (customer_id: string) => ({ email: 'test-only-admin@global.example', role: 'customer_admin', customer_id });
+
+  async function connection(customerId: string, name: string): Promise<string> {
+    const s = await p.call('orchestrator', '/internal/config/systems', {
+      actor: actorOf(customerId), type: 'odoo-19', name: `Odoo ${name}`, config: { url: 'https://odoo.test-only.example', service_user: 'brujula-service' },
+    });
+    expect(s.status, JSON.stringify(s.body)).toBe(200);
+    const c = await p.call('orchestrator', '/internal/config/connections', { actor: actorOf(customerId), name, source_system_id: s.body.id });
+    expect(c.status, JSON.stringify(c.body)).toBe(200);
+    return String(c.body.id);
+  }
+  async function loginSupport(): Promise<void> {
+    jar.clear();
+    const uid = await projectUser({ role: 'platform_support' });
+    expect((await openSession(await idToken(uid, null), null)).ok).toBe(true);
+  }
+
+  beforeAll(async () => {
+    platform = await import('../../apps/console/src/lib/platform.js');
+    const now = new Date().toISOString();
+    await p.db.customer(OTRO).set({ name: 'Global Dos', slug: 'test-only-global', status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', auto_join: false, created_at: now, updated_at: now });
+  });
+
+  it('soporte ve las conexiones de todos los clientes y filtra por cliente y por origen', async () => {
+    const mine = await connection(MFW_CUSTOMER_ID, 'Global uno');
+    const theirs = await connection(OTRO, 'Global dos');
+    await loginSupport();
+    const all = await platform.platformConnections({});
+    expect(all.rows.map((r) => r.id)).toEqual(expect.arrayContaining([mine, theirs]));
+    const onlyTheirs = await platform.platformConnections({ cliente: OTRO });
+    expect(onlyTheirs.rows.map((r) => r.id)).toEqual([theirs]);
+    expect(onlyTheirs.rows[0]).toMatchObject({ customer: 'Global Dos', sourceType: 'odoo-19', status: 'borrador' });
+    expect((await platform.platformConnections({ origen: 'webhook' })).rows.map((r) => r.id)).not.toContain(mine);
+    // Nunca configuración interna ni credenciales: solo nombres, tipos y estado.
+    expect(JSON.stringify(all.rows)).not.toContain('odoo.test-only.example');
+  });
+
+  it('cada vista deja su evento, con quién, qué cliente y qué filtros', async () => {
+    await loginSupport();
+    await platform.platformConnections({ cliente: OTRO, estado: 'borrador' });
+    await platform.platformHealth();
+    const events = await platform.platformAccess();
+    const conn = events.find((e) => e.view === 'plataforma.conexiones' && e.customer_id === OTRO);
+    expect(conn).toMatchObject({ actor_role: 'platform_support', filters: `cliente=${OTRO}&estado=borrador`, results: 1 });
+    expect(events.some((e) => e.view === 'plataforma.salud' && e.customer_id === null)).toBe(true);
+    // Mirar los accesos también queda registrado.
+    expect((await platform.platformAccess()).some((e) => e.view === 'plataforma.accesos')).toBe(true);
+  });
+
+  it('la salud solo da recuentos por cliente', async () => {
+    await loginOwner();
+    const rows = await platform.platformHealth();
+    expect(rows.map((r) => r.customerId)).toEqual(expect.arrayContaining([MFW_CUSTOMER_ID, OTRO]));
+    for (const r of rows) expect(Object.keys(r).sort()).toEqual(['customer', 'customerId', 'deliveryErrors', 'erpErrors', 'expiring', 'failed', 'parked', 'quarantine']);
+  });
+
+  it('un cliente, sea cual sea su rol, no ve nada de la plataforma ni deja evento', async () => {
+    await loginOwner();
+    const before = (await platform.platformAccess()).length;
+    for (const role of ['customer_admin', 'customer_operator', 'customer_viewer'] as const) {
+      await login(role);
+      await expect(platform.platformConnections({})).rejects.toThrow(DENIED);
+      await expect(platform.platformHealth()).rejects.toThrow(DENIED);
+      await expect(platform.platformAccess()).rejects.toThrow(DENIED);
+    }
+    await loginOwner();
+    // Solo el evento de esta última consulta, más el de la anterior: nada de los intentos de los clientes.
+    expect((await platform.platformAccess()).length).toBeLessThanOrEqual(before + 2);
+  });
+});
