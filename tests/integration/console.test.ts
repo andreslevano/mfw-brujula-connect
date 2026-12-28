@@ -375,7 +375,7 @@ describe('plataforma', () => {
     newIdp = await new IdpAdmin('demo-brujula').createTenant(tenantConfig('c', 'test-only-nuevo'));
     const now = new Date().toISOString();
     await p.db.customer(NEW).set({
-      name: 'Cliente Nuevo', slug: 'test-only-nuevo', status: 'activo', idp_tenant_id: newIdp, provisioning: false, invite_scope: 'cualquiera', created_at: now, updated_at: now,
+      name: 'Cliente Nuevo', slug: 'test-only-nuevo', status: 'activo', idp_tenant_id: newIdp, provisioning: false, invite_scope: 'cualquiera', auto_join: false, created_at: now, updated_at: now,
     });
   });
   const request = (token: string): Request =>
@@ -434,7 +434,7 @@ describe('plataforma', () => {
     await loginOwner();
     const now = new Date().toISOString();
     await p.db.customer('cus_test-only-sinac').set({
-      name: 'Sin acceso', slug: 'test-only-sinac', status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', created_at: now, updated_at: now,
+      name: 'Sin acceso', slug: 'test-only-sinac', status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', auto_join: false, created_at: now, updated_at: now,
     });
     expect(await actions.ensureAccessAction(null, form({ customer: 'cus_test-only-sinac' }))).toMatchObject({ ok: true });
     const idp = (await p.db.customer('cus_test-only-sinac').get()).data()?.idp_tenant_id;
@@ -442,7 +442,7 @@ describe('plataforma', () => {
 
     // Un cliente cuyo nombre de tenant coincide con el de otro que ya lo tiene: se niega.
     await p.db.customer('cus_test-only-sinac2').set({
-      name: 'Gemelo', slug: 'test-only-sinac', status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', created_at: now, updated_at: now,
+      name: 'Gemelo', slug: 'test-only-sinac', status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', auto_join: false, created_at: now, updated_at: now,
     });
     expect(await actions.ensureAccessAction(null, form({ customer: 'cus_test-only-sinac2' }))).toMatchObject({ ok: false, message: 'El tenant de acceso con ese nombre ya es de otro cliente.' });
     expect((await p.db.customer('cus_test-only-sinac2').get()).data()?.idp_tenant_id).toBeNull();
@@ -671,5 +671,149 @@ describe('acceso por email (/api/acceso)', () => {
     const m = await member('customer_viewer');
     expect((await post(request(m.email, 'https://otro.example'))).status).toBe(403);
     expect(await codesFor(m.email)).toHaveLength(0);
+  });
+});
+
+describe('entrada por dominio (§4.4)', () => {
+  const domain = `test-only-dominio-${Date.now()}.example`;
+  const at = (email: string) => `${email.split('@')[0]}@${domain}`;
+  const dns = (txt: string[]) => p.db.fs.collection('local_dns').doc(domain).set({ txt });
+  let route: typeof import('../../apps/console/src/app/api/acceso/route.js')['POST'];
+  let shared: typeof import('@brujula/shared');
+  const ask = async (email: string) => {
+    const res = await route(new Request('http://consola.test/api/acceso', {
+      method: 'POST', headers: { origin: 'http://consola.test', host: 'consola.test', 'content-type': 'application/json', 'x-forwarded-for': `10.0.0.${Math.floor(Math.random() * 250)}` },
+      body: JSON.stringify({ email }),
+    }));
+    return { status: res.status, body: await res.json() };
+  };
+  const pendingOf = async (email: string) => (await p.db.fs.collection('pending_joins').where('email', '==', email).get()).docs[0];
+
+  beforeAll(async () => {
+    ({ POST: route } = await import('../../apps/console/src/app/api/acceso/route.js'));
+    shared = await import('@brujula/shared');
+  });
+
+  it('solo la plataforma añade dominios; uno por cliente y nunca de correo gratuito', async () => {
+    await login('customer_admin');
+    expect(await actions.addDomainAction(null, form({ customer: MFW_CUSTOMER_ID, domain }))).toEqual({ ok: false, message: DENIED });
+    await loginOwner();
+    expect((await actions.addDomainAction(null, form({ customer: MFW_CUSTOMER_ID, domain }))).ok).toBe(true);
+    expect(await actions.addDomainAction(null, form({ customer: MFW_CUSTOMER_ID, domain: 'gmail.com' }))).toMatchObject({ ok: false });
+    const other = 'cus_test-only-otro-dominio';
+    const now = new Date().toISOString();
+    await p.db.customer(other).set({ name: 'Otro', slug: 'test-only-otro-dominio', status: 'activo', idp_tenant_id: null, provisioning: false, invite_scope: 'cualquiera', auto_join: false, created_at: now, updated_at: now });
+    expect(await actions.addDomainAction(null, form({ customer: other, domain }))).toEqual({ ok: false, message: 'Ese dominio ya es de otro cliente.' });
+  });
+
+  it('sin el TXT no se verifica, y sin dominio verificado no se activa la entrada automática', async () => {
+    await loginOwner();
+    expect((await actions.verifyDomainAction(null, form({ customer: MFW_CUSTOMER_ID, domain }))).ok).toBe(false);
+    await login('customer_admin');
+    expect(await actions.setAutoJoinAction(null, form({ enabled: 'true' }))).toMatchObject({ ok: false, message: expect.stringContaining('dominio verificado') });
+    const token = (await shared.listDomains(p.db, MFW_CUSTOMER_ID)).find((d) => d.domain === domain)?.token ?? '';
+    await dns(['otra-cosa', shared.txtValue(token)]);
+    await loginOwner();
+    expect(await actions.verifyDomainAction(null, form({ customer: MFW_CUSTOMER_ID, domain }))).toMatchObject({ ok: true });
+  });
+
+  it('con la entrada desactivada no se crea nada, y la respuesta es la misma que para un email cualquiera', async () => {
+    const email = at(mail('sin-entrada'));
+    const unknown = await ask(mail('desconocido'));
+    expect(await ask(email)).toEqual(unknown);
+    expect(await shared.identityOf(p.db, email)).toBeNull();
+  });
+
+  it('con la entrada activada, la cuenta se crea sin rol y solo recibe Auditor con el email demostrado', async () => {
+    await login('customer_admin');
+    expect((await actions.setAutoJoinAction(null, form({ enabled: 'true' }))).ok).toBe(true);
+    const email = at(mail('entra'));
+    expect(await ask(email)).toEqual(await ask(mail('otro-desconocido')));
+    const pending = await pendingOf(email);
+    expect(pending).toBeDefined();
+    const uid = pending?.id as string;
+    expect((await tenantAuth(mfwIdp).getUser(uid)).customClaims ?? {}).toEqual({});
+
+    // Sin demostrar el email no hay sesión ni rol.
+    jar.clear();
+    expect(await openSession(await idToken(uid, mfwIdp), mfwIdp)).toEqual({ ok: false, reason: 'rechazada' });
+    await tenantAuth(mfwIdp).updateUser(uid, { emailVerified: true });
+    expect(await openSession(await idToken(uid, mfwIdp), mfwIdp)).toEqual({ ok: false, reason: 'reintentar' });
+    expect(await openSession(await idToken(uid, mfwIdp), mfwIdp)).toMatchObject({ ok: true, session: { role: 'customer_viewer', customerId: MFW_CUSTOMER_ID, level: 'cliente' } });
+    expect((await membersOf(p.db, MFW_CUSTOMER_ID).doc(uid).get()).data()).toMatchObject({ via: 'dominio', domain, role: 'customer_viewer', status: 'activo' });
+    expect(await pendingOf(email)).toBeUndefined();
+    // Nunca un rol de plataforma, ni otro cliente.
+    expect((await tenantAuth(mfwIdp).getUser(uid)).customClaims).toEqual({ role: 'customer_viewer', customer_id: MFW_CUSTOMER_ID });
+  });
+
+  it('si la entrada se desactiva antes de la primera sesión, no hay rol', async () => {
+    await login('customer_admin');
+    const email = at(mail('tarde'));
+    await ask(email);
+    const uid = (await pendingOf(email))?.id as string;
+    expect((await actions.setAutoJoinAction(null, form({ enabled: 'false' }))).ok).toBe(true);
+    await tenantAuth(mfwIdp).updateUser(uid, { emailVerified: true });
+    jar.clear();
+    expect(await openSession(await idToken(uid, mfwIdp), mfwIdp)).toEqual({ ok: false, reason: 'rechazada' });
+    // Lo que no entra en 24 horas se borra y el email queda libre.
+    expect(await shared.sweepPendingJoins(p.db, shared.firebaseTenantAccounts(auth()), new Date(Date.now() + 25 * 3_600_000))).toBeGreaterThanOrEqual(1);
+    await expect(tenantAuth(mfwIdp).getUser(uid)).rejects.toThrow();
+    expect(await shared.identityOf(p.db, email)).toBeNull();
+    await login('customer_admin');
+    expect((await actions.setAutoJoinAction(null, form({ enabled: 'true' }))).ok).toBe(true);
+  });
+
+  it('sin el TXT, la comprobación diaria suspende la entrada por ese dominio', async () => {
+    await dns([]);
+    const r = await shared.recheckDomains(p.db, new shared.FirestoreTxtResolver(p.db), new Date(Date.now() + 25 * 3_600_000));
+    expect(r.suspended.map((d) => d.domain)).toContain(domain);
+    expect(await shared.joinableCustomer(p.db, at(mail('suspendido')))).toBeNull();
+    const token = (await shared.listDomains(p.db, MFW_CUSTOMER_ID)).find((d) => d.domain === domain)?.token ?? '';
+    await dns([shared.txtValue(token)]);
+    await loginOwner();
+    expect((await actions.verifyDomainAction(null, form({ customer: MFW_CUSTOMER_ID, domain }))).ok).toBe(true);
+  });
+
+  it('retirar el dominio corta el acceso de quien entró por él; un administrador decide si vuelve', async () => {
+    const email = at(mail('retirada'));
+    await ask(email);
+    const uid = (await pendingOf(email))?.id as string;
+    await tenantAuth(mfwIdp).updateUser(uid, { emailVerified: true });
+    jar.clear();
+    await openSession(await idToken(uid, mfwIdp), mfwIdp);
+    const opened = await openSession(await idToken(uid, mfwIdp), mfwIdp);
+    expect(opened.ok).toBe(true);
+    const cookie = [...jar.values()][0]?.value;
+    // La revocación vale para lo emitido antes de su segundo: en la vida real la sesión no se abre en el mismo.
+    await new Promise((r) => setTimeout(r, 1100));
+
+    await loginOwner();
+    expect(await actions.removeDomainAction(null, form({ customer: MFW_CUSTOMER_ID, domain }))).toMatchObject({ ok: true, message: expect.stringContaining('perdido el acceso') });
+    expect(await verifySession(cookie)).toBeNull();
+    expect((await membersOf(p.db, MFW_CUSTOMER_ID).doc(uid).get()).data()?.status).toBe('sin_acceso');
+
+    // Un operador no puede devolverle el acceso; un administrador sí.
+    await login('customer_operator');
+    expect(await actions.restoreMemberAction(null, form({ uid, role: 'customer_operator' }))).toEqual({ ok: false, message: DENIED });
+    await login('customer_admin');
+    expect((await actions.restoreMemberAction(null, form({ uid, role: 'customer_operator' }))).ok).toBe(true);
+    jar.clear();
+    expect(await openSession(await idToken(uid, mfwIdp), mfwIdp)).toMatchObject({ ok: true, session: { role: 'customer_operator' } });
+  });
+
+  it('con las invitaciones limitadas a los dominios verificados, solo se invita a esos dominios', async () => {
+    await loginOwner();
+    expect((await actions.addDomainAction(null, form({ customer: MFW_CUSTOMER_ID, domain }))).ok).toBe(true);
+    const token = (await shared.listDomains(p.db, MFW_CUSTOMER_ID)).find((d) => d.domain === domain)?.token ?? '';
+    await dns([shared.txtValue(token)]);
+    expect((await actions.verifyDomainAction(null, form({ customer: MFW_CUSTOMER_ID, domain }))).ok).toBe(true);
+    await p.db.customer(MFW_CUSTOMER_ID).update({ invite_scope: 'dominios_verificados' });
+    try {
+      await login('customer_admin');
+      expect(await actions.inviteMember(null, form({ email: mail('fuera'), role: 'customer_viewer' }))).toMatchObject({ ok: false, message: expect.stringContaining('dominios verificados') });
+      expect((await actions.inviteMember(null, form({ email: at(mail('dentro')), role: 'customer_viewer' }))).ok).toBe(true);
+    } finally {
+      await p.db.customer(MFW_CUSTOMER_ID).update({ invite_scope: 'cualquiera', auto_join: false });
+    }
   });
 });

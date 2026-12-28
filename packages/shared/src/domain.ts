@@ -101,4 +101,5 @@ export type AlertLabel =
   | 'erp_connection_error'
   | 'security_event'
   | 'breaker_open'
-  | 'failed_messages';
+  | 'failed_messages'
+  | 'domain_suspended';

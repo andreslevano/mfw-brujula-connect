@@ -24,6 +24,8 @@ export const customerSchema = z.object({
   provisioning: z.boolean().default(false),
   /** A quién puede invitar su `customer_admin` (C16): a cualquier email o solo a los de sus dominios verificados (PR 4). */
   invite_scope: z.enum(['cualquiera', 'dominios_verificados']).default('cualquiera'),
+  /** Entrada por dominio (§4.4): quien tenga email de un dominio verificado del cliente puede pedir acceso. La decide su administrador. */
+  auto_join: z.boolean().default(false),
   created_at: iso,
   updated_at: iso,
 });

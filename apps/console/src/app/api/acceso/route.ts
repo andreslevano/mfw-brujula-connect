@@ -1,3 +1,4 @@
+import { emailDomain, startDomainJoin } from '@brujula/shared';
 import { z } from 'zod';
 import { allow, loginTenantOf, sendLoginLink } from '../../../lib/access';
 import { services } from '../../../lib/server';
@@ -18,13 +19,21 @@ export async function POST(req: Request): Promise<Response> {
   if (!body.success) return Response.json({ error: 'invalid' }, { status: 400 });
   const email = body.data.email.trim().toLowerCase();
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'desconocida';
-  const { logger } = services();
-  if (!allow(`ip:${ip}`, 10) || !allow(`email:${email}`, 3)) {
+  const { db, accounts, logger } = services();
+  if (!allow(`ip:${ip}`, 10) || !allow(`email:${email}`, 3) || !allow(`dominio:${emailDomain(email)}`, 30)) {
     logger.warn({ action: 'acceso_limitado' }, 'demasiadas peticiones de acceso');
     return Response.json({ ok: true });
   }
   try {
-    const target = await loginTenantOf(email);
+    // Sin cuenta, quizá pueda entrar por su dominio (§4.4): la cuenta se crea sin rol y el rol llega al demostrar el email.
+    let target = await loginTenantOf(email);
+    if (!target) {
+      const join = await startDomainJoin(db, accounts, email);
+      if (join) {
+        target = { idpTenantId: join.idpTenantId, portal: false };
+        logger.info({ action: 'entrada_por_dominio_pedida', domain: emailDomain(email) }, 'cuenta creada por dominio, sin rol');
+      }
+    }
     if (target) {
       const origin = siteBase(req.headers.get('x-forwarded-host') ?? req.headers.get('host')).origin;
       const sent = await sendLoginLink({ email, ...target, origin, lang: body.data.lang });

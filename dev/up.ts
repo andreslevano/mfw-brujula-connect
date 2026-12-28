@@ -88,7 +88,7 @@ async function main(): Promise<void> {
   await seed(fakes, DEV_PORTS);
 
   // Sustituye a Cloud Scheduler.
-  const jobs = [`${env.ORCHESTRATOR_URL}/jobs/retry-provisioning`, `${env.PIPELINE_URL}/jobs/retry-parked`, `${env.PIPELINE_URL}/jobs/collect-failed`, `${env.ERP_CONNECTOR_URL}/jobs/resume-loads`];
+  const jobs = [`${env.ORCHESTRATOR_URL}/jobs/retry-provisioning`, `${env.PIPELINE_URL}/jobs/retry-parked`, `${env.PIPELINE_URL}/jobs/collect-failed`, `${env.ERP_CONNECTOR_URL}/jobs/resume-loads`, `${env.ORCHESTRATOR_URL}/jobs/domains`];
   // Una llamada por trabajo cada vez: recoger fallidos abre una ventana corta en cada DLQ y no deben solaparse.
   const running = new Set<string>();
   setInterval(() => {

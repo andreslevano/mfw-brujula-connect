@@ -68,8 +68,11 @@ export async function releaseIdentity(db: Db, email: string, place: Place): Prom
 export const memberSchema = z.object({
   email: z.email().max(254),
   role: customerRoleSchema,
-  via: z.enum(['invitacion', 'bootstrap']),
-  status: z.enum(['activo', 'retirado']),
+  via: z.enum(['invitacion', 'bootstrap', 'dominio']),
+  /** `sin_acceso`: entró por un dominio que se ha retirado; espera a que un administrador decida (§4.4). */
+  status: z.enum(['activo', 'retirado', 'sin_acceso']),
+  /** Dominio por el que entró, si fue por dominio. */
+  domain: z.string().nullable().default(null),
   joined_at: z.string(),
   updated_at: z.string(),
   updated_by: z.string(),

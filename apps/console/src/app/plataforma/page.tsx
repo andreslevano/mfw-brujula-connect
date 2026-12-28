@@ -1,8 +1,8 @@
-import { listMembers, NEW_SLUG_MAX } from '@brujula/shared';
+import { listDomains, listMembers, NEW_SLUG_MAX, txtValue, type CustomerDomain } from '@brujula/shared';
 import type { Metadata } from 'next';
-import { Card, Field, inputClass, PageHead, Pill, Section, Table, Tag, type Tone } from '@/components/ui';
+import { Card, Code, Field, inputClass, PageHead, Pill, Section, Table, Tag, type Tone } from '@/components/ui';
 import { ActionForm } from '@/components/ui/action-form';
-import { createCustomerAction, ensureAccessAction, inviteFirstAdmin, setCustomerStatusAction } from '@/lib/actions';
+import { addDomainAction, createCustomerAction, ensureAccessAction, inviteFirstAdmin, removeDomainAction, setCustomerStatusAction, verifyDomainAction } from '@/lib/actions';
 import { fmtDateTime } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { services } from '@/lib/server';
@@ -21,8 +21,9 @@ export default async function Plataforma() {
   const customers = await Promise.all(
     (await db.customers.limit(200).get()).docs.map(async (d) => {
       const c = d.data();
-      const members = (await listMembers(db, d.id)).filter((m) => m.status === 'activo');
-      return { id: d.id, ...c, members: members.length, admins: members.filter((m) => m.role === 'customer_admin').length };
+      const [all, domains] = await Promise.all([listMembers(db, d.id), listDomains(db, d.id)]);
+      const members = all.filter((m) => m.status === 'activo');
+      return { id: d.id, ...c, domains, members: members.length, admins: members.filter((m) => m.role === 'customer_admin').length };
     }),
   );
   customers.sort((a, b) => a.name.localeCompare(b.name));
@@ -57,6 +58,51 @@ export default async function Plataforma() {
                 </Field>
                 <Field id="new-slug" label="Identificador (opcional)" hint={`Si lo dejas vacío, sale del nombre. Hasta ${NEW_SLUG_MAX} letras minúsculas, números o guiones; no se puede cambiar.`}>
                   <input id="new-slug" name="slug" maxLength={NEW_SLUG_MAX} pattern="[a-z][a-z0-9\-]*" autoComplete="off" className={inputClass} />
+                </Field>
+              </div>
+            </ActionForm>
+          </Card>
+        </Section>
+      )}
+      {manage && (
+        <Section title="Dominios" note="Con un dominio verificado, el administrador del cliente puede activar la entrada automática: quien tenga email de ese dominio pide acceso y entra como Auditor. El cliente demuestra el dominio con un registro TXT; se vuelve a comprobar cada día y, si desaparece, la entrada por ese dominio se suspende. Retirarlo corta el acceso de quienes entraron por él.">
+          <Table
+            caption="Dominios de los clientes"
+            rows={customers.flatMap((c) => c.domains.map((d) => ({ ...d, customerName: c.name })))}
+            rowKey={(d) => d.domain}
+            empty="Ningún cliente tiene dominios todavía."
+            columns={[
+              { head: 'Dominio', cell: (d) => <strong className="break-words">{d.domain}</strong> },
+              { head: 'Cliente', cell: (d) => d.customerName },
+              { head: 'Estado', cell: (d) => <DomainPill domain={d} /> },
+              { head: 'Registro TXT', cell: (d) => <span className="grid gap-1"><Code>{txtValue(d.token)}</Code><span className="text-secondary text-text-muted">Comprobado: {fmtDateTime(d.checked_at)}</span></span> },
+              {
+                head: 'Acciones',
+                cell: (d) => (
+                  <div className="flex flex-wrap gap-2">
+                    <ActionForm action={verifyDomainAction} label="Verificar" hidden={{ customer: d.customer_id, domain: d.domain }} />
+                    <ActionForm
+                      action={removeDomainAction}
+                      label="Retirar"
+                      variant="danger"
+                      hidden={{ customer: d.customer_id, domain: d.domain }}
+                      confirm={{ title: `Retirar ${d.domain}`, body: `Quienes entraron por este dominio en ${d.customerName} pierden el acceso al momento, hasta que un administrador del cliente decida.` }}
+                    />
+                  </div>
+                ),
+              },
+            ]}
+          />
+          <Card title="Añadir un dominio">
+            <ActionForm action={addDomainAction} label="Añadir dominio" variant="primary">
+              <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
+                <Field id="domain-customer" label="Cliente">
+                  <select id="domain-customer" name="customer" className={inputClass}>
+                    {customers.filter((c) => c.idp_tenant_id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </Field>
+                <Field id="domain-name" label="Dominio" hint="Solo el dominio, como empresa.com. Un dominio solo puede ser de un cliente, y nunca uno de correo gratuito.">
+                  <input id="domain-name" name="domain" required maxLength={253} autoComplete="off" aria-describedby="domain-name-hint" className={inputClass} />
                 </Field>
               </div>
             </ActionForm>
@@ -102,4 +148,13 @@ function CustomerActions({ customer }: { customer: { id: string; name: string; s
       )}
     </div>
   );
+}
+
+const DOMAIN_STATE: Record<CustomerDomain['status'], [string, Tone]> = {
+  pendiente: ['Sin verificar', 'warning'], verificado: ['Verificado', 'success'], suspendido: ['Suspendido: falta el TXT', 'danger'],
+};
+
+function DomainPill({ domain }: { domain: CustomerDomain }) {
+  const [label, tone] = DOMAIN_STATE[domain.status];
+  return <Pill tone={tone}>{label}</Pill>;
 }

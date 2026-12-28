@@ -1,6 +1,10 @@
 import {
   createServer,
   newTraceId,
+  recheckDomains,
+  sweepPendingJoins,
+  type TenantAccounts,
+  type TxtResolver,
   PRODUCTS,
   registerPush,
   requireCaller,
@@ -32,6 +36,8 @@ export function buildOrchestrator(deps: {
   payloads: PayloadStore;
   orchestrator: Orchestrator;
   config?: { service: ConfigService; db: Db };
+  /** Entrada por dominio (§4.4): comprobación diaria del TXT y barrido de cuentas sin demostrar. */
+  domains?: { db: Db; accounts: TenantAccounts; txt: TxtResolver };
 }): FastifyInstance {
   const o = deps.orchestrator;
   const app = createServer(deps.logger);
@@ -86,5 +92,17 @@ export function buildOrchestrator(deps: {
   // Revoca las firmas de webhook de origen cuyo solape de 24 horas terminó (diseño §6.3).
   const config = deps.config;
   if (config) app.post('/jobs/expire-webhook-secrets', async () => ({ revoked: await config.service.expireWebhookSecrets() }));
+  // Cada hora: vuelve a comprobar los dominios verificados hace más de un día y borra las cuentas por dominio de más de 24 h sin entrar.
+  const domains = deps.domains;
+  if (domains) {
+    app.post('/jobs/domains', async () => {
+      const { checked, suspended } = await recheckDomains(domains.db, domains.txt);
+      for (const d of suspended) {
+        deps.logger.error({ alert: 'domain_suspended', customer_id: d.customer_id, domain: d.domain }, 'el TXT del dominio ha desaparecido: entrada por dominio suspendida');
+      }
+      const swept = await sweepPendingJoins(domains.db, domains.accounts);
+      return { checked, suspended: suspended.length, swept };
+    });
+  }
   return app;
 }

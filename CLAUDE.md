@@ -145,6 +145,7 @@ connections/{conId}              customer_id, tenant_id|null, origen, versión p
   targets/{targetId}             destino activo o no (estado de ejecución)
 config_epoch/{tenantId o customerId}  sube al publicar: invalida cachés
 processed_events/{consumidor}__{evento}  nonces/{id}     con TTL
+domains/{dominio}  pending_joins/{uid}                  entrada por dominio (§4.4); local_dns/{dominio} solo en local
 breakers/{destino}                                       disyuntor por destino (5 fallos → 5 min)
 customers/{cus}
   members/{uid}                 rol y estado de cada persona del cliente

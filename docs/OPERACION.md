@@ -24,3 +24,18 @@ En su ficha, pestaña *Conexión ERP*, tarjeta *Ruta de los datos*:
 5. *Volver a la v1*: siempre se puede, sin comprobaciones.
 
 Una versión nueva de la conexión se aplica en cuanto se publica, aunque el cliente final ya vaya por ella: para cambiar algo con red, se vuelve a comprobar la paridad antes de publicar.
+
+## Entrada por dominio
+
+1. **Plataforma → Dominios → Añadir un dominio:** el dominio de correo de la empresa, como `empresa.com`. Un dominio solo puede ser de un cliente y nunca uno de correo gratuito.
+2. **El cliente crea el registro TXT** en ese dominio con el valor que enseña la tabla (`brujula-verificacion=…`). No es secreto.
+3. **Verificar.** Los cambios de DNS pueden tardar unas horas; si aún no está, se vuelve a intentar más tarde.
+4. **El administrador del cliente activa la entrada automática** en Usuarios. Desde entonces, quien tenga email de ese dominio pide acceso en la página de acceso y entra como Auditor al abrir el enlace. Después se le cambia el rol como a cualquiera.
+
+Lo que pasa solo, cada hora (job `dominios`):
+- **Comprobación diaria del TXT** de cada dominio verificado. Si ha desaparecido, la entrada por ese dominio se suspende y salta la alerta `domain_suspended`. Quien ya entró conserva su acceso; para reanudarla, la plataforma vuelve a verificar.
+- **Barrido:** las cuentas creadas por dominio que en 24 horas no han abierto sesión se borran y su email queda libre.
+
+**Retirar un dominio** corta al momento el acceso de quienes entraron por él. Quedan en «Sin acceso» en Usuarios hasta que un administrador del cliente les devuelva el acceso, con el rol que elija, o se lo retire del todo.
+
+**Primer despliegue:** crea la métrica `brujula/domain_suspended` y su alerta. Si el apply falla con `Cannot find metric(s)`, es la carrera descrita arriba: se vuelve a lanzar pasados 10 minutos.
