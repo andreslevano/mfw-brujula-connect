@@ -4,6 +4,8 @@ import {
   BrujulaError,
   createCallerVerifier,
   createDb,
+  createTxtResolver,
+  firebaseTenantAccounts,
   createLineageStore,
   createLogger,
   createPayloadStore,
@@ -20,6 +22,8 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { buildOrchestrator } from './app.js';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { FirebaseIdentityService } from './identity.js';
 import { Orchestrator } from './service.js';
 import { CloudWorkflowLauncher, LocalWorkflowLauncher } from './workflows.js';
@@ -80,5 +84,6 @@ export async function compose(env: NodeJS.ProcessEnv = process.env): Promise<Fas
     payloads,
     orchestrator,
     config: { service: new ConfigService({ fs: db.fs, audit: createConfigAuditStore(rt), allowHttp: rt.isLocal, secrets, plugins: PLUGINS }), db },
+    domains: { db, accounts: firebaseTenantAccounts(getAuth(getApps()[0] ?? initializeApp({ projectId: rt.project }))), txt: createTxtResolver(rt.isLocal, db) },
   });
 }

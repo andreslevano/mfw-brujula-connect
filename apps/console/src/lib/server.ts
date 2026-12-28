@@ -1,5 +1,6 @@
 import {
-  createDb, createLineageStore, createLogger, IdpAdmin, InternalClient, loadRuntime, type Db, type LineageStore, type Logger, type Runtime,
+  createDb, createLineageStore, createLogger, createTxtResolver, firebaseTenantAccounts, IdpAdmin, InternalClient, loadRuntime,
+  type Db, type LineageStore, type Logger, type Runtime, type TenantAccounts, type TxtResolver,
 } from '@brujula/shared';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
@@ -12,6 +13,10 @@ interface Services {
   auth: Auth;
   /** Administración de tenants de Identity Platform: solo para la plataforma (alta de clientes). */
   idp: IdpAdmin;
+  /** Cuentas dentro del tenant de cada cliente, para la entrada por dominio. */
+  accounts: TenantAccounts;
+  /** Registros TXT para verificar dominios. En local, `local_dns` de Firestore. */
+  txt: TxtResolver;
   orchestrator: InternalClient;
   pipeline: InternalClient;
   connector: InternalClient;
@@ -28,13 +33,17 @@ export function services(): Services {
       if (!v) throw new Error(`Falta la variable ${name}`);
       return v;
     };
+    const db = createDb(rt);
+    const auth = getAuth(getApps()[0] ?? initializeApp({ projectId: rt.project }));
     holder.__brujula = {
       rt,
-      db: createDb(rt),
+      db,
       lineage: createLineageStore(rt),
       logger: createLogger('console'),
-      auth: getAuth(getApps()[0] ?? initializeApp({ projectId: rt.project })),
+      auth,
       idp: new IdpAdmin(rt.project),
+      accounts: firebaseTenantAccounts(auth),
+      txt: createTxtResolver(rt.isLocal, db),
       orchestrator: new InternalClient(rt, 'orchestrator', url('ORCHESTRATOR_URL')),
       pipeline: new InternalClient(rt, 'pipeline', url('PIPELINE_URL')),
       connector: new InternalClient(rt, 'erp-connector', url('ERP_CONNECTOR_URL')),

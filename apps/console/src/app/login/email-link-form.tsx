@@ -21,11 +21,14 @@ export function EmailLinkForm({ idpTenantId, sendFromServer, lang, t }: { idpTen
     setStage('busy');
     try {
       const cred = await signInWithEmailLink(auth.current, email, window.location.href);
-      const res = await fetch('/api/session', {
+      const open = async (fresh: boolean): Promise<Response> => fetch('/api/session', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ idToken: await cred.user.getIdToken(), idpTenantId }),
+        body: JSON.stringify({ idToken: await cred.user.getIdToken(fresh), idpTenantId }),
       });
+      let res = await open(false);
+      // Entrada por dominio: el rol se acaba de asignar y llega con un token nuevo. Solo un reintento.
+      if (res.status === 409) res = await open(true);
       if (!res.ok) throw new Error('sesión rechazada');
       window.localStorage.removeItem(EMAIL_KEY);
       window.location.assign(((await res.json()) as { home?: string }).home ?? '/consola');
