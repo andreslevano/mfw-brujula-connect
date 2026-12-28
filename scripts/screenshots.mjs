@@ -29,7 +29,7 @@ const WIDTHS = [
 const PUBLIC = { web: '/', web_en: '/en', invitacion: '/invitacion', login: '/login', login_en: '/login?lang=en' };
 const STAFF_PAGES = {
   resumen: '/resumen', clientes: '/clientes', flujos: '/flujos', cuarentena: '/cuarentena', entregas_fallidas: '/entregas-fallidas', modelo: '/modelo', contratos: '/contratos',
-  sistemas: '/sistemas', sistema_nuevo: '/sistemas/nuevo?tipo=odoo-19', conexiones: '/conexiones', seguridad: '/seguridad', tareas: '/tareas', auditoria: '/auditoria', configuracion: '/configuracion', alta: '/alta',
+  sistemas: '/sistemas', sistema_nuevo: '/sistemas/nuevo?tipo=odoo-19', conexiones: '/conexiones', seguridad: '/seguridad', tareas: '/tareas', auditoria: '/auditoria', usuarios: '/usuarios', configuracion: '/configuracion', alta: '/alta',
   no_encontrada: '/clientes/tn_no-existe',
 };
 const CLIENT_TABS = ['', '?tab=erp', '?tab=datos', '?tab=usuarios', '?tab=historial'];

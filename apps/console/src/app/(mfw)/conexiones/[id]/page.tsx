@@ -8,7 +8,8 @@ import {
 } from '@/lib/actions';
 import { destinationOptions, ENTITY_LABEL } from '@/lib/connection-options';
 import { MASTER_ENTITIES as ENTITY_ORDER } from '@brujula/canonical-model';
-import { breakers, getConnection, listFailed, listSystems, listTenants } from '@/lib/data';
+import { breakers, destinationKey, destinationStats, getConnection, listFailed, listSystems, listTenants } from '@/lib/data';
+import { DestinationFigures, DestinationPill } from '@/components/destination-health';
 import { fmtDateTime } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { requireCustomer } from '@/lib/session';
@@ -51,7 +52,7 @@ export default async function Conexion({ params }: { params: { id: string } }) {
   const findings = draft?.validation?.findings ?? [];
   const hidden = { connection: c.id, rev: String(c.rev) };
   const publishedTargets = published?.spec.targets.map((t) => t.target_id) ?? [];
-  const breakerOf = await breakers(publishedTargets);
+  const [breakerOf, stats] = await Promise.all([breakers(publishedTargets), destinationStats(session.customerId)]);
   const now = new Date().toISOString();
   const simEntities = ENTITY_ORDER.filter((e) => base?.spec.targets.some((t) => t.objects.some((o) => o.entity === e)));
 
@@ -152,26 +153,19 @@ export default async function Conexion({ params }: { params: { id: string } }) {
                 {published.spec.targets.map((t) => {
                   const enabled = targets[t.target_id]?.enabled ?? true;
                   const name = systems.find((s) => s.id === t.system_id)?.name ?? t.target_id;
+                  const health = {
+                    stats: stats.get(destinationKey(c.tenant_id, t.target_id)),
+                    waitingUntil: (breakerOf[t.target_id]?.open_until ?? '') > now ? breakerOf[t.target_id]?.open_until ?? null : null,
+                    failed: failed.filter((f) => f.target_id === t.target_id && f.tenant_id === c.tenant_id).length,
+                    enabled,
+                  };
                   return (
                     <li key={t.target_id} className="grid gap-2">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold">{name}</span>
-                        <Pill tone={enabled ? 'success' : 'neutral'}>{enabled ? 'Activo' : 'En pausa'}</Pill>
-                        {(breakerOf[t.target_id]?.open_until ?? '') > now && <Pill tone="danger">Falla: en espera</Pill>}
+                        <DestinationPill {...health} />
                       </span>
-                      {(breakerOf[t.target_id]?.open_until ?? '') > now && (
-                        <p className="text-secondary text-text-muted">
-                          Ha fallado 5 veces seguidas. Lo suyo espera en aparcados hasta las {fmtDateTime(breakerOf[t.target_id]?.open_until ?? null)}.
-                        </p>
-                      )}
-                      {(() => {
-                        const n = failed.filter((f) => f.target_id === t.target_id && f.tenant_id === c.tenant_id).length;
-                        return n > 0 ? (
-                          <p className="text-secondary">
-                            <Link className="text-link underline" href="/entregas-fallidas"><span className="tabular-nums">{n}</span> {n === 1 ? 'entrega fallida' : 'entregas fallidas'} por revisar</Link>
-                          </p>
-                        ) : null;
-                      })()}
+                      <DestinationFigures {...health} window />
                       {operate && (
                         <ActionForm
                           action={setTargetEnabledAction}
