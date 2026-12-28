@@ -24,11 +24,11 @@ const url = (hint: string): FieldSpec => ({ name: 'url', label: 'URL', hint, typ
 export const SYSTEM_FORMS: Readonly<Record<string, SystemForm>> = {
   'odoo-19': {
     config: [
-      url('La dirección de tu Odoo, con https. Por ejemplo, https://miempresa.odoo.com'),
-      { name: 'service_user', label: 'Usuario de servicio', hint: 'El usuario de Odoo que usará Brújula. Mejor uno dedicado, con permiso de lectura.' },
+      url('La dirección de tu Odoo 19, con https, que sirva una sola base de datos. Por ejemplo, https://erp.miempresa.com. El módulo de Brújula necesita Odoo.sh o una instalación propia: en Odoo Online no se puede instalar.'),
+      { name: 'service_user', label: 'Usuario de servicio', hint: 'El login de un usuario interno solo para Brújula, sin permisos de administrador. Necesita lectura en productos, contactos, listas de materiales y almacenes, y escritura en productos si recibe resultados (Brújula solo escribe campos x_brujula_*).' },
     ],
     credential: [{ name: 'api_key', label: 'Clave de API', type: 'password', hint: 'En Odoo: Preferencias del usuario de servicio → Seguridad de la cuenta → Nueva clave de API.' }],
-    howTo: 'Crea la clave de API con el usuario de servicio. Brújula solo la usa para leer, y para escribir en campos x_brujula_*.',
+    howTo: 'Crea la clave de API con el usuario de servicio: Odoo sabe por la clave quién llama. Para que Brújula la rote sola, activa en Odoo el parámetro del sistema base.enable_programmatic_api_keys.',
   },
   avocat: {
     config: [url('La URL base de la API de Avocat que te dio el fabricante.')],
