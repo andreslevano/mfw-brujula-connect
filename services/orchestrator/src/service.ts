@@ -168,6 +168,8 @@ export class Orchestrator implements WorkflowSteps {
           baja_completed_at: null,
           sessions_revoked_at: null,
           erp_disabled_at: null,
+          routing: null,
+          routing_check: null,
         });
       } else {
         tx.update(ref, { ...base, baja_started_at: null, baja_completed_at: null, sessions_revoked_at: null, erp_disabled_at: null });

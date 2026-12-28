@@ -47,7 +47,7 @@ beforeAll(async () => {
   await p.db.tenant(B).set({
     customer_id: OTHER, name: 'Ajeno Uno', tax_id: 'B00000000', country: 'ES', admin_email: null, odoo_mfw_partner_id: 900_001,
     idp_tenant_id: null, status: 'activo', contracted: ['norte'], created_at: now, updated_at: now,
-    baja_started_at: null, baja_completed_at: null, sessions_revoked_at: null, erp_disabled_at: null,
+    baja_started_at: null, baja_completed_at: null, sessions_revoked_at: null, erp_disabled_at: null, routing: null, routing_check: null,
   });
 });
 afterAll(() => p?.stop());

@@ -11,8 +11,8 @@ import { QuarantineList } from '@/components/quarantine-list';
 import { Card, Code, Empty, Facts, Field, inputClass, PageHead, Pill, Table } from '@/components/ui';
 import { ActionForm } from '@/components/ui/action-form';
 import { ProvisionPill, TenantPill } from '@/components/ui/status';
-import { retryProvision, rotateErp, runInitialLoad, testErp } from '@/lib/actions';
-import { getErpConnection, getTenant, listUsers, openQuarantine, type TenantRow } from '@/lib/data';
+import { checkParityAction, retryProvision, rotateErp, runInitialLoad, setRoutingAction, testErp, v1TemplateAction } from '@/lib/actions';
+import { getErpConnection, getTenant, listConfiguredConnections, listUsers, openQuarantine, type TenantRow } from '@/lib/data';
 import { fmtDateTime, fmtNumber, maskEmail } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { services } from '@/lib/server';
@@ -118,7 +118,67 @@ async function Erp({ tenant, session }: { tenant: TenantRow; session: CustomerSe
           </div>
         </Card>
       )}
+      {erp.status !== 'revocado' && <Routing tenant={tenant} session={session} />}
     </div>
+  );
+}
+
+/**
+ * Ruta de los datos del cliente final (plan, PR 8): la de la v1, a todo lo contratado con el contrato entero, o una
+ * conexión publicada. Para pasar a la conexión hay que comprobar antes que entrega lo mismo que la v1.
+ */
+async function Routing({ tenant, session }: { tenant: TenantRow; session: CustomerSession }) {
+  const connections = (await listConfiguredConnections(session.customerId)).filter((c) => c.tenant_id === tenant.id);
+  const using = tenant.routing ? connections.find((c) => c.id === tenant.routing?.connection_id) : undefined;
+  const check = tenant.routing_check;
+  const edit = can(session.role, 'conexiones.editar');
+  const publish = can(session.role, 'conexiones.publicar');
+  return (
+    <Card title="Ruta de los datos" className="lg:col-span-2">
+      <Facts items={[
+        ['Ahora', tenant.routing ? <>Por la conexión <Link className="text-link underline" href={`/conexiones/${tenant.routing.connection_id}`}>{using?.name ?? tenant.routing.connection_id}</Link> desde el {fmtDateTime(tenant.routing.since)}</> : 'Ruta de la v1: a todo lo contratado, con el contrato entero'],
+        ['Última comprobación', check ? <>{check.ok ? <Pill tone="success">Igual que la v1</Pill> : <Pill tone="danger">Con diferencias</Pill>} <span className="text-secondary text-text-muted">versión {check.version} · <span className="tabular-nums">{fmtNumber(check.records)}</span> registros · {fmtDateTime(check.checked_at)}</span></> : 'Ninguna'],
+      ]} />
+      <p className="my-3 text-secondary text-text-muted">
+        Con una conexión, sus datos maestros y la carga inicial se entregan según ella (destinos, campos, filtros y mapping). Los resultados que vuelven al ERP no cambian. Puedes volver a la v1 en cualquier momento.
+      </p>
+      {connections.length === 0 ? (
+        edit && <ActionForm action={v1TemplateAction} label="Preparar la conexión equivalente" variant="primary" hidden={{ tenant: tenant.id }} />
+      ) : (
+        <ul className="grid gap-3">
+          {connections.map((c) => {
+            const ready = c.status === 'publicada' && check?.ok === true && check.connection_id === c.id && check.version === c.published_version;
+            const active = tenant.routing?.connection_id === c.id;
+            return (
+              <li key={c.id} className="grid gap-2 border-t border-border pt-3">
+                <span className="flex flex-wrap items-center gap-2">
+                  <Link className="font-semibold text-link underline" href={`/conexiones/${c.id}`}>{c.name}</Link>
+                  <span className="text-secondary text-text-muted">{c.published_version ? `versión ${c.published_version} publicada` : 'sin publicar'}</span>
+                  {active && <Pill tone="success">En uso</Pill>}
+                </span>
+                <span className="flex flex-wrap items-start gap-3">
+                  {edit && <ActionForm action={checkParityAction} label="Comprobar paridad" hidden={{ tenant: tenant.id, connection: c.id }} disabled={!c.published_version} />}
+                  {publish && (
+                    // Un solo formulario que cambia de sentido: así su mensaje sigue a la vista después de cambiar.
+                    <ActionForm
+                      action={setRoutingAction}
+                      label={active ? 'Volver a la v1' : 'Usar esta conexión'}
+                      variant={active ? 'secondary' : 'primary'}
+                      hidden={{ tenant: tenant.id, connection: active ? '' : c.id }}
+                      disabled={!active && !ready}
+                      confirm={active
+                        ? { title: 'Volver a la ruta de la v1', body: 'Lo que llegue desde ahora irá a todo lo contratado, con el contrato entero, como antes.' }
+                        : { title: `Usar ${c.name}`, body: 'Lo que llegue desde ahora de este cliente final se entregará según la conexión. Puedes volver a la v1 en cualquier momento.' }}
+                    />
+                  )}
+                </span>
+              </li>
+            );
+          })}
+          {edit && <li className="border-t border-border pt-3"><ActionForm action={v1TemplateAction} label="Preparar otra conexión equivalente" hidden={{ tenant: tenant.id }} /></li>}
+        </ul>
+      )}
+    </Card>
   );
 }
 

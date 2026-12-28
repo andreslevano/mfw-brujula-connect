@@ -52,6 +52,18 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConfigService
     return config.issueWebhookSecret(id, z.object({ actor }).parse(req.body).actor);
   });
 
+  // Paridad con la v1 (plan, PR 8): la conexión equivalente y la ruta de cada cliente final.
+  const tenantParam = z.object({ tenantId: tenantIdSchema });
+  app.post('/internal/config/tenants/:tenantId/v1-template', async (req) => {
+    const { tenantId } = tenantParam.parse(req.params);
+    return config.v1Template(tenantId, z.object({ actor }).parse(req.body).actor);
+  });
+  app.post('/internal/config/tenants/:tenantId/routing', async (req) => {
+    const { tenantId } = tenantParam.parse(req.params);
+    const b = z.object({ actor, connection_id: connectionIdSchema.nullable() }).parse(req.body);
+    return config.setRouting(tenantId, b.connection_id, b.actor);
+  });
+
   app.post('/internal/config/connections', async (req) => {
     const b = z.object({ actor, tenant_id: tenantIdSchema.nullable().default(null), name: z.string().min(1).max(120), source_system_id: systemIdSchema }).parse(req.body);
     if (b.tenant_id) await activeTenant(db, b.tenant_id);

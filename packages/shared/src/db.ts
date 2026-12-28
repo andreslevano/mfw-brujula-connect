@@ -46,6 +46,24 @@ export const tenantSchema = z.object({
   baja_completed_at: isoOrNull.default(null),
   sessions_revoked_at: isoOrNull.default(null),
   erp_disabled_at: isoOrNull.default(null),
+  /**
+   * Por dónde van sus datos (plan, PR 8). `null`: la ruta de la v1, a todo lo contratado con el contrato entero. Con una
+   * conexión, lo que lee la conexión ERP de la v1 se entrega según esa conexión publicada (flujos B y E).
+   */
+  routing: z.object({ connection_id: z.string(), since: iso, by: z.string() }).nullable().default(null),
+  /** Última comprobación de paridad entre la v1 y una conexión publicada. La escribe el pipeline, que la calcula. */
+  routing_check: z
+    .object({
+      connection_id: z.string(),
+      version: z.number().int().positive(),
+      ok: z.boolean(),
+      records: z.number().int().nonnegative(),
+      differences: z.number().int().nonnegative(),
+      checked_at: iso,
+      by: z.string(),
+    })
+    .nullable()
+    .default(null),
 });
 export type Tenant = z.infer<typeof tenantSchema>;
 
