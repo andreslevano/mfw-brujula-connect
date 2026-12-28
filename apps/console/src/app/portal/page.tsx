@@ -44,11 +44,11 @@ export default async function Portal() {
           ) : (
             <ActionForm action={portalRegisterErp} label="Conectar" variant="primary">
               {erp && <p className="text-text-muted">Revocaste el acceso. Para volver a conectar, crea una clave nueva en Odoo.</p>}
-              <Field id="odoo_url" label="URL de tu Odoo"><input id="odoo_url" name="odoo_url" type="url" required placeholder="https://tuempresa.odoo.com" className={inputClass} /></Field>
-              <Field id="service_user" label="Usuario de servicio" hint="Un usuario solo para Brújula, con permiso de lectura en productos, proveedores, almacenes y listas de materiales.">
+              <Field id="odoo_url" label="URL de tu Odoo" hint="La dirección de tu Odoo 19, con https, que sirva una sola base de datos. Por ejemplo, https://erp.tuempresa.com. El módulo de Brújula necesita Odoo.sh o una instalación propia: en Odoo Online no se puede instalar."><input id="odoo_url" name="odoo_url" type="url" required placeholder="https://erp.tuempresa.com" aria-describedby="odoo_url-hint" className={inputClass} /></Field>
+              <Field id="service_user" label="Usuario de servicio" hint="El login de un usuario interno solo para Brújula, sin permisos de administrador. Necesita lectura en productos, contactos, listas de materiales y almacenes, y escritura en productos si recibe resultados (Brújula solo escribe campos x_brujula_*).">
                 <input id="service_user" name="service_user" required aria-describedby="service_user-hint" className={inputClass} />
               </Field>
-              {keyInput('api_key', true, 'Se guarda cifrada y no se vuelve a mostrar.')}
+              {keyInput('api_key', true, 'Genérala con el usuario de servicio: sus Preferencias → Seguridad de la cuenta → Nueva clave de API. Se guarda cifrada y no se vuelve a mostrar.')}
             </ActionForm>
           )}
         </Card>
