@@ -1,4 +1,5 @@
-import { tenantIdSchema, PRODUCT_LABEL } from '@brujula/shared/domain';
+import { isApiProduct, tenantIdSchema, PRODUCT_LABEL } from '@brujula/shared/domain';
+import { DestinationFigures, DestinationPill, type DestinationHealthInput } from '@/components/destination-health';
 import clsx from 'clsx';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -12,7 +13,7 @@ import { Card, Code, Empty, Facts, Field, inputClass, PageHead, Pill, Table } fr
 import { ActionForm } from '@/components/ui/action-form';
 import { ProvisionPill, TenantPill } from '@/components/ui/status';
 import { checkParityAction, retryProvision, rotateErp, runInitialLoad, setRoutingAction, testErp, v1TemplateAction } from '@/lib/actions';
-import { getErpConnection, getTenant, listConfiguredConnections, listUsers, openQuarantine, type TenantRow } from '@/lib/data';
+import { breakers, destinationKey, destinationStats, getErpConnection, getTenant, listConfiguredConnections, listFailed, listUsers, openQuarantine, type TenantRow } from '@/lib/data';
 import { fmtDateTime, fmtNumber, maskEmail } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { services } from '@/lib/server';
@@ -56,7 +57,15 @@ async function Panel({ tab, tenant, session }: { tab: Tab; tenant: TenantRow; se
   return <Provision tenant={tenant} session={session} />;
 }
 
-function Provision({ tenant, session }: { tenant: TenantRow; session: CustomerSession }) {
+async function Provision({ tenant, session }: { tenant: TenantRow; session: CustomerSession }) {
+  const [stats, failed, breakerOf] = await Promise.all([destinationStats(session.customerId), listFailed(session.customerId), breakers(['avocat', 'norte'])]);
+  const now = new Date().toISOString();
+  const health = (product: string): DestinationHealthInput => ({
+    stats: stats.get(destinationKey(tenant.id, product)),
+    waitingUntil: (breakerOf[product]?.open_until ?? '') > now ? breakerOf[product]?.open_until ?? null : null,
+    failed: failed.filter((f) => f.target_id === product && f.tenant_id === tenant.id).length,
+    enabled: true,
+  });
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <Card title="Productos contratados">
@@ -68,6 +77,12 @@ function Provision({ tenant, session }: { tenant: TenantRow; session: CustomerSe
           columns={[
             { head: 'Producto', cell: (p) => <strong>{PRODUCT_LABEL[p.product]}</strong> },
             { head: 'Estado', cell: (p) => <><ProvisionPill state={p.state} />{p.last_error && p.state !== 'activo' && <p className="mt-1 text-secondary text-danger-text">{p.last_error}</p>}</> },
+            {
+              head: 'Entregas (24 h)',
+              cell: (p) => (isApiProduct(p.product) && p.state === 'activo'
+                ? <div className="grid gap-1"><DestinationPill {...health(p.product)} /><DestinationFigures {...health(p.product)} /></div>
+                : <span className="text-text-muted">{isApiProduct(p.product) ? '—' : 'Sin datos: tarea manual'}</span>),
+            },
             { head: 'ID en el producto', cell: (p) => (p.product_tenant_id ? <Code>{p.product_tenant_id}</Code> : '—') },
             { head: 'Intentos', num: true, cell: (p) => fmtNumber(p.attempts) },
             { head: 'Actualizado', cell: (p) => fmtDateTime(p.updated_at) },

@@ -1,6 +1,6 @@
 import type { Db } from './db.js';
 import { customerIdSchema, MFW_CUSTOMER_ID, tenantIdSchema } from './domain.js';
-import type { DeliveryStats, LineageInput, LineageQuery, LineageRow, LineageStore } from './lineage.js';
+import type { DeliveryStats, DestinationStats, LineageInput, LineageQuery, LineageRow, LineageStore } from './lineage.js';
 
 /**
  * Registro cliente final → cliente (ADR 0026). El cliente de un cliente final no cambia nunca, así que lo que se
@@ -77,6 +77,9 @@ class CustomerLineage implements LineageStore {
   }
   stats(since: string, customerId?: string): Promise<DeliveryStats> {
     return this.inner.stats(since, customerId);
+  }
+  destinations(since: string, customerId: string): Promise<DestinationStats[]> {
+    return this.inner.destinations(since, customerId);
   }
 }
 

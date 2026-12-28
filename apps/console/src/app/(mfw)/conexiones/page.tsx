@@ -7,7 +7,8 @@ import { Card, Field, inputClass, Kpis, PageHead, Pill, Section, Table } from '@
 import { ActionForm } from '@/components/ui/action-form';
 import { createConnectionAction } from '@/lib/actions';
 import { ErpPill, ProvisionPill } from '@/components/ui/status';
-import { listConfiguredConnections, listConnections, listSystems, type ConnectionRow } from '@/lib/data';
+import { breakers, destinationKey, destinationStats, listConfiguredConnections, listConnections, listDestinationRows, listFailed, listSystems, type ConnectionRow } from '@/lib/data';
+import { DestinationFigures, DestinationPill, type DestinationHealthInput } from '@/components/destination-health';
 import { can } from '@/lib/permissions';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
 import { requireCustomer } from '@/lib/session';
@@ -24,7 +25,18 @@ const hasProblem = (c: ConnectionRow): boolean => c.erp?.status === 'error' || c
 export default async function Conexiones() {
   const session = await requireCustomer();
   const { customerId } = session;
-  const [rows, configured, systems] = await Promise.all([listConnections(customerId), listConfiguredConnections(customerId), listSystems(customerId)]);
+  const [rows, configured, systems, destinationRows, stats, failed] = await Promise.all([
+    listConnections(customerId), listConfiguredConnections(customerId), listSystems(customerId),
+    listDestinationRows(customerId), destinationStats(customerId), listFailed(customerId),
+  ]);
+  const breakerOf = await breakers([...new Set(destinationRows.map((d) => d.target))]);
+  const now = new Date().toISOString();
+  const health = (d: (typeof destinationRows)[number]): DestinationHealthInput => ({
+    stats: stats.get(destinationKey(d.tenantId, d.target)),
+    waitingUntil: (breakerOf[d.target]?.open_until ?? '') > now ? breakerOf[d.target]?.open_until ?? null : null,
+    failed: failed.filter((f) => f.target_id === d.target && f.tenant_id === d.tenantId).length,
+    enabled: d.enabled,
+  });
   const sources = systems.filter((s) => s.status === 'activo' && isSource(s.type as ConnectorTypeId));
   const edit = can(session.role, 'conexiones.editar');
   const destinations = rows.reduce((n, c) => n + c.tenant.provisioning.filter((p) => p.state === 'activo').length, 0);
@@ -33,6 +45,20 @@ export default async function Conexiones() {
   return (
     <>
       <PageHead title="Conexiones" intro="De qué origen lee cada conexión, a qué destinos entrega y en qué estado está cada uno." />
+      <Section title="Estado por destino" note="Cada destino que recibe datos, con lo que ha pasado en las últimas 24 horas. Un destino en espera ha fallado 5 veces seguidas: lo suyo se guarda y se reintenta solo.">
+        <Table
+          caption="Estado por destino"
+          rows={destinationRows}
+          rowKey={(d) => d.key}
+          empty="Ningún destino recibe datos todavía. Aparecen al publicar una conexión o al activar Avocat o Norte en un cliente final."
+          columns={[
+            { head: 'Destino', cell: (d) => <strong>{d.destination}</strong> },
+            { head: 'De', cell: (d) => <span className="grid"><Link className="text-link underline" href={d.href}>{d.owner}</Link><span className="text-secondary text-text-muted">{d.via === 'v1' ? 'Cliente final, ruta de la v1' : 'Conexión configurada'}</span></span> },
+            { head: 'Estado', cell: (d) => <DestinationPill {...health(d)} /> },
+            { head: 'Últimas 24 h', cell: (d) => <DestinationFigures {...health(d)} /> },
+          ]}
+        />
+      </Section>
       <Section title="Conexiones configuradas" note="Lo que se publica aquí decide qué envía cada origen configurado, a qué destinos y con qué campos y filtros.">
         <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
           <Table

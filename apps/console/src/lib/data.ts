@@ -4,8 +4,8 @@ import {
 } from '@brujula/config';
 import { RULES, type RuleId } from '@brujula/canonical-model';
 import { sha256Hex } from '@brujula/shared';
-import type { Breaker, ErpConnection, FailedMessage, InitialLoad, LineageRow, Mapping, Parked, Provisioning, Quarantine, Task, Tenant } from '@brujula/shared';
-import { PRODUCTS, type Product } from '@brujula/shared/domain';
+import type { Breaker, DestinationStats, ErpConnection, FailedMessage, InitialLoad, LineageRow, Mapping, Parked, Provisioning, Quarantine, Task, Tenant } from '@brujula/shared';
+import { API_PRODUCTS, PRODUCT_LABEL, PRODUCTS, type Product } from '@brujula/shared/domain';
 import { cache } from 'react';
 import { services } from './server';
 
@@ -96,6 +96,16 @@ export async function listFailed(customerId: string, status: FailedMessage['stat
   const snap = await q.limit(500).get();
   return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.last_failed_at.localeCompare(a.last_failed_at));
 }
+
+/** Clave del estado por destino: cliente final (vacío si el origen es del propio cliente) y destino. */
+export const destinationKey = (tenantId: string | null, target: string): string => `${tenantId ?? ''}|${target}`;
+
+/** Entregas de las últimas 24 horas por cliente final y destino (estado por destino, plan PR 9). */
+export const destinationStats = cache(async (customerId: string): Promise<Map<string, DestinationStats>> => {
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const rows = await services().lineage.destinations(since, customerId);
+  return new Map(rows.map((r) => [destinationKey(r.tenant_id, r.target), r]));
+});
 
 /** Estado del disyuntor de cada destino: abierto mientras `open_until` esté en el futuro. */
 export async function breakers(targets: readonly string[]): Promise<Record<string, Breaker | null>> {
@@ -211,4 +221,48 @@ export async function getConnection(customerId: string, id: string): Promise<Con
     versions: versions.docs.map((d) => versionSchema.parse(d.data())).sort((a, b) => b.n - a.n),
     targets: Object.fromEntries(targets.docs.map((d) => [d.id, targetStateSchema.parse(d.data())])),
   };
+}
+
+/** Una fila del estado por destino: un destino de una conexión publicada o de la v1 de un cliente final. */
+export interface DestinationRow {
+  key: string;
+  /** Conexión o cliente final, y adónde lleva su enlace. */
+  owner: string;
+  href: string;
+  via: 'conexion' | 'v1';
+  destination: string;
+  target: string;
+  tenantId: string | null;
+  enabled: boolean;
+}
+
+/**
+ * Destinos que entregan del cliente (plan, PR 9): los de cada conexión publicada y, para la v1, Avocat y Norte de
+ * cada cliente final que los tiene activos. Sur, WM Suite y Manglai no entregan datos: son tareas manuales.
+ */
+export async function listDestinationRows(customerId: string): Promise<DestinationRow[]> {
+  const [configured, systems, tenants] = await Promise.all([listConfiguredConnections(customerId), listSystems(customerId), listTenants(customerId)]);
+  const names = new Map(systems.map((s) => [s.id, s.name]));
+  const rows: DestinationRow[] = [];
+  for (const c of configured.filter((x) => x.status === 'publicada')) {
+    const detail = await getConnection(customerId, c.id);
+    const spec = detail?.versions.find((v) => v.n === c.published_version)?.spec;
+    for (const t of spec?.targets ?? []) {
+      rows.push({
+        key: `${c.id}|${t.target_id}`, owner: c.name, href: `/conexiones/${c.id}`, via: 'conexion',
+        destination: names.get(t.system_id) ?? t.target_id, target: t.target_id, tenantId: c.tenant_id,
+        enabled: detail?.targets[t.target_id]?.enabled ?? true,
+      });
+    }
+  }
+  for (const t of tenants) {
+    for (const p of t.provisioning) {
+      if (!(API_PRODUCTS as readonly string[]).includes(p.product) || p.state !== 'activo' || t.routing) continue;
+      rows.push({
+        key: `${t.id}|${p.product}`, owner: t.name, href: `/clientes/${t.id}`, via: 'v1',
+        destination: PRODUCT_LABEL[p.product], target: p.product, tenantId: t.id, enabled: true,
+      });
+    }
+  }
+  return rows;
 }

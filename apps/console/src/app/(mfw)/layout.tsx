@@ -28,7 +28,7 @@ export default async function MfwLayout({ children }: { children: ReactNode }) {
     { label: 'Datos', items: [{ href: '/modelo', label: 'Modelo canónico' }, { href: '/contratos', label: 'Contratos de datos' }] },
     {
       label: 'Control',
-      items: [{ href: '/seguridad', label: 'Seguridad' }, { href: '/auditoria', label: 'Auditoría' }, { href: '/configuracion', label: 'Configuración' }],
+      items: [{ href: '/seguridad', label: 'Seguridad' }, { href: '/auditoria', label: 'Auditoría' }, { href: '/usuarios', label: 'Usuarios' }, { href: '/configuracion', label: 'Configuración' }],
     },
   ];
   return <Shell session={session} groups={groups} local={services().rt.isLocal}>{children}</Shell>;
