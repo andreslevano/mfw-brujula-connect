@@ -78,9 +78,9 @@ resource "google_project_iam_member" "roles" {
 # cambiar (claims, revocar, desactivar), borrar y abrir la sesión (cookie). Tenants: crear, leer y listar, para el alta
 # de clientes. Sin borrar tenants, sin configuración del proyecto y sin IAM. El enlace de acceso usa la API key pública.
 resource "google_project_iam_custom_role" "console_identity" {
-  project     = var.project
-  role_id     = "brujulaConsoleIdentity"
-  title       = "Brújula: cuentas desde la consola"
+  project = var.project
+  role_id = "brujulaConsoleIdentity"
+  title   = "Brújula: cuentas desde la consola"
   permissions = [
     "firebaseauth.users.create",
     "firebaseauth.users.createSession",
