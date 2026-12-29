@@ -81,6 +81,7 @@ await shoot(platform.page, 'plataforma', '/plataforma');
 await shoot(platform.page, 'plataforma_conexiones', '/plataforma/conexiones');
 await shoot(platform.page, 'plataforma_salud', '/plataforma/salud');
 await shoot(platform.page, 'plataforma_accesos', '/plataforma/accesos');
+await shoot(platform.page, 'plataforma_equipo', '/plataforma/equipo');
 
 const staff = await session(/^Administrador · MobilityForWork/);
 for (const [name, path] of Object.entries(STAFF_PAGES)) await shoot(staff.page, name, path);

@@ -2,6 +2,22 @@
 
 14 dic 2026. La v1 funciona de punta a punta en local. Quedan dos hitos parciales: **H0** (la CI no se ha ejecutado en GitHub) y **H8** (el módulo no se ha instalado en un Odoo 19). No se ha desplegado nada ni se ha tocado ningún proyecto real.
 
+## Al día: plataforma multicliente (29 dic 2026)
+
+Lo de abajo es el informe de la v1 en local (14 dic). Desde entonces, Brújula está desplegada en `brujula-mfw` y es una plataforma multicliente de autoservicio ([diseño](diseno/PLATAFORMA-MULTICLIENTE.md)). El detalle de cada PR está en [PROGRESS.md](PROGRESS.md); cómo desplegar y operar, en [OPERACION.md](OPERACION.md).
+
+- **Clientes y acceso:** cada cliente tiene su tenant de Identity Platform y sus roles (administrador, operador y auditor). Entra por invitación o por un dominio verificado por TXT.
+- **Configuración por el cliente:** el cliente da de alta sus sistemas y guarda sus credenciales en Secret Manager. También crea conexiones con destinos, objetos, campos y filtros, que valida, simula y publica con versiones y vuelta atrás. La IA solo propone mappings.
+- **Operación:** estado por destino en las últimas 24 horas y entregas fallidas con reintento. Las alertas van a Cloud Monitoring.
+- **Clientes finales de la v1:** pueden pasar a una conexión tras una comprobación de paridad, y también volver.
+- **Plataforma:** propietario y soporte, este en solo lectura. Ven clientes, conexiones y salud de todos, más los accesos y el equipo. Cada vista deja su evento en `audit.access_events`.
+- **Historial:** cada sistema y cada conexión enseña su historial de cambios. Auditoría reúne los de todo el cliente, sacados de `audit.config_changes`, con el antes y el después de cada campo.
+
+Sigue pendiente:
+- acotar el rol IAM de la consola;
+- instalar el módulo en un Odoo 19 real (H8);
+- actualizar Next.js (punto 3).
+
 ## Lo que tienes que decidir o saber
 
 1. **Probar el módulo Odoo.** Solo está verificada su firma contra `ingress`. Antes de usarlo, instálalo en un Odoo 19 de pruebas y pasa sus tests (comando en el apartado H8).

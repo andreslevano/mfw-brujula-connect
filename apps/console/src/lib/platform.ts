@@ -1,5 +1,6 @@
 import { connectionSchema, systemSchema, typeMeta, versionSchema, type ConnectorTypeId } from '@brujula/config';
 import { erpConnectionSchema, type AccessEvent } from '@brujula/shared';
+import { listPlatformTeam, type TeamMember } from './platform-team';
 import { services } from './server';
 import { authorize, type Session } from './session';
 
@@ -8,7 +9,7 @@ import { authorize, type Session } from './session';
  * credenciales, payloads ni valores de cuarentena. Cada lectura deja antes su evento en `audit.access_events`: si no
  * se puede registrar, no se enseña nada.
  */
-export type PlatformView = 'plataforma.clientes' | 'plataforma.conexiones' | 'plataforma.salud' | 'plataforma.accesos';
+export type PlatformView = 'plataforma.clientes' | 'plataforma.conexiones' | 'plataforma.salud' | 'plataforma.accesos' | 'plataforma.equipo';
 
 async function audited<T>(view: PlatformView, input: { customerId?: string | null; filters?: Record<string, string | undefined> }, load: () => Promise<T[]>): Promise<{ session: Session; rows: T[] }> {
   const session = await authorize('plataforma.ver');
@@ -145,4 +146,9 @@ export async function platformHealth(): Promise<CustomerHealth[]> {
 export async function platformAccess(customerId?: string): Promise<AccessEvent[]> {
   const { rows } = await audited('plataforma.accesos', { customerId: customerId ?? null, filters: { cliente: customerId } }, () => services().access.query({ customerId, limit: 300 }));
   return rows;
+}
+
+/** Quién forma el equipo de la plataforma. */
+export async function platformTeam(): Promise<{ session: Session; rows: TeamMember[] }> {
+  return audited('plataforma.equipo', {}, () => listPlatformTeam(services().auth));
 }

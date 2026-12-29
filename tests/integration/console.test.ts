@@ -891,3 +891,79 @@ describe('plataforma global (plan, PR 11)', () => {
     expect((await platform.platformAccess()).length).toBeLessThanOrEqual(before + 2);
   });
 });
+
+describe('historial y equipo de la plataforma (plan, PR 12)', () => {
+  let data: typeof import('../../apps/console/src/lib/data.js');
+  let platform: typeof import('../../apps/console/src/lib/platform.js');
+  const admin = { email: 'test-only-admin@historial.example', role: 'customer_admin', customer_id: MFW_CUSTOMER_ID };
+  const fd = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
+
+  beforeAll(async () => {
+    data = await import('../../apps/console/src/lib/data.js');
+    platform = await import('../../apps/console/src/lib/platform.js');
+  });
+
+  it('el historial de un sistema y de una conexión sale de config_changes, solo del cliente de la sesión', async () => {
+    const s = await p.call('orchestrator', '/internal/config/systems', { actor: admin, type: 'odoo-19', name: 'Odoo historial', config: { url: 'https://odoo.test-only.example', service_user: 'brujula-service' } });
+    expect(s.status).toBe(200);
+    const c = await p.call('orchestrator', '/internal/config/connections', { actor: admin, name: 'Historial', source_system_id: s.body.id });
+    expect(c.status).toBe(200);
+    const sys = await data.configHistory(MFW_CUSTOMER_ID, { objectPrefix: String(s.body.id) });
+    expect(sys.map((r) => `${r.object_type}:${r.action}`)).toEqual(['sistema:crear']);
+    const conn = await data.configHistory(MFW_CUSTOMER_ID, { objectPrefix: String(c.body.id) });
+    expect(conn[0]).toMatchObject({ object_type: 'conexion', action: 'crear', actor: admin.email, version: 1 });
+    // Otro cliente no ve nada de esto, aunque pida el mismo objeto.
+    expect(await data.configHistory('cus_test-only-otro', { objectPrefix: String(s.body.id) })).toEqual([]);
+    // Nunca secretos: solo referencias, tapadas si hiciera falta.
+    expect(JSON.stringify(sys)).not.toContain('test-only-secret');
+  });
+
+  it('soporte ve la plataforma y el equipo, pero no cambia nada', async () => {
+    jar.clear();
+    const uid = await projectUser({ role: 'platform_support' });
+    expect((await openSession(await idToken(uid, null), null)).ok).toBe(true);
+    const team = await platform.platformTeam();
+    expect(team.rows.some((m) => m.role === 'platform_owner')).toBe(true);
+    for (const r of [
+      await actions.addSupportAction(null, fd({ email: 'test-only-nuevo@soporte.example' })),
+      await actions.removeSupportAction(null, fd({ uid })),
+      await actions.createCustomerAction(null, fd({ name: 'Test only soporte' })),
+      await actions.inviteFirstAdmin(null, fd({ customer: MFW_CUSTOMER_ID, email: 'test-only-x@soporte.example' })),
+    ]) expect(r).toMatchObject({ ok: false, message: DENIED });
+  });
+
+  it('el propietario añade y retira soporte; nunca a alguien que ya es cliente ni al propietario', async () => {
+    await loginOwner();
+    const email = 'test-only-soporte@plataforma.example';
+    expect(await actions.addSupportAction(null, fd({ email }))).toMatchObject({ ok: true });
+    const user = await auth().getUserByEmail(email);
+    expect(user.customClaims).toEqual({ role: 'platform_support' });
+    expect(await actions.addSupportAction(null, fd({ email }))).toMatchObject({ ok: true, message: 'Ese email ya era de soporte.' });
+    expect((await platform.platformTeam()).rows.find((m) => m.email === email)?.role).toBe('platform_support');
+
+    const owner = await auth().getUserByEmail(PLATFORM_OWNER);
+    expect(await actions.addSupportAction(null, fd({ email: PLATFORM_OWNER }))).toMatchObject({ ok: false });
+    expect(await actions.removeSupportAction(null, fd({ uid: owner.uid }))).toMatchObject({ ok: false });
+    expect((await auth().getUser(owner.uid)).customClaims).toEqual({ role: 'platform_owner' });
+
+    // Un email que ya entra como cliente: una persona, una identidad.
+    const clientEmail = 'test-only-cliente@soporte.example';
+    expect(await reserveIdentity(p.db, clientEmail, { level: 'cliente', customerId: MFW_CUSTOMER_ID })).toBe('nueva');
+    expect(await actions.addSupportAction(null, fd({ email: clientEmail }))).toMatchObject({ ok: false, message: expect.stringContaining('una persona, una identidad') });
+    await expect(auth().getUserByEmail(clientEmail)).rejects.toThrow();
+
+    expect(await actions.removeSupportAction(null, fd({ uid: user.uid }))).toMatchObject({ ok: true });
+    await expect(auth().getUser(user.uid)).rejects.toThrow();
+    // Libre otra vez: se puede volver a añadir.
+    expect(await actions.addSupportAction(null, fd({ email }))).toMatchObject({ ok: true });
+  });
+
+  it('el equipo es una vista de plataforma: deja su evento y un cliente no la ve', async () => {
+    await loginOwner();
+    await platform.platformTeam();
+    expect((await platform.platformAccess()).some((e) => e.view === 'plataforma.equipo')).toBe(true);
+    await login('customer_admin');
+    await expect(platform.platformTeam()).rejects.toThrow(DENIED);
+    expect(await actions.addSupportAction(null, fd({ email: 'test-only-y@soporte.example' }))).toMatchObject({ ok: false, message: DENIED });
+  });
+});

@@ -8,7 +8,7 @@ import type { Role } from '@brujula/shared/domain';
 export const metadata: Metadata = { title: 'Accesos de la plataforma' };
 
 const VIEW: Record<PlatformView, string> = {
-  'plataforma.clientes': 'Clientes', 'plataforma.conexiones': 'Conexiones', 'plataforma.salud': 'Salud', 'plataforma.accesos': 'Accesos',
+  'plataforma.clientes': 'Clientes', 'plataforma.conexiones': 'Conexiones', 'plataforma.salud': 'Salud', 'plataforma.accesos': 'Accesos', 'plataforma.equipo': 'Equipo',
 };
 
 /** Auditoría de accesos (plan, PR 11): quién de la plataforma miró qué, cuándo y con qué filtros. */

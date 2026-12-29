@@ -16,6 +16,7 @@ export default async function PlatformLayout({ children }: { children: ReactNode
         items: [
           { href: '/plataforma', label: 'Clientes' }, { href: '/plataforma/conexiones', label: 'Conexiones' },
           { href: '/plataforma/salud', label: 'Salud' }, { href: '/plataforma/accesos', label: 'Accesos' },
+          { href: '/plataforma/equipo', label: 'Equipo' },
         ],
       }]}
       local={services().rt.isLocal}
