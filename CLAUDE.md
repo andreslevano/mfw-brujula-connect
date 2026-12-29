@@ -53,6 +53,7 @@ Cada una tiene su ADR en `docs/adr/`.
 | Entrada automática por dominio verificado, solo como `customer_viewer` | 0029 |
 | Catálogo con estados LIVE, PLANNED y WAITING_API; solo LIVE se publica | 0030 |
 | La plataforma no ve credenciales, payloads ni datos sin enmascarar; cada vista se audita | 0031 |
+| La consola usa un papel IAM propio, `brujulaConsoleIdentity`, no los amplios de Identity Platform | 0033 |
 | Primer `platform_owner` por el workflow `bootstrap-plataforma` | 0032 |
 
 ---

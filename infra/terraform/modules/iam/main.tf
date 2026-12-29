@@ -8,6 +8,13 @@ variable "table_id" { type = string }
 variable "config_table_id" { type = string }
 variable "access_table_id" { type = string }
 variable "secret_ids" { type = map(string) }
+# Plan, punto 7: la consola deja los papeles amplios de Identity Platform por `brujulaConsoleIdentity`. Va en dos
+# despliegues: primero el papel propio junto a los amplios (no cambia nada y prueba los nombres de permiso); después,
+# `true`, que quita los amplios. Si algo falla en prd, volver a `false` los devuelve (docs/OPERACION.md).
+variable "console_identity_narrow" {
+  type    = bool
+  default = false
+}
 variable "wif_pool" {
   type    = string
   default = "github"
@@ -26,8 +33,9 @@ locals {
       "erp-connector" = ["roles/datastore.user"]
       # La consola crea y gestiona cuentas dentro del tenant de cada cliente (invitaciones, roles, retirar: ADR 0028).
       # `firebaseauth.admin` no alcanza a los tenants: en prd daba auth/insufficient-permission al aceptar una
-      # invitación. `identityplatform.admin` es el mismo papel que ya usan el orquestador y el bootstrap.
-      console = ["roles/datastore.user", "roles/bigquery.jobUser", "roles/firebaseauth.admin", "roles/identityplatform.admin"]
+      # invitación. Mientras `console_identity_narrow` sea `false`, sigue con `identityplatform.admin`, además del
+      # papel propio `brujulaConsoleIdentity` de abajo.
+      console = concat(["roles/datastore.user", "roles/bigquery.jobUser"], var.console_identity_narrow ? [] : ["roles/firebaseauth.admin", "roles/identityplatform.admin"])
       # Arranque de la plataforma (ADR 0032): tenants y cuentas de Identity Platform, y la migración en Firestore.
       bootstrap = ["roles/datastore.user", "roles/identityplatform.admin"]
       workflows = ["roles/logging.logWriter"]
@@ -64,6 +72,30 @@ resource "google_project_iam_member" "roles" {
   project  = var.project
   role     = each.value.role
   member   = local.member[each.value.who]
+}
+
+# Solo lo que la consola usa (plan, punto 7). Cuentas del nivel de proyecto y de cada tenant: crear, leer y listar,
+# cambiar (claims, revocar, desactivar), borrar y abrir la sesión (cookie). Tenants: crear, leer y listar, para el alta
+# de clientes. Sin borrar tenants, sin configuración del proyecto y sin IAM. El enlace de acceso usa la API key pública.
+resource "google_project_iam_custom_role" "console_identity" {
+  project = var.project
+  role_id = "brujulaConsoleIdentity"
+  title   = "Brújula: cuentas desde la consola"
+  permissions = [
+    "firebaseauth.users.create",
+    "firebaseauth.users.createSession",
+    "firebaseauth.users.delete",
+    "firebaseauth.users.get",
+    "firebaseauth.users.update",
+    "identitytoolkit.tenants.create",
+    "identitytoolkit.tenants.get",
+    "identitytoolkit.tenants.list",
+  ]
+}
+resource "google_project_iam_member" "console_identity" {
+  project = var.project
+  role    = google_project_iam_custom_role.console_identity.id
+  member  = local.member["console"]
 }
 
 resource "google_pubsub_topic_iam_member" "publishers" {
