@@ -39,3 +39,16 @@ Lo que pasa solo, cada hora (job `dominios`):
 **Retirar un dominio** corta al momento el acceso de quienes entraron por él. Quedan en «Sin acceso» en Usuarios hasta que un administrador del cliente les devuelva el acceso, con el rol que elija, o se lo retire del todo.
 
 **Primer despliegue:** crea la métrica `brujula/domain_suspended` y su alerta. Si el apply falla con `Cannot find metric(s)`, es la carrera descrita arriba: se vuelve a lanzar pasados 10 minutos.
+
+## Acotar el rol IAM de la consola (ADR 0033)
+
+Va en dos despliegues.
+
+1. **Primero,** el papel `brujulaConsoleIdentity` junto a los amplios. El plan añade el papel y su asignación, y no cambia nada más.
+2. **Después,** un PR cambia el `default` de `console_identity_narrow` a `true` en `infra/terraform/envs/prd/variables.tf`. El plan quita `firebaseauth.admin` e `identityplatform.admin` a la consola. Tras el apply, espera unos minutos, porque IAM tarda en propagarse, y comprueba en prd:
+   - **entrar** como propietario: abre la sesión y lee la cuenta;
+   - **Plataforma → Equipo:** añadir y retirar a alguien de soporte crea, actualiza y borra una cuenta del nivel de proyecto;
+   - **invitar** a alguien en Usuarios de un cliente y abrir la invitación: crea la cuenta en el tenant y abre la sesión;
+   - **cambiar su rol y retirarlo:** actualiza y revoca en el tenant.
+
+   Si algo da «insufficient-permission», vuelve a poner `false` y despliega. Anota qué llamada falló para añadir su permiso.

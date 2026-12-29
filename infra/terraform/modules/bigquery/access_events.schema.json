@@ -1,0 +1,42 @@
+[
+  {
+    "name": "ts",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "actor_uid",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "actor_email",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "actor_role",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "view",
+    "type": "STRING",
+    "mode": "REQUIRED"
+  },
+  {
+    "name": "customer_id",
+    "type": "STRING",
+    "mode": "NULLABLE"
+  },
+  {
+    "name": "filters",
+    "type": "STRING",
+    "mode": "NULLABLE"
+  },
+  {
+    "name": "results",
+    "type": "INT64",
+    "mode": "NULLABLE"
+  }
+]

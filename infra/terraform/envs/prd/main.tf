@@ -69,15 +69,17 @@ module "network" {
 }
 
 module "iam" {
-  source          = "../../modules/iam"
-  project         = var.project
-  project_number  = local.number
-  topics          = module.pubsub_topics.names
-  bucket          = module.storage.bucket
-  dataset_id      = module.bigquery.dataset_id
-  table_id        = module.bigquery.table_id
-  config_table_id = module.bigquery.config_table_id
-  secret_ids      = module.secrets.ids
+  source                  = "../../modules/iam"
+  project                 = var.project
+  project_number          = local.number
+  topics                  = module.pubsub_topics.names
+  bucket                  = module.storage.bucket
+  dataset_id              = module.bigquery.dataset_id
+  table_id                = module.bigquery.table_id
+  config_table_id         = module.bigquery.config_table_id
+  access_table_id         = module.bigquery.access_table_id
+  console_identity_narrow = var.console_identity_narrow
+  secret_ids              = module.secrets.ids
 }
 
 module "pubsub_topics" {

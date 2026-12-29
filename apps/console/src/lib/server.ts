@@ -1,7 +1,8 @@
 import {
-  createDb, createLineageStore, createLogger, createTxtResolver, firebaseTenantAccounts, IdpAdmin, InternalClient, loadRuntime,
-  type Db, type LineageStore, type Logger, type Runtime, type TenantAccounts, type TxtResolver,
+  createAccessEventStore, createDb, createLineageStore, createLogger, createTxtResolver, firebaseTenantAccounts, IdpAdmin, InternalClient, loadRuntime,
+  type AccessEventStore, type Db, type LineageStore, type Logger, type Runtime, type TenantAccounts, type TxtResolver,
 } from '@brujula/shared';
+import { createConfigAuditStore, type ConfigAuditStore } from '@brujula/config';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
 
@@ -9,6 +10,10 @@ interface Services {
   rt: Runtime;
   db: Db;
   lineage: LineageStore;
+  /** `audit.access_events`: cada vista de plataforma deja su evento. */
+  access: AccessEventStore;
+  /** `audit.config_changes`: la escribe el orquestador; la consola solo la lee. */
+  configAudit: ConfigAuditStore;
   logger: Logger;
   auth: Auth;
   /** Administración de tenants de Identity Platform: solo para la plataforma (alta de clientes). */
@@ -39,6 +44,8 @@ export function services(): Services {
       rt,
       db,
       lineage: createLineageStore(rt),
+      access: createAccessEventStore(rt),
+      configAudit: createConfigAuditStore(rt),
       logger: createLogger('console'),
       auth,
       idp: new IdpAdmin(rt.project),

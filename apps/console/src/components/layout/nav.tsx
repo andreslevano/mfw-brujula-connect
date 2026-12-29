@@ -13,13 +13,16 @@ export interface NavGroup {
 
 export function Nav({ groups }: { groups: NavGroup[] }) {
   const path = usePathname();
+  // La entrada más concreta que coincide: /plataforma/salud marca Salud, no Clientes (/plataforma).
+  const matches = (href: string): boolean => path === href || path.startsWith(`${href}/`);
+  const current = groups.flatMap((g) => g.items).filter((i) => matches(i.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
   return (
     <nav aria-label="Principal" className="relative flex gap-1 overflow-x-auto p-1 lg:flex-col lg:overflow-visible">
       {groups.map((g) => (
         <div key={g.label} className="flex gap-1 lg:flex-col">
           <p className="hidden px-3 pb-1 pt-4 text-secondary text-nav-muted lg:block">{g.label}</p>
           {g.items.map((i) => {
-            const active = path === i.href || path.startsWith(`${i.href}/`);
+            const active = i.href === current;
             return (
               <Link
                 key={i.href}

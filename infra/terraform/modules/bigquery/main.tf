@@ -43,6 +43,24 @@ resource "google_bigquery_table" "config_changes" {
   schema = file("${path.module}/config_changes.schema.json")
 }
 
+# Accesos de la plataforma (diseño §7, plan PR 11): cada vista de plataforma deja su evento. Columnas de
+# `accessEventSchema` (packages/shared/src/access-events.ts); hay un test que las compara. Solo inserción.
+resource "google_bigquery_table" "access_events" {
+  project             = var.project
+  dataset_id          = google_bigquery_dataset.audit.dataset_id
+  table_id            = "access_events"
+  deletion_protection = true
+  encryption_configuration { kms_key_name = var.kms_key_id }
+  clustering = ["customer_id", "actor_uid"]
+  time_partitioning {
+    type          = "DAY"
+    field         = "ts"
+    expiration_ms = 157766400000 # 5 años
+  }
+  schema = file("${path.module}/access_events.schema.json")
+}
+
 output "dataset_id" { value = google_bigquery_dataset.audit.dataset_id }
 output "table_id" { value = google_bigquery_table.lineage.table_id }
 output "config_table_id" { value = google_bigquery_table.config_changes.table_id }
+output "access_table_id" { value = google_bigquery_table.access_events.table_id }

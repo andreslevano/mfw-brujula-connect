@@ -266,3 +266,10 @@ export async function listDestinationRows(customerId: string): Promise<Destinati
   }
   return rows;
 }
+
+/**
+ * Historial de configuración (`audit.config_changes`, plan PR 12): siempre del cliente de la sesión, que la consulta
+ * filtra en BigQuery. Sin secretos: el orquestador solo guarda referencias y tapa lo sensible.
+ */
+export const configHistory = cache(async (customerId: string, q: { objectPrefix?: string; tenantId?: string; limit?: number } = {}) =>
+  services().configAudit.query({ customerId, limit: 100, ...q }));

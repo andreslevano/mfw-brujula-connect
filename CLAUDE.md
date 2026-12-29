@@ -1,12 +1,12 @@
 # Brújula Connect — Referencia para Claude Code
-**Actualizado:** 16 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.4)
+**Actualizado:** 29 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.4)
 
 ---
 
 ## ESTADO ACTUAL
 
 - **Versión:** v1 construida en local, hitos H0 a H8. Detalle en `docs/PROGRESS.md` y `docs/REPORT.md`.
-- **En construcción:** plataforma multicliente (v1.4, `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, plan del §9).
+- **Plataforma multicliente** (v1.4, `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, plan del §9): PR 1 a 12 hechos; queda acotar el rol IAM de la consola. Estado por PR en `docs/PROGRESS.md`; operación en `docs/OPERACION.md`.
 - **Producción:** proyecto `brujula-mfw`, desplegado desde `main` con el workflow `deploy` y aprobación en el entorno `prd`.
 - **URL oficial:** `https://brujula-mfw.web.app`, sin dominios propios por ahora. `connect-brujula` está preparado e inactivo; `hooks-brujula` necesita DNS antes de la primera conexión real de un ERP (`docs/REPORT.md`).
 - **Ramas:** se trabaja en `dev`; `main` solo recibe lo aprobado y es la única que despliega. Remoto en GitHub, público: nada de emails, URLs reales ni secretos en el código, los docs ni los registros.
@@ -53,6 +53,7 @@ Cada una tiene su ADR en `docs/adr/`.
 | Entrada automática por dominio verificado, solo como `customer_viewer` | 0029 |
 | Catálogo con estados LIVE, PLANNED y WAITING_API; solo LIVE se publica | 0030 |
 | La plataforma no ve credenciales, payloads ni datos sin enmascarar; cada vista se audita | 0031 |
+| La consola usa un papel IAM propio, `brujulaConsoleIdentity`, no los amplios de Identity Platform | 0033 |
 | Primer `platform_owner` por el workflow `bootstrap-plataforma` | 0032 |
 
 ---
@@ -81,7 +82,8 @@ Fuente de verdad: el export de Claude Design en `design-system/v1/claude-design/
 ```
 apps/console/src/
   app/(mfw)/             consola de un cliente (exige customer_*, en el tenant de su cliente)
-  app/plataforma/        consola de la plataforma (exige platform_*, token del nivel de proyecto)
+  app/plataforma/        consola de la plataforma (exige platform_*, token del nivel de proyecto): clientes, conexiones,
+                         salud, accesos y equipo; platform_support en solo lectura, cada vista en audit.access_events
   app/portal/            portal del cliente final (exige end_client_admin)
   app/api/acceso/        pide el enlace de acceso; el servidor decide el tenant
   app/api/session/       canje del token por la cookie __session
@@ -153,6 +155,8 @@ customers/{cus}
 identities/{sha256 del email}   dónde tiene cuenta cada email: plataforma, cliente o portal (ADR 0028)
 staff_invitations/{…}           antiguas, sin uso desde el PR 2; las borra el TTL
 ```
+
+BigQuery, dataset `audit`: `lineage`, `config_changes` y `access_events` (cada vista de plataforma deja su evento). Solo inserción.
 
 `firestore.rules` deniega todo acceso desde el navegador.
 

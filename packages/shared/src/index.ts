@@ -23,3 +23,4 @@ export * from './topics.js';
 export * from './catalog.js';
 export * from './customer-lifecycle.js';
 export * from './domains.js';
+export * from './access-events.js';
