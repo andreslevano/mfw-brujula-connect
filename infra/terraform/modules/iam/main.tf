@@ -6,6 +6,7 @@ variable "bucket" { type = string }
 variable "dataset_id" { type = string }
 variable "table_id" { type = string }
 variable "config_table_id" { type = string }
+variable "access_table_id" { type = string }
 variable "secret_ids" { type = map(string) }
 variable "wif_pool" {
   type    = string
@@ -122,6 +123,22 @@ resource "google_bigquery_table_iam_member" "config_read" {
   project    = var.project
   dataset_id = var.dataset_id
   table_id   = var.config_table_id
+  role       = "roles/bigquery.dataViewer"
+  member     = local.member["console"]
+}
+
+# Accesos de la plataforma: los escribe y los lee solo la consola, que es donde están las vistas de plataforma.
+resource "google_bigquery_table_iam_member" "access_append" {
+  project    = var.project
+  dataset_id = var.dataset_id
+  table_id   = var.access_table_id
+  role       = google_project_iam_custom_role.lineage_appender.id
+  member     = local.member["console"]
+}
+resource "google_bigquery_table_iam_member" "access_read" {
+  project    = var.project
+  dataset_id = var.dataset_id
+  table_id   = var.access_table_id
   role       = "roles/bigquery.dataViewer"
   member     = local.member["console"]
 }

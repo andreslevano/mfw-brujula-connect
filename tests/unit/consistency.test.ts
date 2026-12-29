@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { lineageRowSchema, SUBSCRIPTIONS } from '@brujula/shared';
+import { accessEventSchema, lineageRowSchema, SUBSCRIPTIONS } from '@brujula/shared';
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PERMISSIONS, configChangeSchema } from '@brujula/config';
 import { PERMISSIONS, type Permission } from '../../apps/console/src/lib/permissions.js';
@@ -15,6 +15,9 @@ describe('Terraform y código dicen lo mismo', () => {
     for (const c of cols) expect(c.mode === 'NULLABLE', c.name).toBe(lineageRowSchema.shape[c.name as 'ts'].safeParse(null).success);
   });
   it('columnas de config_changes', () => {
+    const access = json('infra/terraform/modules/bigquery/access_events.schema.json') as { name: string; mode: string }[];
+    expect(access.map((c) => c.name)).toEqual(Object.keys(accessEventSchema.shape));
+    for (const c of access) expect(c.mode === 'NULLABLE', c.name).toBe(accessEventSchema.shape[c.name as 'ts'].safeParse(null).success);
     const cols = json('infra/terraform/modules/bigquery/config_changes.schema.json') as { name: string; mode: string }[];
     expect(cols.map((c) => c.name)).toEqual(Object.keys(configChangeSchema.shape));
     for (const c of cols) expect(c.mode === 'NULLABLE', c.name).toBe(configChangeSchema.shape[c.name as 'ts'].safeParse(null).success);

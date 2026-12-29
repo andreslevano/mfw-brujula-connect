@@ -77,6 +77,7 @@ module "iam" {
   dataset_id      = module.bigquery.dataset_id
   table_id        = module.bigquery.table_id
   config_table_id = module.bigquery.config_table_id
+  access_table_id = module.bigquery.access_table_id
   secret_ids      = module.secrets.ids
 }
 

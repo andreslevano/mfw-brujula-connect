@@ -5,6 +5,7 @@ import { ActionForm } from '@/components/ui/action-form';
 import { addDomainAction, createCustomerAction, ensureAccessAction, inviteFirstAdmin, removeDomainAction, setCustomerStatusAction, verifyDomainAction } from '@/lib/actions';
 import { fmtDateTime } from '@/lib/format';
 import { can } from '@/lib/permissions';
+import { recordCustomersView } from '@/lib/platform';
 import { services } from '@/lib/server';
 import { requirePlatform } from '@/lib/session';
 
@@ -27,6 +28,7 @@ export default async function Plataforma() {
     }),
   );
   customers.sort((a, b) => a.name.localeCompare(b.name));
+  await recordCustomersView(customers.length);
   const invite = can(session.role, 'plataforma.invitar_admin');
   const manage = can(session.role, 'plataforma.gestionar_clientes');
   const pending = customers.filter((c) => c.idp_tenant_id && c.status === 'activo' && c.admins === 0);
