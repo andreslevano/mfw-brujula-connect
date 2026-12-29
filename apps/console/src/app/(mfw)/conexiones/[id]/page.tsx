@@ -8,7 +8,8 @@ import {
 } from '@/lib/actions';
 import { destinationOptions, ENTITY_LABEL } from '@/lib/connection-options';
 import { MASTER_ENTITIES as ENTITY_ORDER } from '@brujula/canonical-model';
-import { breakers, destinationKey, destinationStats, getConnection, listFailed, listSystems, listTenants } from '@/lib/data';
+import { breakers, configHistory, destinationKey, destinationStats, getConnection, listFailed, listSystems, listTenants } from '@/lib/data';
+import { ConfigHistory } from '@/components/config-history';
 import { DestinationFigures, DestinationPill } from '@/components/destination-health';
 import { fmtDateTime } from '@/lib/format';
 import { can } from '@/lib/permissions';
@@ -52,7 +53,7 @@ export default async function Conexion({ params }: { params: { id: string } }) {
   const findings = draft?.validation?.findings ?? [];
   const hidden = { connection: c.id, rev: String(c.rev) };
   const publishedTargets = published?.spec.targets.map((t) => t.target_id) ?? [];
-  const [breakerOf, stats] = await Promise.all([breakers(publishedTargets), destinationStats(session.customerId)]);
+  const [breakerOf, stats, changes] = await Promise.all([breakers(publishedTargets), destinationStats(session.customerId), configHistory(session.customerId, { objectPrefix: c.id })]);
   const now = new Date().toISOString();
   const simEntities = ENTITY_ORDER.filter((e) => base?.spec.targets.some((t) => t.objects.some((o) => o.entity === e)));
 
@@ -205,6 +206,12 @@ export default async function Conexion({ params }: { params: { id: string } }) {
             confirm={{ title: 'Volver a la versión anterior', body: 'La versión publicada pasa a ser la anterior. Lo que ya está en camino termina con la versión con la que salió.' }}
           />
         )}
+      </section>
+
+      <section className="mt-6 grid gap-3">
+        <h2 className="text-section-title">Historial de cambios</h2>
+        <p className="text-secondary text-text-muted">Cada cambio de la conexión y de sus destinos, con quién lo hizo. Se guarda cinco años y no se puede modificar.</p>
+        <ConfigHistory rows={changes} role={session.role} caption="Historial de cambios de la conexión" />
       </section>
     </>
   );

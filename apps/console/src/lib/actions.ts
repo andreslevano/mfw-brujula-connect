@@ -10,6 +10,7 @@ import { MASTER_ENTITIES, type MasterEntity } from '@brujula/canonical-model';
 import { CATALOG } from '@brujula/shared/catalog';
 import { z, ZodError } from 'zod';
 import { activeAdmins, changeRole, invitationBlocker, removeMember, restoreMember } from './accounts';
+import { addSupport, removeSupport } from './platform-team';
 import { INVITABLE_ROLES, Invitations, linkFragment } from './invitations';
 import type { Permission } from './permissions';
 import { getConnection, getSystem, ownsTenant } from './data';
@@ -824,5 +825,27 @@ export async function setTargetEnabledAction(_: unknown, form: FormData): Promis
       path: `/internal/config/connections/${id}/targets/${target}`, body: { actor: configActor(s), enabled },
     });
     return { message: enabled ? 'Destino activado.' : 'Destino en pausa: no recibe nada hasta que lo actives.', href: `/conexiones/${id}` };
+  });
+}
+
+/* ── Equipo de la plataforma (plan, PR 12) ──────────────────────────────────────────────────────────────────────── */
+
+/** Da el papel de soporte, de solo lectura, a un email. Entra por /login con su enlace, como el propietario. */
+export async function addSupportAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return runPlatform('plataforma.gestionar_equipo', async (s) => {
+    const email = z.email().max(254).parse(String(form.get('email') ?? '').trim().toLowerCase());
+    const r = await addSupport(services().db, services().auth, email);
+    services().logger.info({ action: 'soporte_anadido', actor: s.uid, result: r }, 'soporte de la plataforma añadido');
+    return { message: r === 'ya_era' ? 'Ese email ya era de soporte.' : 'Añadido al soporte. Ya puede entrar desde la página de acceso con su email.' };
+  });
+}
+
+/** Retira a alguien del soporte: pierde la sesión al momento y su cuenta se borra. */
+export async function removeSupportAction(_: unknown, form: FormData): Promise<ActionResult> {
+  return runPlatform('plataforma.gestionar_equipo', async (s) => {
+    const uid = z.string().min(1).max(128).parse(form.get('uid'));
+    await removeSupport(services().db, services().auth, uid);
+    services().logger.info({ action: 'soporte_retirado', actor: s.uid }, 'soporte de la plataforma retirado');
+    return { message: 'Retirado del soporte. Ha perdido el acceso.' };
   });
 }

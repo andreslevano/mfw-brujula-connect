@@ -7,7 +7,8 @@ import { Card, Code, Facts, Field, inputClass, PageHead } from '@/components/ui'
 import { ActionForm } from '@/components/ui/action-form';
 import { SystemPill } from '@/components/ui/status';
 import { issueWebhookSecretAction, setCredentialAction, testSystemAction } from '@/lib/actions';
-import { getSystem } from '@/lib/data';
+import { configHistory, getSystem } from '@/lib/data';
+import { ConfigHistory } from '@/components/config-history';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { requireCustomer } from '@/lib/session';
@@ -24,6 +25,7 @@ export default async function Sistema({ params }: { params: { id: string } }) {
   const sys = await getSystem(session.customerId, params.id);
   if (!sys) notFound();
   const manage = can(session.role, 'sistemas.gestionar');
+  const changes = await configHistory(session.customerId, { objectPrefix: sys.id });
   const spec = SYSTEM_FORMS[sys.type];
   const entry = CATALOG.find((e) => e.type === sys.type);
   const config = (spec?.config ?? []).map((f) => [f.label, <Code key={f.name}>{String(sys.config[f.name] ?? '')}</Code>] as [string, JSX.Element]);
@@ -87,6 +89,12 @@ export default async function Sistema({ params }: { params: { id: string } }) {
           </Card>
         )}
       </div>
+
+      <section className="mt-6 grid gap-3">
+        <h2 className="text-section-title">Historial de cambios</h2>
+        <p className="text-secondary text-text-muted">Altas, cambios, credenciales, pruebas y firmas, con quién los hizo. Nunca el valor de una credencial.</p>
+        <ConfigHistory rows={changes} role={session.role} caption="Historial de cambios del sistema" />
+      </section>
     </>
   );
 }
