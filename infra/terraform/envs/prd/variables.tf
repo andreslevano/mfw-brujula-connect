@@ -73,5 +73,5 @@ variable "alert_email" {
 variable "console_identity_narrow" {
   description = "Quita a la consola los papeles amplios de Identity Platform y deja solo brujulaConsoleIdentity (plan, punto 7)."
   type        = bool
-  default     = true
+  default     = false
 }
