@@ -1,12 +1,12 @@
 # Brújula Connect — Referencia para Claude Code
-**Actualizado:** 29 dic 2026 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.4)
+**Actualizado:** 2 ene 2027 | **Fuente de verdad:** `docs/definicion/BRUJULA-DEFINICION.md` (v1.4)
 
 ---
 
 ## ESTADO ACTUAL
 
-- **Versión:** v1 construida en local, hitos H0 a H8. Detalle en `docs/PROGRESS.md` y `docs/REPORT.md`.
-- **Plataforma multicliente** (v1.4, `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, plan del §9): PR 1 a 12 hechos; queda acotar el rol IAM de la consola. Estado por PR en `docs/PROGRESS.md`; operación en `docs/OPERACION.md`.
+- **Versión:** v1 (hitos H0 a H8) más la plataforma multicliente, en producción. Detalle en `docs/PROGRESS.md` y `docs/REPORT.md`.
+- **Plataforma multicliente** (v1.4, `docs/diseno/PLATAFORMA-MULTICLIENTE.md`, plan del §9): PR 1 a 12 hechos y desplegados. Punto 7 (rol IAM de la consola): paso 1 en prd; el paso 2 se revirtió porque al papel propio le falta un permiso para las cuentas dentro de un tenant (ADR 0033). Estado por PR en `docs/PROGRESS.md`; operación en `docs/OPERACION.md`.
 - **Producción:** proyecto `brujula-mfw`, desplegado desde `main` con el workflow `deploy` y aprobación en el entorno `prd`.
 - **URL oficial:** `https://brujula-mfw.web.app`, sin dominios propios por ahora. `connect-brujula` está preparado e inactivo; `hooks-brujula` necesita DNS antes de la primera conexión real de un ERP (`docs/REPORT.md`).
 - **Ramas:** se trabaja en `dev`; `main` solo recibe lo aprobado y es la única que despliega. Remoto en GitHub, público: nada de emails, URLs reales ni secretos en el código, los docs ni los registros.
@@ -53,7 +53,7 @@ Cada una tiene su ADR en `docs/adr/`.
 | Entrada automática por dominio verificado, solo como `customer_viewer` | 0029 |
 | Catálogo con estados LIVE, PLANNED y WAITING_API; solo LIVE se publica | 0030 |
 | La plataforma no ve credenciales, payloads ni datos sin enmascarar; cada vista se audita | 0031 |
-| La consola usa un papel IAM propio, `brujulaConsoleIdentity`, no los amplios de Identity Platform | 0033 |
+| La consola irá con un papel IAM propio, `brujulaConsoleIdentity`; hasta encontrar el permiso que falta para los tenants, conserva los amplios (`console_identity_narrow = false`) | 0033 |
 | Primer `platform_owner` por el workflow `bootstrap-plataforma` | 0032 |
 
 ---
