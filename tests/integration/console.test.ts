@@ -952,7 +952,8 @@ describe('historial y equipo de la plataforma (plan, PR 12)', () => {
     expect(await actions.addSupportAction(null, fd({ email: clientEmail }))).toMatchObject({ ok: false, message: expect.stringContaining('una persona, una identidad') });
     await expect(auth().getUserByEmail(clientEmail)).rejects.toThrow();
 
-    expect(await actions.removeSupportAction(null, fd({ uid: user.uid }))).toMatchObject({ ok: true });
+    // Al retirar bien, vuelve a la página desde el servidor con el aviso (`?retirado=`).
+    await expect(actions.removeSupportAction(null, fd({ uid: user.uid }))).rejects.toThrow('NEXT_REDIRECT');
     await expect(auth().getUser(user.uid)).rejects.toThrow();
     // Libre otra vez: se puede volver a añadir.
     expect(await actions.addSupportAction(null, fd({ email }))).toMatchObject({ ok: true });

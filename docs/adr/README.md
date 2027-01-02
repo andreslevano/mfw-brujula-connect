@@ -34,4 +34,4 @@ Los ADR 0001 a 0011 corresponden a las filas de la sección 17 de la definición
 - [0030: Catálogo de sistemas con estados](0030-catalogo-con-estados.md) — Aceptado
 - [0031: Qué ve la plataforma de cada cliente](0031-acceso-de-la-plataforma.md) — Aceptado
 - [0032: Alta del primer platform_owner](0032-bootstrap-de-la-plataforma.md) — Aceptado
-- [0033: Rol IAM propio para la consola](0033-rol-iam-de-la-consola.md) — Aceptado
+- [0033: Rol IAM propio para la consola](0033-rol-iam-de-la-consola.md) — Paso 2 revertido

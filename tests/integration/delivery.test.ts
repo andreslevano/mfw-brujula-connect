@@ -38,11 +38,15 @@ describe('un destino caído no frena a otro', () => {
   it('cuando Norte vuelve y el disyuntor se cierra, el job de aparcados lo entrega todo', async () => {
     p.norte.down = false;
     await p.db.breaker('norte').set({ failures: 0, open_until: new Date(Date.now() - 1_000).toISOString(), last_error: null, updated_at: new Date().toISOString() });
-    const due = await p.db.parked.get();
-    await Promise.all(due.docs.map((d) => d.ref.update({ next_retry_at: new Date().toISOString() })));
-    await sleep(200);
-    await p.call('pipeline', '/jobs/retry-parked');
-    for (let id = 1; id <= 6; id++) await waitFor(`Norte ${id}`, async () => p.norte.record(A, 'proveedor', `PRV-${100 + id}`), 60_000);
+    // El job va por lotes y algún mensaje puede aparcarse después de la primera pasada: se lanza hasta que llegan los seis.
+    await waitFor('los seis en Norte', async () => {
+      const due = await p.db.parked.get();
+      await Promise.all(due.docs.map((d) => d.ref.update({ next_retry_at: new Date().toISOString() })));
+      await sleep(200);
+      await p.call('pipeline', '/jobs/retry-parked');
+      await sleep(1_000);
+      return [1, 2, 3, 4, 5, 6].every((id) => p.norte.record(A, 'proveedor', `PRV-${100 + id}`));
+    }, 90_000);
     await waitFor('sin aparcados', async () => (await p.db.parked.get()).size === 0);
     expect((await p.db.breaker('norte').get()).data()).toMatchObject({ failures: 0, open_until: null });
   });

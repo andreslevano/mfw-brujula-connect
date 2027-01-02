@@ -1,6 +1,6 @@
 # ADR 0033: Rol IAM propio para la consola
 
-- **Estado:** Aceptado (29 dic 2026)
+- **Estado:** Paso 1 en prd; paso 2 revertido (2 ene 2027)
 - **Fecha:** 29 dic 2026
 
 ## Contexto
@@ -21,3 +21,10 @@ La consola tenía `roles/firebaseauth.admin` y `roles/identityplatform.admin`. E
 
 - Si la consola necesita otra llamada de Identity Platform, hay que añadir su permiso aquí.
 - El orquestador y el bootstrap siguen con `identityplatform.admin`: crean tenants y cuentas en flujos que no son de la consola.
+
+## Resultado en prd (2 ene 2027)
+
+- **Con solo el papel propio,** funcionaron las cuentas del nivel de proyecto: entrar y Equipo, que añade y retira soporte.
+- **Falló aceptar una invitación:** la consola crea la cuenta dentro del tenant del cliente y recibió un error del servidor.
+- **Se revirtió** (`console_identity_narrow = false`, #46): la consola vuelve a tener los papeles amplios y todo funciona. El papel propio sigue creado, sin efecto.
+- **Siguiente:** sacar de los registros de la consola el permiso denegado (mensaje «no se pudo aceptar la invitación»), añadirlo a `brujulaConsoleIdentity` y repetir el paso 2 con la misma comprobación.

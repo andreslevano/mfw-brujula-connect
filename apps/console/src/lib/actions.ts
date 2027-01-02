@@ -5,6 +5,7 @@ import {
 } from '@brujula/shared';
 import { customerIdSchema, customerRoleSchema, PRODUCTS, tenantIdSchema } from '@brujula/shared/domain';
 import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { MASTER_ENTITIES, type MasterEntity } from '@brujula/canonical-model';
 import { CATALOG } from '@brujula/shared/catalog';
@@ -842,10 +843,13 @@ export async function addSupportAction(_: unknown, form: FormData): Promise<Acti
 
 /** Retira a alguien del soporte: pierde la sesión al momento y su cuenta se borra. */
 export async function removeSupportAction(_: unknown, form: FormData): Promise<ActionResult> {
-  return runPlatform('plataforma.gestionar_equipo', async (s) => {
+  const r = await runPlatform('plataforma.gestionar_equipo', async (s) => {
     const uid = z.string().min(1).max(128).parse(form.get('uid'));
     await removeSupport(services().db, services().auth, uid);
     services().logger.info({ action: 'soporte_retirado', actor: s.uid }, 'soporte de la plataforma retirado');
     return { message: 'Retirado del soporte. Ha perdido el acceso.' };
   });
+  // La fila desaparece con su formulario y su mensaje: el aviso lo pone la página, a la que se vuelve desde el servidor.
+  if (r.ok) redirect(`/plataforma/equipo?retirado=${Date.now()}`);
+  return r;
 }
